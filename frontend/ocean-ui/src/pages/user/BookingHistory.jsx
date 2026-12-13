@@ -21,7 +21,13 @@ import {
     Check,
     Images,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useRef } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    useRef,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import {
     createReview,
@@ -35,6 +41,7 @@ import {
     confirmCompletion,
     getCustomerBookings,
     getInstantAvailability,
+    getPaymentByBookingId,
 } from "../../api/BookingApi";
 import {
     getPackagesByService,
@@ -146,7 +153,18 @@ const normalizeStatus = (rawStatus = "") => {
     }
 };
 
-const getStatusConfig = (status) => {
+const getStatusConfig = (status, rawStatus = "") => {
+    const actualStatus = String(rawStatus || "").toUpperCase();
+
+    // Đơn đã được xác nhận nhưng chưa bắt đầu di chuyển.
+    if (["CONFIRMED", "ASSIGNED"].includes(actualStatus)) {
+        return {
+            label: "Đã xác nhận",
+            bg: "bg-slate-100 text-slate-700 border-slate-200",
+            dotBg: "bg-sky-500",
+        };
+    }
+
     switch (status) {
         case "pending_payment":
             return {
@@ -513,6 +531,7 @@ const canCancelBooking = (booking) => {
     ).toUpperCase();
 
     return [
+        "PENDING_PAYMENT",
         "PENDING",
         "CONFIRMED",
         "ON_THE_WAY",
@@ -757,7 +776,11 @@ function BookingCardContent({
     refundDetail = null,
 }) {
     const status = normalizeStatus(booking.status);
-    const cfg = getStatusConfig(status);
+
+    const cfg = getStatusConfig(
+        status,
+        booking.status
+    );
     const priceInfo = getBookingPriceInfo(booking);
 
     const isScheduled =
@@ -2273,7 +2296,182 @@ function ReviewModal({
         </div>
     );
 }
+
+// =====================================================
+// ĐẾM NGƯỢC THỜI GIAN THANH TOÁN
+// =====================================================
+
+function PaymentCountdown({
+    bookingId,
+    onExpired,
+}) {
+    const [expiredAt, setExpiredAt] = useState(null);
+    const [now, setNow] = useState(Date.now);
+    const [failed, setFailed] = useState(false);
+
+    const notifiedRef = useRef(false);
+    const onExpiredRef = useRef(onExpired);
+
+    useEffect(() => {
+        onExpiredRef.current = onExpired;
+    }, [onExpired]);
+
+    // Lấy thời hạn thanh toán thực tế từ Backend.
+    useEffect(() => {
+        let active = true;
+
+        notifiedRef.current = false;
+
+        setExpiredAt(null);
+        setFailed(false);
+        setNow(Date.now());
+
+        const loadPayment = async () => {
+            try {
+                const payment =
+                    await getPaymentByBookingId(bookingId);
+
+                if (!active) return;
+
+                const status = String(
+                    payment?.status || ""
+                ).toUpperCase();
+
+                if (status !== "PENDING") {
+                    setFailed(true);
+
+                    if (!notifiedRef.current) {
+                        notifiedRef.current = true;
+                        onExpiredRef.current?.();
+                    }
+
+                    return;
+                }
+
+                const deadline = new Date(
+                    String(payment?.expiredAt || "")
+                        .replace(" ", "T")
+                ).getTime();
+
+                if (!Number.isFinite(deadline)) {
+                    throw new Error(
+                        "Thời hạn thanh toán không hợp lệ."
+                    );
+                }
+
+                setExpiredAt(deadline);
+                setNow(Date.now());
+
+            } catch (error) {
+                if (!active) return;
+
+                setFailed(true);
+
+                console.error(
+                    "LOAD PAYMENT DEADLINE ERROR:",
+                    error
+                );
+            }
+        };
+
+        void loadPayment();
+
+        return () => {
+            active = false;
+        };
+    }, [bookingId]);
+
+    // Chỉ cập nhật đồng hồ trên Frontend.
+    useEffect(() => {
+        if (expiredAt === null) return;
+
+        const timer = window.setInterval(() => {
+            setNow(Date.now());
+        }, 1000);
+
+        return () => {
+            window.clearInterval(timer);
+        };
+    }, [expiredAt]);
+
+    const remaining =
+        expiredAt === null
+            ? null
+            : Math.max(
+                0,
+                Math.ceil((expiredAt - now) / 1000)
+            );
+
+    // Tải lại trạng thái đơn khi hết hạn.
+    useEffect(() => {
+        if (
+            remaining !== 0 ||
+            notifiedRef.current
+        ) {
+            return;
+        }
+
+        notifiedRef.current = true;
+
+        onExpiredRef.current?.();
+    }, [remaining]);
+
+    const urgent =
+        remaining !== null &&
+        remaining <= 60;
+
+    const countdown =
+        remaining === null
+            ? "--:--"
+            : `${String(
+                Math.floor(remaining / 60)
+            ).padStart(2, "0")}:${String(
+                remaining % 60
+            ).padStart(2, "0")}`;
+
+    return (
+        <div
+            className={`
+                mr-auto inline-flex shrink-0
+                items-center gap-1.5
+                text-[11px] font-medium
+                ${urgent
+                    ? "text-red-600"
+                    : "text-amber-600"}
+            `}
+        >
+            <Clock3
+                size={14}
+                strokeWidth={1.9}
+            />
+
+            {failed ? (
+                <span className="text-slate-400">
+                    Chưa cập nhật thời hạn
+                </span>
+            ) : remaining === 0 ? (
+                <span className="font-semibold">
+                    Đã hết thời gian
+                </span>
+            ) : (
+                <>
+                    <span>Còn</span>
+
+                    <span className="
+                        font-bold tabular-nums
+                    ">
+                        {countdown}
+                    </span>
+                </>
+            )}
+        </div>
+    );
+}
+
 const HISTORY_BATCH = 12;
+
+// Thời gian tự động cập nhật danh sách đơn.
+const BOOKING_REFRESH_INTERVAL = 10000;
 
 function HistoryLoadMore({ onClick }) {
     return (
@@ -2400,92 +2598,173 @@ function BookingHistoryContent() {
     const [selectedComplaintId, setSelectedComplaintId] = useState(null);
     const [selectedComplaintBooking, setSelectedComplaintBooking] = useState(null);
 
-    // =====================================================
-    // TẢI LỊCH SỬ — HỦY REQUEST CŨ KHI TẢI LẠI
-    // =====================================================
+// =====================================================
+// TẢI DANH SÁCH ĐƠN VÀ TỰ ĐỘNG CẬP NHẬT
+// =====================================================
 
-    const requestBookings = async () => {
-        if (!customerId) return;
+const requestBookings = useCallback(
+    async ({ silent = false } = {}) => {
+        if (!customerId || !token) return;
 
+        // Không gửi request ngầm khi đang có request khác.
+        if (silent && bookingRequestRef.current) {
+            return;
+        }
+
+        // Yêu cầu tải chủ động được ưu tiên.
         bookingRequestRef.current?.abort();
+
         const controller = new AbortController();
+
         bookingRequestRef.current = controller;
 
+        // Chỉ hiển thị loading khi tải chủ động.
+        if (!silent) {
+            setLoading(true);
+            setError("");
+        }
+
         try {
-            const data = await getCustomerBookings(customerId, {
-                signal: controller.signal,
-            });
+            const data = await getCustomerBookings(
+                customerId,
+                {
+                    signal: controller.signal,
+                }
+            );
 
             if (controller.signal.aborted) return;
 
             if (!Array.isArray(data)) {
-                throw new Error("Dữ liệu booking không hợp lệ.");
+                throw new Error(
+                    "Dữ liệu booking không hợp lệ."
+                );
             }
 
-            setBookings(data);
+            // Giữ nguyên dữ liệu cũ nếu không có thay đổi.
+            // Tránh tải lại thông tin đánh giá và hoàn tiền.
+            setBookings((previous) => {
+                const previousSignature = JSON.stringify(
+                    [...previous].sort(
+                        (a, b) =>
+                            Number(a.bookingId) -
+                            Number(b.bookingId)
+                    )
+                );
+
+                const nextSignature = JSON.stringify(
+                    [...data].sort(
+                        (a, b) =>
+                            Number(a.bookingId) -
+                            Number(b.bookingId)
+                    )
+                );
+
+                if (previousSignature === nextSignature) {
+                    return previous;
+                }
+
+                return data;
+            });
+
+            setError("");
+
         } catch (error) {
-            if (!controller.signal.aborted) {
-                console.error("Load bookings error:", error);
-                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
+            if (controller.signal.aborted) return;
+
+            console.error(
+                "Load bookings error:",
+                error
+            );
+
+            // Lỗi cập nhật ngầm không làm mất danh sách hiện tại.
+            if (!silent) {
+                setError(
+                    "Không thể tải dữ liệu. Vui lòng thử lại."
+                );
             }
+
         } finally {
             if (!controller.signal.aborted) {
                 setLoading(false);
             }
+
             if (bookingRequestRef.current === controller) {
                 bookingRequestRef.current = null;
             }
         }
+    },
+    [customerId, token]
+);
+
+// =====================================================
+// TẢI DỮ LIỆU VÀ POLLING ĐỊNH KỲ
+// =====================================================
+
+useEffect(() => {
+    if (!customerId || !token) return;
+
+    // Tải danh sách khi mở trang.
+    void requestBookings();
+
+    // Cập nhật ngầm khi trang đang được hiển thị.
+    const refreshBookings = () => {
+        if (document.hidden) return;
+
+        void requestBookings({
+            silent: true,
+        });
     };
 
-    useEffect(() => {
-        if (!customerId) return;
+    // Tự động cập nhật định kỳ.
+    const timer = window.setInterval(
+        refreshBookings,
+        BOOKING_REFRESH_INTERVAL
+    );
+
+    // Cập nhật khi người dùng quay lại cửa sổ.
+    window.addEventListener(
+        "focus",
+        refreshBookings
+    );
+
+    // Cập nhật khi người dùng quay lại tab trình duyệt.
+    document.addEventListener(
+        "visibilitychange",
+        refreshBookings
+    );
+
+    // Dọn dẹp khi rời trang hoặc thay đổi tài khoản.
+    return () => {
+        window.clearInterval(timer);
+
+        window.removeEventListener(
+            "focus",
+            refreshBookings
+        );
+
+        document.removeEventListener(
+            "visibilitychange",
+            refreshBookings
+        );
 
         bookingRequestRef.current?.abort();
-        const controller = new AbortController();
-        bookingRequestRef.current = controller;
-
-        getCustomerBookings(customerId, {
-            signal: controller.signal,
-        })
-            .then((data) => {
-                if (controller.signal.aborted) return;
-
-                if (!Array.isArray(data)) {
-                    throw new Error("Dữ liệu booking không hợp lệ.");
-                }
-
-                setBookings(data);
-            })
-            .catch((error) => {
-                if (controller.signal.aborted) return;
-
-                console.error("Load bookings error:", error);
-                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-
-                if (bookingRequestRef.current === controller) {
-                    bookingRequestRef.current = null;
-                }
-            });
-
-        return () => {
-            controller.abort();
-            bookingRequestRef.current?.abort();
-            bookingRequestRef.current = null;
-        };
-    }, [customerId, token]);
-
-    const loadBookings = async () => {
-        if (!customerId) return;
-        setLoading(true);
-        setError("");
-        await requestBookings();
+        bookingRequestRef.current = null;
     };
+}, [
+    customerId,
+    token,
+    requestBookings,
+]);
+
+// =====================================================
+// TẢI LẠI SAU KHI THỰC HIỆN NGHIỆP VỤ
+// =====================================================
+
+const loadBookings = async () => {
+    await requestBookings({
+        silent: false,
+    });
+};
 
     const handleConfirmCompletion = async (bookingId) => {
         try {
@@ -3575,7 +3854,7 @@ const submitBookingReview = async ({
                                 { id: "all", label: "Tất cả" },
                                 { id: "pending_payment", label: "Chờ thanh toán" },
                                 { id: "pending", label: "Chờ xác nhận" },
-                                { id: "arriving", label: "Đang đến" },
+                                { id: "arriving", label: "Đã xác nhận / Đang đến" },
                                 { id: "inprogress", label: "Đang thực hiện" },
                                 { id: "completed", label: "Hoàn thành" },
                                 { id: "cancelled", label: "Đã hủy" },
@@ -3634,7 +3913,7 @@ const submitBookingReview = async ({
                         {/* DROPDOWN LOẠI ĐẶT - GÓC PHẢI */}
                         <div
                             ref={typeMenuRef}
-                            className="relative z-50 w-[185px] shrink-0 pb-1"
+                            className="relative z-50 w-[150px] shrink-0 pb-1"
                         >
                             {/* NÚT CHÍNH */}
                             <button
@@ -3643,18 +3922,18 @@ const submitBookingReview = async ({
                                 aria-expanded={typeMenuOpen}
                                 aria-label="Lọc theo loại đặt dịch vụ"
                                 className="
-                                    flex h-[44px] w-full items-center
-                                    gap-2.5 rounded-[14px]
-                                    bg-[#2F416D] px-3.5
+                                    flex h-[36px] w-full items-center
+                                    gap-2 rounded-[10px]
+                                    bg-[#2F416D] px-3
                                     text-white
                                     shadow-[0_3px_8px_rgba(47,65,109,0.12)]
                                     transition-colors duration-200
                                     hover:bg-[#3C5182]
                                 "
                             >
-                                <SlidersHorizontal size={17} strokeWidth={1.9} />
+                                <SlidersHorizontal size={15} strokeWidth={1.9} />
 
-                                <span className="flex-1 text-left text-[13px] font-semibold">
+                                <span className="flex-1 text-left text-[12px] font-semibold">
                                     {activeType === "ALL"
                                         ? "Tất cả"
                                         : activeType === "INSTANT"
@@ -3981,6 +4260,19 @@ const submitBookingReview = async ({
                                             "
                                             onClick={(event) => event.stopPropagation()}
                                         >
+
+                                                    {/* THỜI GIAN THANH TOÁN CÒN LẠI */}
+
+                                                    {showPayment && (
+                                                        <PaymentCountdown
+                                                            bookingId={booking.bookingId}
+                                                            onExpired={() =>
+                                                                requestBookings({
+                                                                    silent: true,
+                                                                })
+                                                            }
+                                                        />
+                                                    )}
 
                                             {/* HỦY ĐƠN */}
 
@@ -4576,7 +4868,8 @@ function BookingDetail({
     );
 
     const statusCfg = getStatusConfig(
-        status
+        status,
+        booking.status
     );
 
     const paymentCfg = getPaymentStatusConfig(

@@ -10,6 +10,9 @@ import {
 import {
     MapPin,
     Copy,
+    Star,
+    ArrowLeft,
+    RefreshCw,
 } from 'lucide-react-native';
 
 import * as Clipboard from 'expo-clipboard';
@@ -30,7 +33,6 @@ import { useBookingDetail } from '../../hooks/useBookingDetail';
 import CustomerTrackingMap from '../../components/booking/CustomerTrackingMap';
 
 import {
-    Header,
     Section,
     ErrorRow,
     Timeline,
@@ -42,8 +44,11 @@ import {
 import {
     upper,
     timeline,
-    worker,
+    STATUS,
 } from '../../utils/bookingDetailUtils';
+
+import { getDetailWorker } from '../../utils/bookingDetailDisplay';
+import NotificationBellButton from '../../components/user/header/NotificationBellButton';
 
 
 // ============================================================
@@ -66,6 +71,31 @@ const COLORS = {
 // BOOKING TRACKING SCREEN
 // ============================================================
 
+function Header({
+    title,
+    onBack,
+    onRefresh,
+}: {
+    title: string;
+    onBack: () => void;
+    onRefresh: () => void;
+}) {
+    return (
+        <View className="h-12 flex-row items-center gap-3 border-b border-slate-200 bg-white px-3">
+            <Pressable onPress={onBack} hitSlop={10} accessibilityLabel="Quay lại">
+                <ArrowLeft color="#2F416D" size={21} />
+            </Pressable>
+            <Text numberOfLines={1} className="flex-1 text-[17px] font-semibold text-[#2F416D]">
+                {title}
+            </Text>
+            <Pressable onPress={onRefresh} hitSlop={10} accessibilityLabel="Làm mới thông tin đơn">
+                <RefreshCw size={18} color="#587C8D" />
+            </Pressable>
+            <NotificationBellButton />
+        </View>
+    );
+}
+
 export default function BookingTrackingScreen({
     route,
     navigation,
@@ -77,7 +107,7 @@ export default function BookingTrackingScreen({
 
     const { user } = useAuth();
 
-    const d = useBookingDetail(id, false);
+    const d = useBookingDetail(id, false, true);
 
     const b = d.booking;
 
@@ -128,10 +158,12 @@ export default function BookingTrackingScreen({
 
     const status = upper(b.status);
 
+    const statusLabel = STATUS[status] ?? (status || 'Chưa xác định');
+
     const isLiveTracking =
         status === 'ON_THE_WAY';
 
-    const person = worker(b, null);
+    const person = getDetailWorker(b, d.extras.staff);
 
     const events = timeline(
         b,
@@ -183,10 +215,20 @@ export default function BookingTrackingScreen({
             </View>
 
 
+            <View className="rounded-md bg-slate-50 px-2.5 py-2">
+                <Text className="text-[11px] text-[#64748B]">
+                    Trạng thái hiện tại
+                </Text>
+                <Text className="mt-0.5 text-[13px] font-semibold text-[#2F416D]">
+                    {statusLabel}
+                </Text>
+            </View>
+
             {/* Bản đồ */}
 
             <View className="overflow-hidden rounded-md border border-slate-200">
                 <CustomerTrackingMap
+                    key={String(id)}
                     booking={b}
                     focused={d.focused}
                 />
@@ -236,7 +278,7 @@ export default function BookingTrackingScreen({
     // ========================================================
 
     const renderPerformer = () => {
-        if (!person.hasPerformer) {
+        if (!person.hasPerformer && ['PENDING_PAYMENT', 'PENDING', 'REJECTED'].includes(status)) {
             return null;
         }
 
@@ -263,6 +305,28 @@ export default function BookingTrackingScreen({
                         <Text className="text-[13px] font-medium leading-[18px] text-[#334155]">
                             {person.name}
                         </Text>
+
+                        {person.rating != null && Number.isFinite(Number(person.rating)) && (
+                            <View className="mt-1 flex-row flex-wrap items-center gap-1">
+                                <Star size={12} color="#DCA037" fill="#DCA037" />
+                                <Text className="text-[11px] text-[#64748B]">
+                                    {Number(person.rating).toFixed(1)}
+                                    {person.count != null ? ` (${person.count} đánh giá)` : ''}
+                                </Text>
+                            </View>
+                        )}
+
+                        {person.completedCount != null && (
+                            <Text className="text-[11px] text-[#64748B]">
+                                {person.completedCount} đơn hoàn thành
+                            </Text>
+                        )}
+
+                        {person.identityVerified && (
+                            <Text className="text-[11px] text-emerald-700">
+                                Đã xác minh danh tính
+                            </Text>
+                        )}
                     </View>
 
 

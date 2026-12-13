@@ -113,8 +113,6 @@ public class ComplaintService {
 
         notifyProviderAndStaffNewComplaint(savedComplaint);
 
-        notifyProviderAndStaffNewComplaint(savedComplaint);
-
         return toResponse(savedComplaint);
     }
 

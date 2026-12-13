@@ -56,7 +56,10 @@ export default function CallPanel(p: Props) {
     const name = p.remote?.fullName || p.remote?.name || p.remote?.displayName || 'Người dùng Ocean';
     const disabled = p.busy || !p.connected;
     const audioReady = accepted && p.connection === 'CONNECTED';
-    const showPrompt = accepted && p.micPrompt;
+    const showPrompt =
+        accepted &&
+        p.micPrompt &&
+        !audioReady;
     return <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={() => {}}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#2F416D' }} edges={['top', 'bottom']}>
             <View style={{flex:1}}>
@@ -110,12 +113,31 @@ export default function CallPanel(p: Props) {
                 {incoming && <View style={styles.acceptPlaceholder}/>}
             </View>
             {/* Một WebView duy nhất, luôn ở cùng vị trí trong cây React. */}
-            <View style={showPrompt ? styles.promptSlot : incoming ? styles.acceptSlot : styles.micHidden}
-                pointerEvents={incoming || showPrompt ? 'auto' : 'none'}
-                accessibilityViewIsModal={showPrompt}
-                importantForAccessibility={incoming || showPrompt ? 'auto' : 'no-hide-descendants'}>
-                {p.children}
-            </View>
+{/* Giữ nguyên WebView trong suốt phiên gọi */}
+<View
+    collapsable={false}
+    style={[
+        styles.engineSlot,
+        showPrompt
+            ? styles.promptSlot
+            : incoming
+                ? styles.acceptSlot
+                : styles.micHidden,
+    ]}
+    pointerEvents={
+        incoming || showPrompt
+            ? "auto"
+            : "none"
+    }
+    accessibilityViewIsModal={showPrompt}
+    importantForAccessibility={
+        incoming || showPrompt
+            ? "auto"
+            : "no-hide-descendants"
+    }
+>
+    {p.children}
+</View>
             </View>
         </SafeAreaView>
     </Modal>;
@@ -129,7 +151,40 @@ const styles = StyleSheet.create({
     hangup: {width:64,height:64,borderRadius:32,backgroundColor:'#DC2626'},
     label: {fontSize:12,color:'#FFFFFF'},
     acceptPlaceholder: {width:112,height:90},
-    acceptSlot: {position:'absolute',left:'50%',marginLeft:-2,width:112,height:90,bottom:32},
-    promptSlot: {...StyleSheet.absoluteFillObject,zIndex:20,backgroundColor:'rgba(0,0,0,0.40)'},
-    micHidden: {position:'absolute',width:112,height:90,opacity:0,bottom:0,right:0},
+    
+    engineSlot: {
+    position: "absolute",
+    overflow: "hidden",
+},
+
+acceptSlot: {
+    left: "50%",
+    marginLeft: -2,
+    width: 112,
+    height: 90,
+    bottom: 32,
+    opacity: 1,
+    zIndex: 30,
+    elevation: 30,
+},
+
+promptSlot: {
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    opacity: 1,
+    zIndex: 100,
+    elevation: 100,
+    backgroundColor: "rgba(0,0,0,0.40)",
+},
+
+micHidden: {
+    width: 112,
+    height: 90,
+    bottom: 0,
+    right: 0,
+    opacity: 0,
+    zIndex: 0,
+},
 });

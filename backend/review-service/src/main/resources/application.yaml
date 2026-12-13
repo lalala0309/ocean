@@ -19,6 +19,17 @@ spring:
       ddl-auto: ${JPA_DDL_AUTO:update}
     show-sql: ${JPA_SHOW_SQL:true}
 
+  # Cấu hình giới hạn tải ảnh đánh giá.
+  servlet:
+    multipart:
+      enabled: true
+
+      # Dung lượng tối đa của mỗi file.
+      max-file-size: ${REVIEW_MAX_FILE_SIZE:10MB}
+
+      # Tổng dung lượng tối đa của một request.
+      max-request-size: ${REVIEW_MAX_REQUEST_SIZE:50MB}
+
   web:
     resources:
       static-locations:

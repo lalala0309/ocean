@@ -35,10 +35,22 @@ import * as Location from "expo-location";
 import {
     getMapSearchCategories,
     searchMapCategories,
-    searchProvidersForMap,
-    getRecentMapServiceHistory, saveMapServiceHistory, deleteMapServiceHistory, clearMapServiceHistory,
-    getRecentMapAddressHistory, saveMapAddressHistory, deleteMapAddressHistory, clearMapAddressHistory,
+    getRecentMapServiceHistory,
+    saveMapServiceHistory,
+    deleteMapServiceHistory,
+    clearMapServiceHistory,
+    getRecentMapAddressHistory,
+    saveMapAddressHistory,
+    deleteMapAddressHistory,
+    clearMapAddressHistory,
 } from "../../api/SearchApi";
+import {
+    startPagedMapSearch,
+    getPagedMapResults,
+    getPagedMapProvider,
+    type MapResultType,
+    type MapPageInfo,
+} from "../../api/MapPagedApi";
 
 import {
     autocompleteAddress,
@@ -72,10 +84,10 @@ import UserServiceSheet from "../../components/user/map/UserServiceSheet";
 const API_URL = API_BASE_URL.replace(/\/+$/, "");
 
 const DEFAULT_AVATAR =
-    "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+    process.env.EXPO_PUBLIC_DEFAULT_AVATAR_URL?.trim() || "";
 
 const DEFAULT_SERVICE_IMAGE =
-    "https://cdn-icons-png.flaticon.com/512/3004/3004613.png";
+    process.env.EXPO_PUBLIC_DEFAULT_SERVICE_IMAGE_URL?.trim() || "";
 
 const OCEAN_LOGO =
     require("../../assets/images/logo.png");
@@ -131,6 +143,31 @@ const validRouteDistance = (value: unknown): number | null => value != null && v
 const formatRouteDistance = (value: unknown) => {
     const distance = validRouteDistance(value);
     return distance === null ? "Chưa xác định khoảng cách đường đi" : `Cách ${distance.toFixed(2)} km đường đi`;
+};
+
+// Chuẩn hóa thông tin hiển thị, không suy diễn dữ liệu thiếu.
+const normalizeOpen = (value: unknown): boolean | undefined => {
+    if (value === true || value === "true") return true;
+    if (value === false || value === "false") return false;
+    return undefined;
+};
+
+const providerTypeLabel = (value: unknown): string => {
+    switch (String(value ?? "").toUpperCase()) {
+        case "INDIVIDUAL":
+            return "Nhà cung cấp cá nhân";
+        case "ORGANIZATION":
+            return "Nhà cung cấp tập thể";
+        default:
+            return "Nhà cung cấp";
+    }
+};
+
+const formatMinimumPrice = (value: unknown): string => {
+    const price = Number(value);
+    return Number.isFinite(price) && price > 0
+        ? `${price.toLocaleString("vi-VN")}đ`
+        : "Liên hệ";
 };
 
 // =====================================================
@@ -255,6 +292,8 @@ const normalizeServicePackage =
 
                 verified:
                     true,
+
+                isOpen: normalizeOpen(provider.isOpen),
             },
 
             location: routeDistanceKm === null
@@ -273,7 +312,7 @@ const normalizeServicePackage =
                 0,
 
             price:
-                priceValue
+                priceValue > 0 && Number.isFinite(priceValue)
                     ? `${priceValue.toLocaleString(
                         "vi-VN",
                     )}đ`
@@ -285,7 +324,14 @@ const normalizeServicePackage =
             distance: routeDistanceKm,
             routeDistanceKm,
             distanceKm: provider.distanceKm ?? null,
-            bookingCount: pkg.bookingCount != null && Number.isFinite(Number(pkg.bookingCount)) ? Number(pkg.bookingCount) : null,
+            bookingCount:
+                pkg.bookingCount != null &&
+                Number.isFinite(Number(pkg.bookingCount)) &&
+                Number(pkg.bookingCount) >= 0
+                    ? Number(pkg.bookingCount)
+                    : null,
+
+            durationMinutes: pkg.durationMinutes ?? null,
 
             badge:
                 categoryName,
@@ -367,7 +413,7 @@ const groupServicesByLowestPrice =
                                 "",
 
                             price:
-                                currentPrice
+                                currentPrice > 0 && Number.isFinite(currentPrice)
                                     ? `${currentPrice.toLocaleString(
                                         "vi-VN",
                                     )}đ`
@@ -387,7 +433,173 @@ const groupServicesByLowestPrice =
 // SCREEN
 // =====================================================
 
+function normalizeMapRows(result: any[], categoryMap: Record<number, string>) {
+    const rawServices =
+        result.flatMap(
+            (
+                provider: any,
+            ) =>
+                getProviderPackages(
+                    provider,
+                ).map(
+                    (
+                        pkg: any,
+                    ) =>
+                        normalizeServicePackage(
+                            pkg,
+                            provider,
+                            categoryMap,
+                        ),
+                ),
+        );
+
+    const groupedServices =
+        groupServicesByLowestPrice(
+            rawServices,
+        );
+
+    const providers =
+        result
+            .filter(
+                (
+                    item: any,
+                ) =>
+                    item.longitude !=
+                    null &&
+                    item.latitude !=
+                    null,
+            )
+            .map(
+                (
+                    item: any,
+                ) => {
+                    const rawProviderServices =
+                        getProviderPackages(
+                            item,
+                        ).map(
+                            (
+                                pkg: any,
+                            ) =>
+                                normalizeServicePackage(
+                                    pkg,
+                                    item,
+                                    categoryMap,
+                                ),
+                        );
+
+                    const providerServices =
+                        groupServicesByLowestPrice(
+                            rawProviderServices,
+                        );
+
+                    return {
+                        id:
+                            item.providerId,
+
+                        providerId:
+                            item.providerId,
+
+                        userId:
+                            item.userId,
+
+                        name:
+                            item.shopName ||
+                            "Nhà cung cấp",
+
+                        shopName:
+                            item.shopName ||
+                            "Nhà cung cấp",
+
+                        latitude:
+                            Number(
+                                item.latitude,
+                            ),
+
+                        longitude:
+                            Number(
+                                item.longitude,
+                            ),
+
+                        distance: validRouteDistance(item.routeDistanceKm),
+                        routeDistanceKm: validRouteDistance(item.routeDistanceKm),
+                        distanceKm: item.distanceKm ?? null,
+                        providerType: item.providerType ?? null,
+
+                        priceMin:
+                            Number(
+                                item.minPrice ??
+                                0,
+                            ),
+
+                        minPrice:
+                            Number(
+                                item.minPrice ??
+                                0,
+                            ),
+
+                        rating:
+                            Number(
+                                item.ratingAvg ??
+                                0,
+                            ),
+
+                        ratingAvg:
+                            Number(
+                                item.ratingAvg ??
+                                0,
+                            ),
+
+                        ratingCount:
+                            Number(
+                                item.ratingCount ??
+                                0,
+                            ),
+
+                        avatar:
+                            buildImageUrl(
+                                item.avatarUrl,
+                            ) ||
+                            DEFAULT_AVATAR,
+
+                        avatarUrl:
+                            buildImageUrl(
+                                item.avatarUrl,
+                            ) ||
+                            DEFAULT_AVATAR,
+
+                        isOpen:
+                            normalizeOpen(item.isOpen),
+
+                        address:
+                            item.address ||
+                            "Nhà cung cấp dịch vụ",
+
+                        services:
+                            providerServices,
+
+                        serviceCount:
+                            item.serviceCount != null &&
+                            item.serviceCount !== "" &&
+                            Number.isInteger(Number(item.serviceCount)) &&
+                            Number(item.serviceCount) >= 0
+                                ? Number(item.serviceCount)
+                                : providerServices.length,
+
+                        type:
+                            "provider",
+
+                        verified:
+                            true,
+                    };
+                },
+            );
+
+    return { providers, services: groupedServices };
+}
+
 type MapSearchSession = {
+    markers: any[];
+    pageInfo: MapPageInfo | null;
     token: string;
     serviceType: string;
     serviceKeyword: string;
@@ -436,6 +648,27 @@ export default function UserHomeScreen({
 
     const categorySearchRequestRef = useRef(0);
     const searchRevision = useRef(0);
+    const searchAbort = useRef<AbortController | null>(null);
+    const pageRequests = useRef<Partial<Record<MapResultType | "marker", AbortController>>>({});
+    const [mapMarkers, setMapMarkers] = useState<any[]>(savedSearch?.markers ?? []);
+    const [pageInfo, setPageInfo] = useState<MapPageInfo | null>(savedSearch?.pageInfo ?? null);
+    const [loadingMore, setLoadingMore] = useState({ providers: false, services: false });
+    const [pageErrors, setPageErrors] = useState({ providers: "", services: "" });
+    const [pagingExpired, setPagingExpired] = useState(false);
+    const abortMapRequests = () => {
+        searchAbort.current?.abort();
+        searchAbort.current = null;
+        Object.values(pageRequests.current).forEach(controller => controller?.abort());
+        pageRequests.current = {};
+    };
+    const resetPaging = () => {
+        abortMapRequests();
+        setMapMarkers([]);
+        setPageInfo(null);
+        setLoadingMore({ providers: false, services: false });
+        setPageErrors({ providers: "", services: "" });
+        setPagingExpired(false);
+    };
     const categoryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [serviceHistory, setServiceHistory] = useState<any[]>([]);
     const [addressHistory, setAddressHistory] = useState<any[]>([]);
@@ -455,6 +688,7 @@ export default function UserHomeScreen({
             if (categoryTimer.current) clearTimeout(categoryTimer.current);
             categorySearchRequestRef.current++;
             searchRevision.current++;
+            abortMapRequests();
             historyRequests.current.services++;
             historyRequests.current.addresses++;
         };
@@ -1108,6 +1342,7 @@ export default function UserHomeScreen({
         previousToken.current = accessToken;
         if (mapSearchSession?.token !== accessToken) mapSearchSession = null;
         searchRevision.current++;
+        resetPaging();
         setHasSearched(false);
         setIsSearching(false);
         setFilteredProviders([]);
@@ -1160,6 +1395,7 @@ export default function UserHomeScreen({
     const resetSearchResultsForLocationChange =
         () => {
             searchRevision.current++;
+            resetPaging();
             if (mapSearchSession?.token === accessToken) {
                 mapSearchSession = null;
             }
@@ -1534,6 +1770,7 @@ export default function UserHomeScreen({
     // =================================================
 
     const handleCategoryInput = (value: string) => {
+        if (value !== serviceKeyword) resetSearchResultsForLocationChange();
         const requestId = ++categorySearchRequestRef.current;
         setServiceKeyword(value);
         setServiceType("");
@@ -1565,6 +1802,7 @@ export default function UserHomeScreen({
                 return;
             }
 
+            resetSearchResultsForLocationChange();
             categorySearchRequestRef.current += 1;
 
             setServiceType(
@@ -1598,6 +1836,7 @@ export default function UserHomeScreen({
         };
 
     const handleClearCategory = () => {
+        resetSearchResultsForLocationChange();
         categorySearchRequestRef.current++;
         if (categoryTimer.current) clearTimeout(categoryTimer.current);
         setServiceType("");
@@ -1730,6 +1969,7 @@ export default function UserHomeScreen({
         async () => {
             if (isSearching || isLocating || isResolvingAddress) return;
             const revision = ++searchRevision.current;
+            let controller: AbortController | null = null;
             try {
                 Keyboard.dismiss();
                 if (!serviceKeyword.trim() && !serviceType) {
@@ -1747,6 +1987,12 @@ export default function UserHomeScreen({
                 }
 
                 if (mapSearchSession?.token === accessToken) mapSearchSession = null;
+                resetPaging();
+                controller = new AbortController();
+                searchAbort.current = controller;
+                setFilteredProviders([]);
+                setFilteredServices([]);
+                setHasSearched(false);
                 setIsSearching(true);
 
                 setSelectedItem(
@@ -1836,12 +2082,7 @@ export default function UserHomeScreen({
                     latitude:
                         currentLocation.latitude,
 
-                    serviceCategoryId:
-                        !serviceType
-                            ? null
-                            : Number(
-                                serviceType,
-                            ),
+                    serviceCategoryId: null,
 
                     radiusKm:
                         Number(
@@ -1851,178 +2092,26 @@ export default function UserHomeScreen({
                     minPrice,
 
                     maxPrice,
-                    keyword: serviceType ? null : serviceKeyword.trim() || null,
+                    keyword: serviceKeyword.trim() || categoryMap[Number(serviceType)] || null,
                     sort: "BEST_MATCH",
                 };
 
-                console.log(
-                    "MAP SEARCH PAYLOAD:",
-                    payload,
-                );
+                if (controller.signal.aborted || searchRevision.current !== revision || tokenRef.current !== accessToken) return;
+                const result = await startPagedMapSearch(payload, accessToken, controller.signal);
+                if (controller.signal.aborted || tokenRef.current !== accessToken || searchRevision.current !== revision) return;
 
-                const response = await searchProvidersForMap(payload, accessToken);
-                if (tokenRef.current !== accessToken || searchRevision.current !== revision) return;
-                const result = Array.isArray(response) ? response : [];
-
-                console.log(
-                    "MAP PROVIDERS RESULT:",
-                    result,
-                );
-
-                const rawServices =
-                    result.flatMap(
-                        (
-                            provider: any,
-                        ) =>
-                            getProviderPackages(
-                                provider,
-                            ).map(
-                                (
-                                    pkg: any,
-                                ) =>
-                                    normalizeServicePackage(
-                                        pkg,
-                                        provider,
-                                        categoryMap,
-                                    ),
-                            ),
-                    );
-
-                const groupedServices =
-                    groupServicesByLowestPrice(
-                        rawServices,
-                    );
-
-                const providers =
-                    result
-                        .filter(
-                            (
-                                item: any,
-                            ) =>
-                                item.longitude !=
-                                null &&
-                                item.latitude !=
-                                null,
-                        )
-                        .map(
-                            (
-                                item: any,
-                            ) => {
-                                const rawProviderServices =
-                                    getProviderPackages(
-                                        item,
-                                    ).map(
-                                        (
-                                            pkg: any,
-                                        ) =>
-                                            normalizeServicePackage(
-                                                pkg,
-                                                item,
-                                                categoryMap,
-                                            ),
-                                    );
-
-                                const providerServices =
-                                    groupServicesByLowestPrice(
-                                        rawProviderServices,
-                                    );
-
-                                return {
-                                    id:
-                                        item.providerId,
-
-                                    providerId:
-                                        item.providerId,
-
-                                    userId:
-                                        item.userId,
-
-                                    name:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    shopName:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    latitude:
-                                        Number(
-                                            item.latitude,
-                                        ),
-
-                                    longitude:
-                                        Number(
-                                            item.longitude,
-                                        ),
-
-                                    distance: validRouteDistance(item.routeDistanceKm),
-                                    routeDistanceKm: validRouteDistance(item.routeDistanceKm),
-                                    distanceKm: item.distanceKm ?? null,
-                                    providerType: item.providerType ?? null,
-
-                                    priceMin:
-                                        Number(
-                                            item.minPrice ??
-                                            0,
-                                        ),
-
-                                    minPrice:
-                                        Number(
-                                            item.minPrice ??
-                                            0,
-                                        ),
-
-                                    rating:
-                                        Number(
-                                            item.ratingAvg ??
-                                            0,
-                                        ),
-
-                                    ratingAvg:
-                                        Number(
-                                            item.ratingAvg ??
-                                            0,
-                                        ),
-
-                                    ratingCount:
-                                        Number(
-                                            item.ratingCount ??
-                                            0,
-                                        ),
-
-                                    avatar:
-                                        buildImageUrl(
-                                            item.avatarUrl,
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    avatarUrl:
-                                        buildImageUrl(
-                                            item.avatarUrl,
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    isOpen:
-                                        item.isOpen,
-
-                                    address:
-                                        item.address ||
-                                        "Nhà cung cấp dịch vụ",
-
-                                    services:
-                                        providerServices,
-
-                                    serviceCount:
-                                        providerServices.length,
-
-                                    type:
-                                        "provider",
-
-                                    verified:
-                                        true,
-                                };
-                            },
-                        );
+                const providers = normalizeMapRows(result.providers.content, categoryMap).providers;
+                const groupedServices = normalizeMapRows(result.services.content, categoryMap).services;
+                const markers = normalizeMapRows(result.markers, categoryMap).providers;
+                const nextPageInfo: MapPageInfo = {
+                    searchId: result.searchId,
+                    totalProviders: result.totalProviders,
+                    totalServices: result.totalServices,
+                    providers: { page: result.providers.page, hasNext: result.providers.hasNext },
+                    services: { page: result.services.page, hasNext: result.services.hasNext },
+                };
+                setMapMarkers(markers);
+                setPageInfo(nextPageInfo);
 
                 setFilteredProviders(
                     providers,
@@ -2042,6 +2131,8 @@ export default function UserHomeScreen({
                         priceRange,
                         filteredProviders: providers,
                         filteredServices: groupedServices,
+                        markers,
+                        pageInfo: nextPageInfo,
                         userLocation: userLocation || (confirmedSearchLocation ? null : currentLocation),
                         currentAddress,
                         confirmedSearchLocation,
@@ -2050,7 +2141,7 @@ export default function UserHomeScreen({
                         keyword: serviceType ? null : serviceKeyword.trim(),
                         categoryId: serviceType ? Number(serviceType) : null,
                         categoryName: serviceType ? categoryMap[Number(serviceType)] || serviceKeyword : null,
-                        resultCount: groupedServices.length,
+                        resultCount: result.totalServices,
                     }, accessToken).catch(error => console.warn("MAP SERVICE HISTORY", error));
                 }
                 if (
@@ -2066,7 +2157,9 @@ export default function UserHomeScreen({
             } catch (
             error
             ) {
-                if (searchRevision.current !== revision || tokenRef.current !== accessToken) return;
+                if (controller?.signal.aborted || searchRevision.current !== revision || tokenRef.current !== accessToken) return;
+                setMapMarkers([]);
+                setPageInfo(null);
                 console.error(
                     "MAP SEARCH ERROR:",
                     error,
@@ -2088,6 +2181,7 @@ export default function UserHomeScreen({
                     "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại.",
                 );
             } finally {
+                if (searchAbort.current === controller) searchAbort.current = null;
                 if (searchRevision.current === revision) setIsSearching(false);
             }
         };
@@ -2095,6 +2189,92 @@ export default function UserHomeScreen({
     // =================================================
     // SELECT PROVIDER
     // =================================================
+
+    const loadMoreMapResults = async (type: MapResultType) => {
+        if (!accessToken || !pageInfo?.searchId || !pageInfo[type].hasNext ||
+            isSearching || pagingExpired || pageRequests.current[type]) return;
+        const controller = new AbortController();
+        pageRequests.current[type] = controller;
+        const revision = searchRevision.current;
+        const searchId = pageInfo.searchId;
+        const nextPage = pageInfo[type].page + 1;
+        const current = () => !controller.signal.aborted && tokenRef.current === accessToken &&
+            searchRevision.current === revision && pageRequests.current[type] === controller;
+        setLoadingMore(old => ({ ...old, [type]: true }));
+        setPageErrors(old => ({ ...old, [type]: "" }));
+        try {
+            const result = await getPagedMapResults(searchId, type, nextPage, accessToken, controller.signal);
+            if (!current()) return;
+            const items = normalizeMapRows(result.content, categoryMap)[type];
+            const merge = (old: any[]) => {
+                const key = (item: any) => type === "providers" ? String(item.providerId) : `${item.providerId}-${item.serviceId ?? item.serviceName}`;
+                const unique = new Map(old.map(item => [key(item), item]));
+                items.forEach(item => unique.set(key(item), item));
+                return [...unique.values()];
+            };
+            const setItems = type === "providers" ? setFilteredProviders : setFilteredServices;
+            setItems(merge);
+            const info = { page: result.page, hasNext: result.hasNext };
+            setPageInfo(old => old?.searchId === searchId ? { ...old, [type]: info } : old);
+            const saved = mapSearchSession;
+            if (saved?.token === accessToken && saved.pageInfo?.searchId === searchId) {
+                mapSearchSession = { ...saved,
+                    filteredProviders: type === "providers" ? merge(saved.filteredProviders) : saved.filteredProviders,
+                    filteredServices: type === "services" ? merge(saved.filteredServices) : saved.filteredServices,
+                    pageInfo: { ...saved.pageInfo, [type]: info },
+                };
+            }
+        } catch (error: any) {
+            if (!current()) return;
+            const expired = error?.response?.status === 410;
+            if (expired) {
+                setPagingExpired(true);
+                if (mapSearchSession?.pageInfo?.searchId === searchId) mapSearchSession = null;
+            }
+            setPageErrors(old => ({ ...old, [type]: expired
+                ? "Phiên tìm kiếm đã hết hạn. Vui lòng tìm lại."
+                : "Không tải được kết quả tiếp theo. Vui lòng thử lại." }));
+        } finally {
+            if (pageRequests.current[type] === controller) {
+                delete pageRequests.current[type];
+                setLoadingMore(old => ({ ...old, [type]: false }));
+            }
+        }
+    };
+
+    const clearMarkerSelection = () => {
+        pageRequests.current.marker?.abort();
+        delete pageRequests.current.marker;
+        setSelectedItem(null);
+    };
+
+    const enrichSelectedMarker = async (item: any) => {
+        pageRequests.current.marker?.abort();
+        delete pageRequests.current.marker;
+        const existing = filteredProviders.find(p => String(p.providerId) === String(item.providerId));
+        if (existing) { setSelectedItem(existing); return; }
+        if (!accessToken || !pageInfo?.searchId || pagingExpired) return;
+        const controller = new AbortController();
+        pageRequests.current.marker = controller;
+        const revision = searchRevision.current;
+        const current = () => !controller.signal.aborted && tokenRef.current === accessToken &&
+            searchRevision.current === revision && pageRequests.current.marker === controller;
+        try {
+            const row = await getPagedMapProvider(pageInfo.searchId, item.providerId, accessToken, controller.signal);
+            if (!current()) return;
+            const provider = normalizeMapRows([row], categoryMap).providers[0];
+            if (provider) setSelectedItem((old: any) => String(old?.providerId) === String(item.providerId) ? provider : old);
+        } catch (error: any) {
+            if (!current()) return;
+            if (error?.response?.status === 410) {
+                setPagingExpired(true);
+                if (mapSearchSession?.pageInfo?.searchId === pageInfo.searchId) mapSearchSession = null;
+                setErrorMessage("Phiên tìm kiếm đã hết hạn. Vui lòng tìm lại.");
+            } else setErrorMessage("Không tải được chi tiết nhà cung cấp. Vui lòng thử lại.");
+        } finally {
+            if (pageRequests.current.marker === controller) delete pageRequests.current.marker;
+        }
+    };
 
     const handleSelectCard =
         (
@@ -2106,6 +2286,7 @@ export default function UserHomeScreen({
 
             setShowCategorySuggestions(false);
             setSelectedItem(item);
+            if (item.type === "provider") void enrichSelectedMarker(item);
 
             if (
                 item.type ===
@@ -2393,7 +2574,7 @@ export default function UserHomeScreen({
                                     >
                                         {!serviceKeyword.trim() ? (
                                             <HistoryRows title="Tìm kiếm gần đây" items={serviceHistory} loading={serviceHistoryLoading}
-                                                onSelect={item => { categorySearchRequestRef.current++; setServiceType(item.categoryId == null ? "" : String(item.categoryId)); setServiceKeyword(item.categoryName || item.keyword || ""); setShowCategorySuggestions(false); setIsLoadingCategorySuggestions(false); Keyboard.dismiss(); }}
+                                                onSelect={item => { resetSearchResultsForLocationChange(); categorySearchRequestRef.current++; setServiceType(item.categoryId == null ? "" : String(item.categoryId)); setServiceKeyword(item.categoryName || item.keyword || ""); setShowCategorySuggestions(false); setIsLoadingCategorySuggestions(false); Keyboard.dismiss(); }}
                                                 onDelete={id => void changeHistory("services", id)} onClear={() => void changeHistory("services")} />
                                         ) : isLoadingCategorySuggestions ? (
                                             <View className="flex-row items-center px-3 py-3">
@@ -2675,9 +2856,7 @@ export default function UserHomeScreen({
                                     radius,
                                 )
                             }
-                            markers={
-                                filteredProviders
-                            }
+                            markers={mapMarkers}
                             selectedProvider={
                                 selectedItem
                             }
@@ -2772,11 +2951,7 @@ export default function UserHomeScreen({
                                     </View>
 
                                     <Pressable
-                                        onPress={() =>
-                                            setSelectedItem(
-                                                null,
-                                            )
-                                        }
+                                        onPress={clearMarkerSelection}
                                         hitSlop={
                                             6
                                         }
@@ -2791,7 +2966,13 @@ export default function UserHomeScreen({
                                     </Pressable>
                                 </View>
 
-                                <View className="mt-3 flex-row items-center">
+                                <Text className="mt-2 text-[10px] text-[#64748B]">
+                                    {providerTypeLabel(selectedItem.providerType)}
+                                    {" · "}
+                                    {selectedItem.serviceCount} dịch vụ
+                                </Text>
+
+                                <View className="mt-3 flex-row flex-wrap items-center gap-y-1">
                                     <View className="rounded-lg bg-[#F1F5F9] px-2 py-1.5">
                                         <Text className="text-[9px] text-[#64748B]">
                                             {formatRouteDistance(selectedItem.routeDistanceKm)}
@@ -2822,9 +3003,11 @@ export default function UserHomeScreen({
                                                 : "text-slate-500"
                                                 }`}
                                         >
-                                            {selectedItem.isOpen
+                                            {selectedItem.isOpen === true
                                                 ? "Đang mở"
-                                                : "Đã đóng"}
+                                                : selectedItem.isOpen === false
+                                                    ? "Đã đóng"
+                                                    : "Chưa rõ giờ mở cửa"}
                                         </Text>
                                     </View>
                                 </View>
@@ -2836,13 +3019,7 @@ export default function UserHomeScreen({
                                         </Text>
 
                                         <Text className="mt-0.5 text-[14px] font-semibold text-[#DC2626]">
-                                            {Number(
-                                                selectedItem.priceMin ??
-                                                0,
-                                            ).toLocaleString(
-                                                "vi-VN",
-                                            )}
-                                            đ
+                                            {formatMinimumPrice(selectedItem.priceMin)}
                                         </Text>
                                     </View>
 
@@ -2878,6 +3055,14 @@ export default function UserHomeScreen({
 
                     <UserServiceSheet
                         availableHeight={mapHeight}
+                        totalProviders={pageInfo?.totalProviders}
+                        totalServices={pageInfo?.totalServices}
+                        hasMoreProviders={!!pageInfo?.providers.hasNext && !pagingExpired}
+                        hasMoreServices={!!pageInfo?.services.hasNext && !pagingExpired}
+                        loadingMore={loadingMore}
+                        pageErrors={pageErrors}
+                        pagingExpired={pagingExpired}
+                        onLoadMore={type => void loadMoreMapResults(type)}
                         hasSearched={
                             hasSearched
                         }
@@ -2975,12 +3160,14 @@ export default function UserHomeScreen({
                     priceOptions={
                         priceOptions
                     }
-                    onRadiusChange={
-                        setRadius
-                    }
-                    onPriceChange={
-                        setPriceRange
-                    }
+                    onRadiusChange={value => {
+                        if (value !== radius) resetSearchResultsForLocationChange();
+                        setRadius(value);
+                    }}
+                    onPriceChange={value => {
+                        if (value !== priceRange) resetSearchResultsForLocationChange();
+                        setPriceRange(value);
+                    }}
                 />
 
                 </View>

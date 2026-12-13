@@ -1,36 +1,44 @@
-import apiClient from "./apiClient";
+import apiClient, {
+    getAuthHeaders,
+} from "./apiClient";
 
-export const getFavoriteServices =
-    async () => {
-        const response =
-            await apiClient.get(
-                "/api/favorites/services",
-            );
+const FAVORITE_BASE = "/api/favorites/services";
 
-        return response.data;
-    };
+function validServiceId(serviceId: number): number {
+    const id = Number(serviceId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Mã dịch vụ không hợp lệ.");
+    }
+    return id;
+}
 
-export const addFavoriteService =
-    async (
-        serviceId: number,
-    ) => {
-        const response =
-            await apiClient.post(
-                `/api/favorites/services/${serviceId}`,
-                null,
-            );
+export const getFavoriteServices = async () => {
+    const response = await apiClient.get(
+        FAVORITE_BASE,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
 
-        return response.data;
-    };
+export const addFavoriteService = async (
+    serviceId: number,
+) => {
+    const id = validServiceId(serviceId);
+    const response = await apiClient.post(
+        `${FAVORITE_BASE}/${id}`,
+        null,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
 
-export const removeFavoriteService =
-    async (
-        serviceId: number,
-    ) => {
-        const response =
-            await apiClient.delete(
-                `/api/favorites/services/${serviceId}`,
-            );
-
-        return response.data;
-    };
+export const removeFavoriteService = async (
+    serviceId: number,
+) => {
+    const id = validServiceId(serviceId);
+    const response = await apiClient.delete(
+        `${FAVORITE_BASE}/${id}`,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};

@@ -355,7 +355,7 @@ function Picker({ initialLocation, onClose, onConfirm }: Omit<Props, "open">) {
                     <View className="relative flex-1 overflow-hidden bg-slate-100" style={{ minHeight: 0 }}>
                         <OceanOsmMap
                             center={point || DEFAULT_CENTER}
-                            zoom={point ? 17 : 13}
+                            zoom={point ? 16 : 13}
                             point={point}
                             picking
                             onPick={p => void selectPoint(p)}

@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import {
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    Text,
+    View,
+} from "react-native";
 import { ArrowLeft, BookOpen, RefreshCw } from "lucide-react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import UserLayout from "../../layouts/UserLayout";
@@ -11,29 +17,41 @@ import { NAVY, TEAL } from "../../utils/helpDocumentUtils";
 
 type Props = NativeStackScreenProps<UserStackParamList, "UserSupport">;
 
+export function sortHelpCatalog(data: DocumentSummary[]): DocumentSummary[] {
+    if (!Array.isArray(data)) {
+        throw new Error("Danh mục tài liệu không hợp lệ.");
+    }
+    const orderOf = (item: DocumentSummary) => {
+        const value = (item as DocumentSummary & { order?: number }).order;
+        return value != null && Number.isFinite(Number(value))
+            ? Number(value)
+            : Number.MAX_SAFE_INTEGER;
+    };
+    return [...data].sort((a, b) => orderOf(a) - orderOf(b));
+}
+
 export default function UserSupportScreen({ navigation }: Props) {
     const [documents, setDocuments] = useState<DocumentSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [revision, setRevision] = useState(0);
+    const reload = () => setRevision(v => v + 1);
 
     useEffect(() => {
         const controller = new AbortController();
         let active = true;
         setLoading(true);
         setError("");
-
         getHelpDocuments(controller.signal, revision > 0)
-            .then((data) => {
-                if (active) setDocuments(data);
+            .then(data => {
+                if (active) setDocuments(sortHelpCatalog(data));
             })
             .catch((cause: unknown) => {
-                if (active) setError(cause instanceof Error ? cause.message : "Không thể tải tài liệu.");
+                if (active) setError(cause instanceof Error ? cause.message : "Không thể tải danh mục tài liệu.");
             })
             .finally(() => {
                 if (active) setLoading(false);
             });
-
         return () => {
             active = false;
             controller.abort();
@@ -47,13 +65,15 @@ export default function UserSupportScreen({ navigation }: Props) {
                     <ArrowLeft size={22} color={NAVY} />
                 </Pressable>
                 <Text className="flex-1 text-[18px] font-semibold text-[#2F416D]">Trung tâm trợ giúp</Text>
-                <Pressable onPress={() => setRevision((v) => v + 1)} hitSlop={10} accessibilityLabel="Tải lại">
+                <Pressable disabled={loading} onPress={reload} hitSlop={10} accessibilityLabel="Tải lại">
                     <RefreshCw size={19} color={TEAL} />
                 </Pressable>
             </View>
             <ScrollView
                 contentContainerStyle={{ padding: 8, paddingBottom: 24, gap: 8 }}
-                refreshControl={<RefreshControl refreshing={loading && documents.length > 0} onRefresh={() => setRevision((v) => v + 1)} tintColor={TEAL} />}
+                refreshControl={
+                    <RefreshControl refreshing={loading && documents.length > 0} onRefresh={reload} tintColor={TEAL} />
+                }
             >
                 <View className="flex-row items-center gap-3 rounded-xl bg-[#CBD9E6] p-4">
                     <View className="flex-1">
@@ -68,7 +88,7 @@ export default function UserSupportScreen({ navigation }: Props) {
                 {!!error && (
                     <View className="gap-2 rounded-lg bg-white p-4">
                         <Text className="text-[13px] text-[#2F416D]">{error}</Text>
-                        <Pressable onPress={() => setRevision((v) => v + 1)}>
+                        <Pressable onPress={reload}>
                             <Text className="font-semibold text-[#587C8D]">Thử lại</Text>
                         </Pressable>
                     </View>

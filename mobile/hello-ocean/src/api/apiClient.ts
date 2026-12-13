@@ -1,83 +1,101 @@
 import axios from "axios";
 
-// BỔ SUNG
 import { getAuthSession } from "../storage/authStorage";
 
-const API_BASE_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://172.20.10.2:8080";
+// =====================================================
+// ENVIRONMENT CONFIGURATION
+// =====================================================
+
+const API_BASE_URL = (
+    process.env.EXPO_PUBLIC_API_URL ?? ""
+)
+    .trim()
+    .replace(/\/+$/, "");
+
+const timeoutValue = Number(
+    process.env.EXPO_PUBLIC_API_TIMEOUT ?? "60000",
+);
+
+const API_TIMEOUT =
+    Number.isFinite(timeoutValue) &&
+    timeoutValue > 0
+        ? timeoutValue
+        : 60000;
+
+const ENABLE_API_LOG =
+    process.env.EXPO_PUBLIC_ENABLE_API_LOG === "true";
+
+// =====================================================
+// VALIDATE CONFIGURATION
+// =====================================================
+
+if (!/^https?:\/\/[^/\s]+/i.test(API_BASE_URL)) {
+    throw new Error(
+        "EXPO_PUBLIC_API_URL chưa được cấu hình hoặc không hợp lệ.",
+    );
+}
+
+// =====================================================
+// AXIOS CLIENT
+// =====================================================
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
-    timeout: 60000,
+
+    timeout: API_TIMEOUT,
+
     headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
     },
 });
 
-console.log("API BASE URL:", API_BASE_URL);
+// =====================================================
+// API CONFIGURATION LOG
+// =====================================================
+
+if (ENABLE_API_LOG) {
+    console.log(
+        "API BASE URL:",
+        API_BASE_URL,
+    );
+
+    console.log(
+        "API TIMEOUT:",
+        API_TIMEOUT,
+    );
+}
+
+// =====================================================
+// REQUEST INTERCEPTOR
+// =====================================================
 
 apiClient.interceptors.request.use(
     (config) => {
-        console.log("========== API REQUEST ==========");
-        console.log("METHOD:", config.method?.toUpperCase());
-        console.log(
-            "URL:",
-            `${config.baseURL ?? ""}${config.url ?? ""}`,
-        );
-        console.log("BODY:", config.data);
+        if (ENABLE_API_LOG) {
+            console.log(
+                "========== API REQUEST ==========",
+            );
+
+            console.log(
+                "METHOD:",
+                config.method?.toUpperCase(),
+            );
+
+            console.log(
+                "URL:",
+                String(config.url ?? "").split("?")[0],
+            );
+        }
 
         return config;
     },
+
     (error) => {
-        console.error(
-            "REQUEST INTERCEPTOR ERROR:",
-            error,
-        );
-
-        return Promise.reject(error);
-    },
-);
-
-apiClient.interceptors.response.use(
-    (response) => {
-        console.log("========== API RESPONSE ==========");
-        console.log("STATUS:", response.status);
-        console.log("DATA:", response.data);
-
-        return response;
-    },
-    (error) => {
-        console.error("========== API ERROR ==========");
-        console.error("NAME:", error.name);
-        console.error("MESSAGE:", error.message);
-        console.error("CODE:", error.code);
-        console.error(
-            "STATUS:",
-            error.response?.status,
-        );
-        console.error(
-            "RESPONSE DATA:",
-            error.response?.data,
-        );
-        console.error(
-            "REQUEST URL:",
-            `${error.config?.baseURL ?? ""}${error.config?.url ?? ""}`,
-        );
-        console.error(
-            "REQUEST METHOD:",
-            error.config?.method,
-        );
-        console.error(
-            "REQUEST BODY:",
-            error.config?.data,
-        );
-
-        if (typeof error.toJSON === "function") {
+        if (ENABLE_API_LOG) {
             console.error(
-                "FULL AXIOS ERROR:",
-                error.toJSON(),
+                "REQUEST INTERCEPTOR ERROR:",
+                error.code ?? error.name,
             );
         }
 
@@ -85,26 +103,91 @@ apiClient.interceptors.response.use(
     },
 );
 
-// thêm đoạn này
-export const authHeaders = (token: string) => ({
+// =====================================================
+// RESPONSE INTERCEPTOR
+// =====================================================
+
+apiClient.interceptors.response.use(
+    (response) => {
+        if (ENABLE_API_LOG) {
+            console.log(
+                "========== API RESPONSE ==========",
+            );
+
+            console.log(
+                "STATUS:",
+                response.status,
+            );
+        }
+
+        return response;
+    },
+
+    (error) => {
+        if (ENABLE_API_LOG) {
+            console.error(
+                "========== API ERROR ==========",
+            );
+
+            console.error(
+                "NAME:",
+                error.name,
+            );
+
+            console.error(
+                "CODE:",
+                error.code,
+            );
+
+            console.error(
+                "STATUS:",
+                error.response?.status,
+            );
+
+            console.error(
+                "REQUEST URL:",
+                String(
+                    error.config?.url ?? "",
+                ).split("?")[0],
+            );
+
+            console.error(
+                "REQUEST METHOD:",
+                error.config?.method,
+            );
+        }
+
+        return Promise.reject(error);
+    },
+);
+
+// =====================================================
+// AUTH HEADERS
+// =====================================================
+
+export const authHeaders = (
+    token: string,
+) => ({
     Authorization: `Bearer ${token}`,
 });
 
 // =====================================================
-// BỔ SUNG: EXPORT API BASE URL
+// EXPORT API BASE URL
 // =====================================================
 
 export { API_BASE_URL };
 
 // =====================================================
-// BỔ SUNG: GET AUTH TOKEN
+// GET AUTH TOKEN
 // =====================================================
 
 export const requireAuthToken =
     async (): Promise<string> => {
-        const session = await getAuthSession();
+        const session =
+            await getAuthSession();
 
-        const token = session?.accessToken;
+        const token =
+            session?.accessToken;
 
         if (!token) {
             throw new Error(
@@ -116,13 +199,18 @@ export const requireAuthToken =
     };
 
 // =====================================================
-// BỔ SUNG: GET AUTH HEADERS
+// GET AUTH HEADERS
 // =====================================================
 
 export const getAuthHeaders = async () => {
-    const token = await requireAuthToken();
+    const token =
+        await requireAuthToken();
 
     return authHeaders(token);
 };
+
+// =====================================================
+// EXPORT DEFAULT
+// =====================================================
 
 export default apiClient;

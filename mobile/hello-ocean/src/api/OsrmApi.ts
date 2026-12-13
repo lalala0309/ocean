@@ -1,3 +1,30 @@
+// ============================================================
+// ENVIRONMENT CONFIGURATION
+// ============================================================
+
+const OSRM_BASE_URL = (
+    process.env.EXPO_PUBLIC_OSRM_BASE_URL ?? ""
+)
+    .trim()
+    .replace(/\/+$/, "");
+
+const ENABLE_API_LOG =
+    process.env.EXPO_PUBLIC_ENABLE_API_LOG === "true";
+
+const requireOsrmBaseUrl = () => {
+    if (!/^https?:\/\/[^/\s]+/i.test(OSRM_BASE_URL)) {
+        throw new Error(
+            "EXPO_PUBLIC_OSRM_BASE_URL chưa được cấu hình hoặc không hợp lệ.",
+        );
+    }
+
+    return OSRM_BASE_URL;
+};
+
+// ============================================================
+// TYPES
+// ============================================================
+
 export type OsrmRouteRequest = {
     fromLatitude: number;
     fromLongitude: number;
@@ -11,37 +38,40 @@ export type OsrmRouteResult = {
     durationSeconds: number;
 };
 
+// ============================================================
+// GET ROUTE FROM OSRM
+// ============================================================
+
 /**
- * Gọi OSRM public để lấy tuyến đường thật.
+ * Lấy tuyến đường từ máy chủ OSRM.
  *
- * OSRM dùng:
- * longitude,latitude
+ * OSRM sử dụng tọa độ:
+ * longitude, latitude
  *
- * Mobile sẽ lưu polyline:
- * latitude,longitude
+ * Mobile lưu polyline:
+ * latitude, longitude
  *
  * Giữ cùng logic với Web.
  */
+
 export async function getRouteFromOSRM({
     fromLatitude,
     fromLongitude,
     toLatitude,
     toLongitude,
 }: OsrmRouteRequest): Promise<OsrmRouteResult> {
+
     const url =
-        "https://router.project-osrm.org/route/v1/driving/" +
-        `${fromLongitude},${fromLatitude};${toLongitude},${toLatitude}` +
+        `${requireOsrmBaseUrl()}/route/v1/driving/` +
+        `${fromLongitude},${fromLatitude};` +
+        `${toLongitude},${toLatitude}` +
         "?overview=full&geometries=geojson";
 
-    console.log(
-        "OSRM REQUEST:",
-        {
-            fromLatitude,
-            fromLongitude,
-            toLatitude,
-            toLongitude,
-        },
-    );
+    if (ENABLE_API_LOG) {
+        console.log(
+            "OSRM REQUEST: Đang tải tuyến đường",
+        );
+    }
 
     const response =
         await fetch(url);
@@ -64,16 +94,10 @@ export async function getRouteFromOSRM({
         );
     }
 
-    const polyline: [
-        number,
-        number,
-    ][] =
+    const polyline: [number, number][] =
         route.geometry.coordinates.map(
             (
-                coordinate: [
-                    number,
-                    number,
-                ],
+                coordinate: [number, number],
             ) => {
                 const [
                     longitude,
@@ -87,7 +111,7 @@ export async function getRouteFromOSRM({
             },
         );
 
-    const result = {
+    const result: OsrmRouteResult = {
         polyline,
 
         distanceMeters:
@@ -97,19 +121,21 @@ export async function getRouteFromOSRM({
             Number(route.duration),
     };
 
-    console.log(
-        "OSRM RESPONSE:",
-        {
-            distanceMeters:
-                result.distanceMeters,
+    if (ENABLE_API_LOG) {
+        console.log(
+            "OSRM RESPONSE:",
+            {
+                distanceMeters:
+                    result.distanceMeters,
 
-            durationSeconds:
-                result.durationSeconds,
+                durationSeconds:
+                    result.durationSeconds,
 
-            polylinePoints:
-                result.polyline.length,
-        },
-    );
+                polylinePoints:
+                    result.polyline.length,
+            },
+        );
+    }
 
     return result;
 }

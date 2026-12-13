@@ -353,7 +353,7 @@ function getBookingCode(
         getNotificationMetadata(notification);
 
     const rawCode =
-        metadata.bookingCode;
+        notification.bookingCode || metadata.bookingCode;
 
     if (rawCode) {
         return `#${String(rawCode).replace(
@@ -1988,8 +1988,8 @@ function CustomerNotificationPanel({
         items.forEach((notification) => {
             const date =
                 dateLabel(
-                    notification.createdAt ||
-                    notification.eventOccurredAt
+                    notification.eventOccurredAt ||
+                    notification.createdAt
                 ) ||
                 "Thông báo khác";
 
@@ -2299,7 +2299,7 @@ function CustomerNotificationPanel({
             <View className="bg-white">
                 {/* VIEW MORE BOOKING */}
 
-                {grouped.BOOKING.length > 0 ? (
+                {grouped.BOOKING.length > 0 || data.hasMore ? (
                     <Pressable
                         onPress={() => {
                             setView("BOOKING");
@@ -2803,7 +2803,7 @@ function CustomerNotificationPanel({
 
                     ListEmptyComponent={
                         view !== "HOME" &&
-                        !data.error ? (
+                        !data.error && !data.hasMore ? (
                             <EmptyNotifications
                                 title={
                                     view === "BOOKING"
@@ -3014,8 +3014,8 @@ export default function UserNotificationModal({
                 navigation?.navigate(
                     "UserBookingDetail",
                     {
-                        bookingId:
-                            target.bookingId,
+                        bookingId: target.bookingId,
+                        focusSection: target.focusSection,
                     }
                 );
             }

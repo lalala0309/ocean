@@ -6,11 +6,12 @@ import {
     Text,
     ScrollView,
     Pressable,
-    Linking,
     BackHandler,
 } from 'react-native';
 
 import {
+    ArrowLeft,
+    RefreshCw,
     ChevronRight,
     ChevronDown,
     ChevronUp,
@@ -19,12 +20,17 @@ import {
     PhoneIncoming,
     PhoneOutgoing,
     PhoneMissed,
+    PhoneOff,
+    PhoneCall,
+    Clock3,
     MessageCircle,
     MapPin,
     UserRound,
     Star,
     Image as ImageIcon,
     CircleAlert,
+    ShieldCheck,
+    ClipboardCheck,
 } from 'lucide-react-native';
 
 import * as Clipboard from 'expo-clipboard';
@@ -42,6 +48,7 @@ import type {
 import UserLayout from '../../layouts/UserLayout';
 
 import { useAuth } from '../../hooks/useAuth';
+import NotificationBellButton from '../../components/user/header/NotificationBellButton';
 import { useBookingDetail } from '../../hooks/useBookingDetail';
 
 import {
@@ -74,16 +81,15 @@ import ComplaintDetailModal from '../../components/complaint/ComplaintDetailModa
 
 import BookingCallButton from '../../components/call/BookingCallButton';
 import BookingReviewModal from '../../components/booking/BookingReviewModal';
+import BookingReviewDetailModal from '../../components/booking/BookingReviewDetailModal';
 
 import {
-    Header,
     Section,
     Small,
     ErrorRow,
     Action,
     Loading,
     Photo,
-    Photos,
 } from '../../components/booking/BookingDetailUI';
 
 import {
@@ -97,12 +103,21 @@ import {
     waitingCancel,
     cancelWarning,
     completion,
-    worker,
+    STATUS,
     timeline,
     PAYMENT,
     createdAt,
     cancellationLabel,
 } from '../../utils/bookingDetailUtils';
+
+import {
+    getDetailWorker,
+    getPerformerId,
+    paymentAvailabilityLabel,
+    reviewRemainingMs,
+    reviewRemainingLabel,
+    COMPLAINT_STATUS,
+} from '../../utils/bookingDetailDisplay';
 
 
 // ============================================================
@@ -112,8 +127,7 @@ import {
 type DetailPage =
     | 'MAIN'
     | 'CALLS'
-    | 'PROOF'
-    | 'REVIEW';
+    | 'WORKER';
 
 type DetailHeadingProps = {
     title: string;
@@ -124,14 +138,6 @@ type DetailLineProps = {
     value?: string | number | null;
     valueColor?: string;
     right?: React.ReactNode;
-};
-
-type MenuRowProps = {
-    icon: React.ReactNode;
-    title: string;
-    description?: string;
-    onPress?: () => void;
-    disabled?: boolean;
 };
 
 type CustomerInfoRowProps = {
@@ -161,18 +167,33 @@ const COLORS = {
 const PAGE_TITLE: Record<DetailPage, string> = {
     MAIN: 'Chi tiết đơn đặt',
     CALLS: 'Lịch sử cuộc gọi',
-    PROOF: 'Thông tin nghiệm thu',
-    REVIEW: 'Đánh giá dịch vụ',
+    WORKER: 'Thông tin người thực hiện',
 };
 
-const CALL_STATUS: Record<string, string> = {
-    RINGING: 'Đang đổ chuông',
-    ACCEPTED: 'Đang gọi',
-    ENDED: 'Đã kết thúc',
-    MISSED: 'Cuộc gọi nhỡ',
-    REJECTED: 'Đã từ chối',
-    CANCELLED: 'Đã hủy',
+const CALL_STATUS: Record<string, {
+    label: string;
+    color: string;
+    background: string;
+    border: string;
+    Icon: typeof Phone;
+}> = {
+    RINGING: { label: 'Đang đổ chuông', color: '#1D4ED8', background: '#EFF6FF', border: '#BFDBFE', Icon: PhoneCall },
+    ACCEPTED: { label: 'Đang gọi', color: '#047857', background: '#ECFDF5', border: '#A7F3D0', Icon: PhoneCall },
+    ENDED: { label: 'Đã kết thúc', color: '#475569', background: '#F1F5F9', border: '#CBD5E1', Icon: Phone },
+    MISSED: { label: 'Cuộc gọi nhỡ', color: '#BE123C', background: '#FFF1F2', border: '#FECDD3', Icon: PhoneMissed },
+    REJECTED: { label: 'Đã từ chối', color: '#C2410C', background: '#FFF7ED', border: '#FED7AA', Icon: PhoneOff },
+    CANCELLED: { label: 'Đã hủy', color: '#DC2626', background: '#FEF2F2', border: '#FECACA', Icon: PhoneOff },
 };
+
+function formatCallDuration(value: unknown) {
+    const number = Number(value);
+    const total = Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+
+    return `${hours > 0 ? `${hours} giờ ` : ''}${hours > 0 || minutes > 0 ? `${minutes} phút ` : ''}${seconds} giây`;
+}
 
 const REFUND_STATUS: Record<string, string> = {
     PENDING: 'Chờ hoàn tiền',
@@ -307,52 +328,49 @@ function CustomerInfoRow({
 
 
 // ============================================================
-// COMPONENT: MENU ROW
-// ============================================================
-
-function MenuRow({
-    icon,
-    title,
-    description,
-    onPress,
-    disabled,
-}: MenuRowProps) {
-    return (
-        <Pressable
-            disabled={disabled || !onPress}
-            onPress={onPress}
-            className="flex-row items-center gap-2.5 py-2"
-        >
-            <View className="w-5 items-center justify-center">
-                {icon}
-            </View>
-
-            <View className="flex-1 gap-0.5">
-                <Text className="text-[12px] leading-[18px] text-[#334155]">
-                    {title}
-                </Text>
-
-                {!!description && (
-                    <Text className="text-[11px] leading-4 text-[#64748B]">
-                        {description}
-                    </Text>
-                )}
-            </View>
-
-            {!!onPress && (
-                <ChevronRight
-                    size={14}
-                    color={COLORS.muted}
-                />
-            )}
-        </Pressable>
-    );
-}
-
-
-// ============================================================
 // BOOKING DETAIL SCREEN
 // ============================================================
+
+function DetailHeader({
+    title,
+    onBack,
+    onRefresh,
+}: {
+    title: string;
+    onBack: () => void;
+    onRefresh: () => void;
+}) {
+    return (
+        <View className="h-12 flex-row items-center gap-3 border-b border-slate-200 bg-white px-3">
+            <Pressable
+                onPress={onBack}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
+            >
+                <ArrowLeft color="#2F416D" size={21} />
+            </Pressable>
+
+            <Text
+                numberOfLines={1}
+                className="flex-1 text-[17px] font-semibold text-[#2F416D]"
+            >
+                {title}
+            </Text>
+
+            <Pressable
+                onPress={onRefresh}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Làm mới thông tin đơn"
+            >
+                <RefreshCw size={18} color="#587C8D" />
+            </Pressable>
+
+            <NotificationBellButton />
+        </View>
+    );
+}
 
 export default function BookingDetailScreen({
     route,
@@ -397,10 +415,128 @@ export default function BookingDetailScreen({
     const [orderOpen, setOrderOpen] =
         useState(false);
 
-    const [replyOpen, setReplyOpen] =
+    const [reviewDetailOpen, setReviewDetailOpen] =
+        useState(false);
+
+    const [proofExpanded, setProofExpanded] =
         useState(false);
 
     const lock = useRef(false);
+    const detailScroll = useRef<ScrollView>(null);
+    // Điều hướng từ thông báo đến khu vực cần thao tác.
+    type FocusTarget = 'progress' | 'payment' | 'proof';
+    const sectionOffsets = useRef<Partial<Record<FocusTarget, number>>>({});
+    const pendingFocus = useRef<FocusTarget | null>(null);
+    const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [highlightedSection, setHighlightedSection] =
+        useState<FocusTarget | null>(null);
+
+    const clearHighlight = React.useCallback(() => {
+        if (highlightTimer.current !== null) {
+            clearTimeout(highlightTimer.current);
+            highlightTimer.current = null;
+        }
+        setHighlightedSection(null);
+    }, []);
+
+    const focusPendingSection = React.useCallback(() => {
+        const target = pendingFocus.current;
+        if (!target || !detailScroll.current) {
+            return;
+        }
+
+        const offset = sectionOffsets.current[target];
+        if (offset == null) {
+            return;
+        }
+
+        pendingFocus.current = null;
+        detailScroll.current.scrollTo({
+            y: Math.max(0, offset - 8),
+            animated: true,
+        });
+
+        clearHighlight();
+        setHighlightedSection(target);
+        highlightTimer.current = setTimeout(() => {
+            setHighlightedSection(null);
+            highlightTimer.current = null;
+        }, 3000);
+    }, [clearHighlight]);
+
+    React.useEffect(() => {
+        sectionOffsets.current = {};
+        pendingFocus.current = null;
+        clearHighlight();
+        setPage('MAIN');
+        setPayOpen(false);
+        setReviewOpen(false);
+        setComplaintOpen(false);
+        setComplaintId(null);
+        setPriceOpen(false);
+        setOrderOpen(false);
+        setReviewDetailOpen(false);
+        setProofExpanded(false);
+    }, [id, user?.authId, clearHighlight]);
+
+    React.useEffect(() => {
+        return () => {
+            if (highlightTimer.current !== null) {
+                clearTimeout(highlightTimer.current);
+            }
+        };
+    }, []);
+
+    React.useEffect(() => {
+        const focus = String(route.params.focusSection ?? '').toUpperCase();
+        if (!focus || !b || Number(b.bookingId) !== id) {
+            return;
+        }
+
+        if (page !== 'MAIN') {
+            sectionOffsets.current = {};
+        }
+
+        setPage('MAIN');
+        pendingFocus.current = focus === 'COMPLETION_CONFIRMATION'
+            ? 'proof'
+            : focus === 'PAYMENT' || focus === 'PAYMENT_REFUND'
+                ? 'payment'
+                : 'progress';
+
+        if (page === 'MAIN') {
+            focusPendingSection();
+        }
+
+        navigation.setParams({ focusSection: undefined });
+    }, [
+        route.params.focusSection,
+        b,
+        id,
+        navigation,
+        focusPendingSection,
+        page,
+    ]);
+
+    // Lớp màu không chặn thao tác và không làm thay đổi kích thước card.
+    const renderFocusHighlight = (target: FocusTarget) => (
+        highlightedSection === target ? (
+            <View
+                pointerEvents="none"
+                style={{
+                    position: 'absolute',
+                    top: 2,
+                    bottom: 2,
+                    left: 4,
+                    right: 4,
+                    borderRadius: 10,
+                    borderWidth: 2,
+                    borderColor: '#587C8D',
+                    backgroundColor: 'rgba(203, 217, 230, 0.28)',
+                }}
+            />
+        ) : null
+    );
 
 
     // ========================================================
@@ -518,7 +654,7 @@ export default function BookingDetailScreen({
         void run(async () => {
             const v = await latest();
 
-            const performer = worker(v, null);
+            const performer = getDetailWorker(v, null);
 
             if (
                 !store &&
@@ -542,7 +678,14 @@ export default function BookingDetailScreen({
                 );
             }
 
-            const r = store
+            const useStoreRoom =
+                store || upper(v.providerType) === 'INDIVIDUAL';
+
+            if (useStoreRoom && !Number(v.providerId)) {
+                throw Error('Thiếu thông tin nhà cung cấp.');
+            }
+
+            const r = useStoreRoom
                 ? await createStoreCustomerRoom({
                     providerId: Number(v.providerId),
                     customerId: Number(user?.authId),
@@ -570,23 +713,6 @@ export default function BookingDetailScreen({
             });
         });
 
-
-    // ========================================================
-    // CALL PROVIDER
-    // ========================================================
-
-    const callStore = (phone: string) => {
-        void Linking.openURL(
-            `tel:${phone}`,
-        ).catch(() => {
-            Alert.alert(
-                'Thông báo',
-                'Không thể mở ứng dụng điện thoại.',
-            );
-        });
-    };
-
-
     // ========================================================
     // CANCEL BOOKING
     // ========================================================
@@ -596,6 +722,36 @@ export default function BookingDetailScreen({
             const v = await latest();
 
             const status = upper(v.status);
+
+            // Đơn chưa thanh toán: dùng API hủy thông thường,
+            // không áp dụng chính sách hủy do người thực hiện đến trễ.
+            if (status === 'PENDING_PAYMENT') {
+                const accepted = await ask(
+                    'Xác nhận hủy đơn',
+                    'Đơn chưa được thanh toán. Hủy đơn không bị trừ điểm uy tín.',
+                );
+
+                if (!accepted) {
+                    return;
+                }
+
+                const fresh = await latest();
+
+                if (upper(fresh.status) !== 'PENDING_PAYMENT') {
+                    throw Error(
+                        'Trạng thái đơn đã thay đổi. Vui lòng kiểm tra lại.',
+                    );
+                }
+
+                await cancelBooking(id);
+
+                Alert.alert(
+                    'Thông báo',
+                    'Đã gửi yêu cầu hủy đơn thành công.',
+                );
+
+                return;
+            }
 
             const eligibility =
                 await checkProviderLateCancelEligibility(id);
@@ -831,7 +987,12 @@ export default function BookingDetailScreen({
             if (
                 upper(v.status) !== 'COMPLETED' ||
                 !eligibility.canReview ||
-                eligibility.reviewed
+                eligibility.reviewed ||
+                eligibility.reviewExpired ||
+                !(Number(reviewRemainingMs(
+                    { ...eligibility, receivedAt: Date.now() },
+                    Date.now(),
+                )) > 0)
             ) {
                 throw Error(
                     eligibility.reviewExpired
@@ -867,9 +1028,10 @@ export default function BookingDetailScreen({
 
             const r = await getMyComplaints();
 
-            const items = Array.isArray(r.data)
-                ? r.data
-                : r.data?.content;
+            const payload = r.data?.data ?? r.data;
+            const items = Array.isArray(payload)
+                ? payload
+                : payload?.content;
 
             if (!Array.isArray(items)) {
                 throw Error(
@@ -906,7 +1068,7 @@ export default function BookingDetailScreen({
                 backgroundColor={COLORS.background}
                 keyboardAvoiding={false}
             >
-                <Header
+                <DetailHeader
                     title="Chi tiết đơn đặt"
                     onBack={() => navigation.goBack()}
                     onRefresh={d.refresh}
@@ -942,14 +1104,20 @@ export default function BookingDetailScreen({
     const refund = d.extras.refund;
     const review = d.extras.review;
     const complaint = d.extras.complaint;
-
     const eligibility =
         d.extras.reviewEligibility;
 
-    const person = worker(
+    const person = getDetailWorker(
         b,
         d.extras.staff,
     );
+
+    // Kiểm tra lại quyền gọi khi người thực hiện thay đổi, dù trạng thái đơn giữ nguyên.
+    const callButtonKey = `${Number(id)}:${getPerformerId(b) ?? "unassigned"}`;
+
+    const reviewRemaining = reviewRemainingMs(eligibility, d.now);
+    const reviewExpired = eligibility?.reviewExpired === true ||
+        (reviewRemaining !== null && reviewRemaining <= 0);
 
     const events = timeline(
         b,
@@ -961,6 +1129,11 @@ export default function BookingDetailScreen({
     const calls = Array.isArray(d.extras.calls)
         ? d.extras.calls
         : [];
+
+    const missedCalls = calls.filter(call =>
+        upper(call.status) === 'MISSED' &&
+        Number(call.receiverId) === Number(user.authId),
+    ).length;
 
     const sortedCalls = [...calls].sort(
         (a, b) =>
@@ -976,6 +1149,18 @@ export default function BookingDetailScreen({
         )
         : [];
 
+    // Giới hạn số ảnh nghiệm thu hiển thị ban đầu.
+    const proofPreviewLimit = 3;
+
+    const visibleProof = proofExpanded
+        ? proof
+        : proof.slice(0, proofPreviewLimit);
+
+    const hiddenProofCount = Math.max(
+        0,
+        proof.length - proofPreviewLimit,
+    );
+
     const waiting = waitingCancel(
         b,
         d.now,
@@ -987,6 +1172,7 @@ export default function BookingDetailScreen({
         d.extras.late?.eligible === true;
 
     const canCancel =
+        s === 'PENDING_PAYMENT' ||
         ordinaryCancel(s) ||
         waiting ||
         lateEligible;
@@ -994,6 +1180,20 @@ export default function BookingDetailScreen({
     const showPay =
         d.ready.payment &&
         canPay(b, p, d.now);
+
+    // Tính thời gian còn lại từ hạn thanh toán của giao dịch.
+    const paymentDeadline = stamp(p?.expiredAt);
+    const paymentRemainingSeconds = Number.isFinite(paymentDeadline)
+        ? Math.max(0, Math.ceil((paymentDeadline - d.now) / 1000))
+        : null;
+
+    const paymentCountdownLabel = paymentRemainingSeconds === null
+        ? '—'
+        : `${String(Math.floor(paymentRemainingSeconds / 60)).padStart(2, '0')}:${String(paymentRemainingSeconds % 60).padStart(2, '0')}`;
+
+    const paymentCountdownColor = paymentRemainingSeconds !== null && paymentRemainingSeconds <= 60
+        ? '#DC2626'
+        : '#D97706';
 
     const meet =
         s === 'ARRIVAL_CONFIRMING' &&
@@ -1014,12 +1214,17 @@ export default function BookingDetailScreen({
         !review &&
         d.ready.reviewEligibility &&
         eligibility?.canReview === true &&
-        !eligibility.reviewed;
+        !eligibility.reviewed &&
+        !reviewExpired &&
+        reviewRemaining !== null &&
+        reviewRemaining > 0;
 
     const complaintAllowed =
         done &&
         d.ready.complaint &&
         !complaint &&
+        !b.hasComplaint &&
+        b.complaintId == null &&
         Number.isFinite(complaintDeadline) &&
         d.now <= complaintDeadline;
 
@@ -1061,6 +1266,7 @@ export default function BookingDetailScreen({
             : '—';
 
     const showPerformer =
+        s !== 'PENDING_PAYMENT' &&
         s !== 'PENDING' &&
         s !== 'REJECTED' &&
         !(
@@ -1074,7 +1280,7 @@ export default function BookingDetailScreen({
         done;
 
     const paymentStatus = upper(
-        p?.status ??
+        p?.status ||
         b.paymentStatus,
     );
 
@@ -1086,6 +1292,36 @@ export default function BookingDetailScreen({
             )
                 ? 'Tiền mặt'
                 : b.paymentMethod;
+
+    const paymentNotice = paymentAvailabilityLabel(
+        b,
+        p,
+        Boolean(d.ready.payment),
+        d.errors.payment,
+        d.now,
+    );
+
+    const providerTypeLabel = upper(b.providerType) === 'INDIVIDUAL'
+        ? 'Nhà cung cấp cá nhân'
+        : upper(b.providerType) === 'ORGANIZATION'
+            ? 'Nhà cung cấp tổ chức'
+            : 'Nhà cung cấp dịch vụ';
+
+    const originalPrice = b.basePrice ?? null;
+    const finalPrice = b.finalPrice ?? b.totalPrice ?? originalPrice;
+    const extraFee = b.extraFee ?? 0;
+    const discountAmount = b.discountAmount ?? (
+        originalPrice != null && finalPrice != null
+            ? Math.max(0, Number(originalPrice) - Number(finalPrice))
+            : 0
+    );
+    const hasDiscount = b.hasDiscount === true && Number(discountAmount) > 0 &&
+        originalPrice != null && finalPrice != null && Number(originalPrice) > Number(finalPrice);
+    const totalPrice = b.totalPrice ?? (
+        finalPrice != null && Number.isFinite(Number(finalPrice))
+            ? Number(finalPrice) + Number(extraFee)
+            : null
+    );
 
     const bookingType =
         upper(b.bookingType) === 'SCHEDULED'
@@ -1099,31 +1335,19 @@ export default function BookingDetailScreen({
             b.cancellationReason,
         );
 
-    const reviewDescription = review
-        ? `${review.rating}/5 sao · Đã đánh giá`
-        : d.errors.review || d.errors.reviewEligibility
-            ? 'Không thể tải thông tin đánh giá'
-            : !d.ready.review || !d.ready.reviewEligibility
-                ? 'Đang kiểm tra đánh giá...'
-                : eligibility?.reviewExpired
-                    ? 'Đã hết thời hạn đánh giá'
-                    : eligibility?.reviewed
-                        ? 'Đang đồng bộ đánh giá'
-                        : eligibility?.reason === 'COMPLETION_TIME_MISSING'
-                            ? 'Chưa xác định được thời điểm hoàn thành'
-                            : 'Bạn chưa đánh giá dịch vụ';
-
     const complaintDescription = complaint
-        ? `#${complaint.complaintId} · ${complaint.status}`
+        ? `#${complaint.complaintId} · ${COMPLAINT_STATUS[upper(complaint.status)] ?? complaint.status}`
         : d.errors.complaint
             ? 'Không thể tải thông tin khiếu nại'
             : !d.ready.complaint
                 ? 'Đang kiểm tra khiếu nại...'
                 : complaintAllowed
                     ? 'Chưa có khiếu nại'
-                    : Number.isFinite(complaintDeadline)
-                        ? 'Đã hết thời hạn khiếu nại'
-                        : 'Chưa xác định được thời hạn khiếu nại';
+                    : b.hasComplaint || b.complaintId != null
+                        ? 'Đơn đã có khiếu nại'
+                        : Number.isFinite(complaintDeadline)
+                            ? 'Đã hết thời hạn khiếu nại'
+                            : 'Chưa xác định được thời hạn khiếu nại';
 
 
     // ========================================================
@@ -1151,6 +1375,19 @@ export default function BookingDetailScreen({
                         color={COLORS.teal}
                     />
                 </Pressable>
+            </View>
+
+            <View className="rounded-md bg-[#F0F4F8] px-3 py-2">
+                <Text className="text-[11px] text-[#64748B]">
+                    Trạng thái hiện tại
+                </Text>
+                <Text className="mt-1 text-[14px] font-semibold text-[#2F416D]">
+                    {['CONFIRMED', 'ASSIGNED'].includes(s)
+                        ? 'Đã xác nhận'
+                        : s === 'ON_THE_WAY'
+                            ? 'Đang đến'
+                            : STATUS[s] ?? (s || 'Chưa xác định')}
+                </Text>
             </View>
 
             <View className="border-t border-slate-100 pt-3">
@@ -1221,6 +1458,12 @@ export default function BookingDetailScreen({
                                     <Text className="mt-0.5 text-[11px] text-[#94A3B8]">
                                         {date(event.time)}
                                     </Text>
+
+                                    {!!event.description && (
+                                        <Text className="mt-0.5 text-[11px] leading-4 text-[#64748B]">
+                                            {event.description}
+                                        </Text>
+                                    )}
                                 </View>
                             </Pressable>
                         );
@@ -1348,26 +1591,44 @@ export default function BookingDetailScreen({
 
     const renderService = () => (
         <Section>
-            {/* Nhà cung cấp */}
+            <DetailHeading title="Thông tin dịch vụ" />
 
+            {/* Nhà cung cấp: mở cửa hàng như Web. */}
             <View className="flex-row items-center gap-2">
-                <View className="h-6 w-6 overflow-hidden rounded-full">
-                    <Photo
-                        path={
-                            b.providerAvatar ??
-                            b.providerAvatarUrl
-                        }
-                        avatar
-                    />
-                </View>
-
-                <Text
-                    numberOfLines={1}
-                    className="flex-1 text-[12px] font-medium text-[#475569]"
+                <Pressable
+                    disabled={!Number(b.providerId)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Xem cửa hàng nhà cung cấp"
+                    onPress={() => navigation.navigate('UserProviderStore', {
+                        profileId: Number(b.providerId),
+                    })}
+                    className="min-w-0 flex-1 flex-row items-center gap-2"
                 >
-                    {b.providerName ||
-                        'Nhà cung cấp'}
-                </Text>
+                    <View className="h-8 w-8 overflow-hidden rounded-full">
+                        <Photo
+                            path={b.providerAvatar ?? b.providerAvatarUrl}
+                            avatar
+                        />
+                    </View>
+
+                    <View className="min-w-0 flex-1">
+                        <Text
+                            numberOfLines={2}
+                            className="text-[12px] font-medium text-[#475569]"
+                        >
+                            {b.providerName || 'Nhà cung cấp'}
+                        </Text>
+                        <Text className="text-[10px] text-[#64748B]">
+                            {providerTypeLabel}
+                        </Text>
+                    </View>
+
+                    {!!Number(b.providerId) && (
+                        <ChevronRight size={13} color={COLORS.muted} />
+                    )}
+                </Pressable>
+
+                {/* Liên hệ nhà cung cấp */}
 
                 <Pressable
                     disabled={
@@ -1375,31 +1636,19 @@ export default function BookingDetailScreen({
                         !b.providerId
                     }
                     onPress={() => chat(true)}
+                    accessibilityRole="button"
                     accessibilityLabel="Nhắn tin nhà cung cấp"
-                    className="h-8 w-8 items-center justify-center"
+                    className={`h-8 shrink-0 flex-row items-center justify-center gap-1.5 rounded-md border border-[#CBD9E6] bg-white px-2.5 ${
+                        disabled || !b.providerId
+                            ? 'opacity-50'
+                            : ''
+                    }`}
                 >
                     <MessageCircle
-                        size={16}
+                        size={15}
                         color={COLORS.teal}
                     />
                 </Pressable>
-
-                {!!b.providerPhone && (
-                    <Pressable
-                        onPress={() =>
-                            callStore(
-                                String(b.providerPhone),
-                            )
-                        }
-                        accessibilityLabel="Gọi nhà cung cấp"
-                        className="h-8 w-8 items-center justify-center"
-                    >
-                        <Phone
-                            size={16}
-                            color={COLORS.teal}
-                        />
-                    </Pressable>
-                )}
             </View>
 
             {/* Dịch vụ và gói dịch vụ */}
@@ -1407,7 +1656,7 @@ export default function BookingDetailScreen({
             <View className="flex-row items-start gap-3 border-t border-slate-100 pt-2.5">
                 <View className="h-16 w-16 overflow-hidden rounded-md bg-slate-50">
                     <Photo
-                        path={b.serviceImage}
+                        path={b.serviceImage || b.serviceImages?.[0]}
                     />
                 </View>
 
@@ -1430,11 +1679,15 @@ export default function BookingDetailScreen({
 
                         <Text className="text-[13px] font-medium text-[#2F416D]">
                             {money(
-                                b.finalPrice ??
-                                b.totalPrice,
+                                totalPrice,
                             )}
                         </Text>
                     </View>
+
+                    <Text className="text-[11px] text-[#64748B]">
+                        {bookingType}
+                        {hasDiscount ? ' · Có ưu đãi' : ''}
+                    </Text>
                 </View>
             </View>
         </Section>
@@ -1445,85 +1698,120 @@ export default function BookingDetailScreen({
     // SECTION: PERFORMER
     // ========================================================
 
+
     const renderPerformer = () => {
         if (!showPerformer) {
             return null;
         }
 
+        const canContact =
+            person.hasPerformer &&
+            person.canContactStaff &&
+            !closed(s);
+
         return (
             <Section>
-                <DetailHeading
-                    title="Người thực hiện"
-                />
+                <DetailHeading title="Người thực hiện" />
 
-                <View className="flex-row items-center gap-2">
-                    <View className="h-[38px] w-[38px] overflow-hidden rounded-full">
+                {/* Thông tin người thực hiện */}
+
+                <Pressable
+                    disabled={!person.hasPerformer}
+                    onPress={() => setPage('WORKER')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Xem thông tin người thực hiện"
+                    className="flex-row items-center gap-3 py-1"
+                >
+                    <View className="h-12 w-12 overflow-hidden rounded-full border border-slate-200 bg-[#F0F4F8]">
                         <Photo
                             path={person.avatar}
                             avatar
                         />
                     </View>
 
-                    <View className="flex-1 gap-0.5">
-                        <Text className="text-[13px] font-medium text-[#334155]">
+                    <View className="min-w-0 flex-1 gap-1">
+                        <Text className="text-[14px] font-semibold text-[#2F416D]">
                             {person.name}
                         </Text>
 
-                        <Text className="text-[11px] text-[#64748B]">
+                        <Text className="text-[11px] leading-4 text-[#64748B]">
                             {person.role}
                         </Text>
 
-                        {person.rating != null && (
-                            <View className="flex-row flex-wrap items-center gap-1">
-                                <Star
-                                    size={11}
-                                    color="#DCA037"
-                                    fill="#DCA037"
-                                />
+                        {person.hasPerformer &&
+                            person.identityVerified && (
+                                <View className="flex-row items-center gap-1">
+                                    <ShieldCheck
+                                        size={12}
+                                        color="#36816B"
+                                    />
 
-                                <Text className="text-[11px] text-[#64748B]">
-                                    {person.rating}
-                                </Text>
-
-                                {person.count != null && (
-                                    <Text className="text-[11px] text-[#64748B]">
-                                        ({person.count} đánh giá)
+                                    <Text className="text-[11px] text-[#36816B]">
+                                        Đã xác minh danh tính
                                     </Text>
-                                )}
-                            </View>
-                        )}
+                                </View>
+                            )}
+
                     </View>
 
-                    {person.hasPerformer &&
-                        person.canContactStaff &&
-                        !closed(s) && (
+                    {person.hasPerformer && (
+                        <ChevronRight
+                            size={17}
+                            color={COLORS.muted}
+                        />
+                    )}
+                </Pressable>
+
+                {/* Gọi điện và nhắn tin */}
+
+                {canContact && (
+                    <View className="flex-row items-center gap-2">
+                        <View className="min-w-0 flex-1">
+                            <BookingCallButton
+                                key={callButtonKey}
+                                bookingId={Number(id)}
+                                bookingStatus={s}
+                                disabled={disabled}
+                                focused={
+                                    d.focused &&
+                                    page === 'MAIN'
+                                }
+                                fullWidth
+                                showUnavailable
+                            />
+                        </View>
+
+                        <View className="min-w-0 flex-1">
                             <Pressable
                                 disabled={disabled}
                                 onPress={() => chat(false)}
+                                accessibilityRole="button"
                                 accessibilityLabel="Nhắn tin người thực hiện"
-                                className="h-9 w-9 items-center justify-center rounded-md border border-[#CBD9E6]"
+                                style={{
+                                    height: 40,
+                                    minHeight: 40,
+                                    maxHeight: 40,
+                                    width: "100%",
+                                    paddingVertical: 0,
+                                }}
+                                className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-white px-2 ${
+                                    disabled ? 'opacity-40' : ''
+                                }`}
                             >
                                 <MessageCircle
-                                    size={16}
-                                    color={COLORS.teal}
+                                    size={15}
+                                    color="#2563EB"
                                 />
+
+                                <Text className="text-[11px] font-bold text-[#2563EB]">
+                                    Nhắn tin
+                                </Text>
                             </Pressable>
-                        )}
+                        </View>
+                    </View>
+                )}
 
-                    {!closed(s) && (
-                        <BookingCallButton
-                            bookingId={id}
-                            bookingStatus={s}
-                            disabled={disabled}
-                            focused={
-                                d.focused &&
-                                page === 'MAIN'
-                            }
-                        />
-                    )}
-                </View>
-
-                {/* Lịch sử cuộc gọi */}
+                {/* Lịch sử cuộc gọi - giữ nguyên */}
 
                 <Pressable
                     onPress={() =>
@@ -1542,7 +1830,9 @@ export default function BookingDetailScreen({
 
                     {d.ready.calls && (
                         <Text className="text-[11px] text-[#64748B]">
-                            {calls.length} cuộc gọi
+                            {calls.length} cuộc gọi{missedCalls > 0
+                                ? ` · ${missedCalls} cuộc gọi nhỡ`
+                                : ''}
                         </Text>
                     )}
 
@@ -1554,6 +1844,220 @@ export default function BookingDetailScreen({
             </Section>
         );
     };
+
+    // ========================================================
+    // PAGE: WORKER PROFILE
+    // ========================================================
+
+
+    const renderWorkerProfile = () => {
+        const canContact =
+            person.hasPerformer &&
+            person.canContactStaff &&
+            !closed(s);
+
+        const formatCount = (value: unknown) => {
+            if (value == null || value === '') {
+                return '—';
+            }
+
+            const number = Number(value);
+
+            return Number.isSafeInteger(number) && number >= 0
+                ? number.toLocaleString('vi-VN')
+                : '—';
+        };
+
+        const rating = Number(person.rating);
+
+        const ratingLabel =
+            person.rating != null &&
+            Number.isFinite(rating) &&
+            rating > 0 &&
+            rating <= 5 &&
+            !(
+                person.count != null &&
+                Number(person.count) === 0
+            )
+                ? `${rating.toLocaleString('vi-VN', {
+                    maximumFractionDigits: 1,
+                })}/5`
+                : '—';
+
+        return (
+            <Section>
+
+                {/* Thông tin cá nhân */}
+
+                <View className="items-center gap-2 py-4">
+                    <View className="h-24 w-24 overflow-hidden rounded-full border border-[#CBD9E6] bg-[#F0F4F8]">
+                        <Photo
+                            path={person.avatar}
+                            avatar
+                        />
+                    </View>
+
+                    <Text className="text-center text-[17px] font-semibold text-[#2F416D]">
+                        {person.name}
+                    </Text>
+
+                    <Text className="text-center text-[12px] leading-5 text-[#64748B]">
+                        {person.role}
+                    </Text>
+
+                    {person.identityVerified && (
+                        <View className="flex-row items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1.5">
+                            <ShieldCheck
+                                size={14}
+                                color="#36816B"
+                            />
+
+                            <Text className="text-[11px] font-medium text-[#36816B]">
+                                Đã xác minh danh tính
+                            </Text>
+                        </View>
+                    )}
+
+                    <Text className="mt-1 text-center text-[12px] font-medium text-[#587C8D]">
+                        {b.providerName || 'Nhà cung cấp'}
+                    </Text>
+                </View>
+
+                {/* Thống kê người thực hiện */}
+
+                <View className="flex-row rounded-lg border border-[#E2E8F0] bg-[#F5F8FC] py-4">
+
+                    {/* Điểm đánh giá */}
+
+                    <View className="min-w-0 flex-1 items-center gap-2 px-1">
+                        <Star
+                            size={20}
+                            color="#DCA037"
+                            fill="#DCA037"
+                        />
+
+                        <Text className="text-[17px] font-semibold text-[#2F416D]">
+                            {ratingLabel}
+                        </Text>
+
+                        <Text className="text-center text-[10px] text-[#64748B]">
+                            Điểm đánh giá
+                        </Text>
+                    </View>
+
+                    {/* Lượt đánh giá */}
+
+                    <View className="min-w-0 flex-1 items-center gap-2 border-l border-[#CBD9E6] px-1">
+                        <MessageCircle
+                            size={20}
+                            color={COLORS.teal}
+                        />
+
+                        <Text className="text-[17px] font-semibold text-[#2F416D]">
+                            {formatCount(person.count)}
+                        </Text>
+
+                        <Text className="text-center text-[10px] text-[#64748B]">
+                            Lượt đánh giá
+                        </Text>
+                    </View>
+
+                    {/* Đơn hoàn thành */}
+
+                    <View className="min-w-0 flex-1 items-center gap-2 border-l border-[#CBD9E6] px-1">
+                        <ClipboardCheck
+                            size={20}
+                            color={COLORS.teal}
+                        />
+
+                        <Text className="text-[17px] font-semibold text-[#2F416D]">
+                            {formatCount(person.completedCount)}
+                        </Text>
+
+                        <Text className="text-center text-[10px] text-[#64748B]">
+                            Đơn hoàn thành
+                        </Text>
+                    </View>
+                </View>
+
+                {!!d.errors.staff && (
+                    <ErrorRow
+                        text={d.errors.staff}
+                        retry={d.refresh}
+                    />
+                )}
+
+                {/* Liên hệ người thực hiện */}
+
+                {canContact ? (
+                    <View className="gap-3 pt-3">
+                        <View className="flex-row items-center gap-2">
+
+                            {/* Gọi điện */}
+
+                            <View className="min-w-0 flex-1">
+                                <BookingCallButton
+                                    key={callButtonKey}
+                                    bookingId={Number(id)}
+                                    bookingStatus={s}
+                                    disabled={disabled}
+                                    focused={
+                                        d.focused &&
+                                        page === 'WORKER'
+                                    }
+                                    fullWidth
+                                    primary
+                                    showUnavailable
+                                />
+                            </View>
+
+                            {/* Nhắn tin */}
+
+                            <View className="min-w-0 flex-1">
+                                <Pressable
+                                    disabled={disabled}
+                                    onPress={() => chat(false)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Nhắn tin người thực hiện"
+                                    style={{
+                                        height: 40,
+                                        minHeight: 40,
+                                        maxHeight: 40,
+                                        width: "100%",
+                                        paddingVertical: 0,
+                                    }}
+                                    className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#2F416D] bg-[#2F416D] px-2 ${
+                                        disabled ? 'opacity-40' : ''
+                                    }`}
+                                >
+                                    <MessageCircle
+                                        size={15}
+                                        color="#FFFFFF"
+                                    />
+
+                                    <Text className="text-[11px] font-bold text-white">
+                                        Nhắn tin
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <Text className="text-center text-[11px] text-[#94A3B8]">
+                            Liên hệ thông qua hệ thống Ocean
+                        </Text>
+                    </View>
+                ) : (
+                    <View className="rounded-md bg-[#F5F8FC] p-3">
+                        <Text className="text-center text-[12px] leading-5 text-[#64748B]">
+                            Hiện không thể gọi điện hoặc nhắn tin
+                            với người thực hiện của đơn này.
+                        </Text>
+                    </View>
+                )}
+            </Section>
+        );
+    };
+
 
 
     // ========================================================
@@ -1605,6 +2109,13 @@ export default function BookingDetailScreen({
                         value={bookingType}
                     />
 
+                    {upper(b.bookingType) === 'INSTANT' && (
+                        <DetailLine
+                            label="Thời gian thực hiện"
+                            value={b.scheduledTime ? date(b.scheduledTime) : 'Đặt ngay'}
+                        />
+                    )}
+
                     {upper(b.bookingType) === 'SCHEDULED' && (
                         <>
                             <DetailLine
@@ -1634,7 +2145,7 @@ export default function BookingDetailScreen({
                     <DetailLine
                         label="Ghi chú đơn"
                         value={
-                            b.note ||
+                            b.note || b.notes ||
                             'Không có'
                         }
                     />
@@ -1718,11 +2229,13 @@ export default function BookingDetailScreen({
             '—';
 
         const paymentStatusColor =
-            ['PAID', 'REFUNDED'].includes(paymentStatus)
+            ['PAID', 'SUCCESS', 'REFUNDED'].includes(paymentStatus)
                 ? '#36816B'
-                : paymentStatus === 'PENDING'
-                    ? '#B7791F'
-                    : COLORS.text;
+                : ['EXPIRED', 'FAILED'].includes(paymentStatus)
+                    ? '#DC2626'
+                    : ['PENDING', 'REFUND_PENDING'].includes(paymentStatus)
+                        ? '#B7791F'
+                        : COLORS.text;
 
         return (
             <Section>
@@ -1743,10 +2256,17 @@ export default function BookingDetailScreen({
                     />
 
                     {showPay && (
-                        <DetailLine
-                            label="Hạn thanh toán"
-                            value={date(p?.expiredAt)}
-                        />
+                        <>
+                            <DetailLine
+                                label="Hạn thanh toán"
+                                value={date(p?.expiredAt)}
+                            />
+                            <DetailLine
+                                label="Thời gian còn lại"
+                                value={`Còn ${paymentCountdownLabel}`}
+                                valueColor={paymentCountdownColor}
+                            />
+                        </>
                     )}
                 </View>
 
@@ -1756,22 +2276,23 @@ export default function BookingDetailScreen({
                     <View className="gap-1.5 border-t border-slate-100 pt-2">
                         <DetailLine
                             label="Giá gốc"
-                            value={money(b.basePrice)}
+                            value={money(originalPrice)}
                         />
 
                         <DetailLine
                             label="Giảm giá"
-                            value={money(b.discountAmount)}
+                            value={hasDiscount ? `-${money(discountAmount)}` : money(discountAmount)}
+                            valueColor={hasDiscount ? '#DC2626' : COLORS.text}
                         />
 
                         <DetailLine
                             label="Giá sau giảm"
-                            value={money(b.finalPrice)}
+                            value={money(finalPrice)}
                         />
 
                         <DetailLine
                             label="Phụ phí"
-                            value={money(b.extraFee)}
+                            value={money(extraFee)}
                         />
                     </View>
                 )}
@@ -1784,7 +2305,7 @@ export default function BookingDetailScreen({
                     </Text>
 
                     <Text className="text-[18px] font-bold text-[#2F416D]">
-                        {money(b.totalPrice)}
+                        {money(totalPrice)}
                     </Text>
                 </View>
 
@@ -1814,6 +2335,14 @@ export default function BookingDetailScreen({
                         />
                     )}
                 </Pressable>
+
+                {!showPay && !!paymentNotice && (
+                    <View className="rounded-md bg-amber-50 p-2">
+                        <Text className="text-[12px] leading-5 text-amber-800">
+                            {paymentNotice}
+                        </Text>
+                    </View>
+                )}
 
                 {!!d.errors.payment && (
                     <ErrorRow
@@ -1846,13 +2375,15 @@ export default function BookingDetailScreen({
                             valueColor={
                                 upper(refund.status) === 'COMPLETED'
                                     ? '#36816B'
-                                    : COLORS.text
+                                    : ['REVIEW_REQUIRED', 'FAILED'].includes(upper(refund.status))
+                                        ? '#DC2626'
+                                        : '#B7791F'
                             }
                         />
 
                         {!!refund.sepayRefundId && (
                             <DetailLine
-                                label="Mã hoàn tiền"
+                                label="Mã hoàn tiền SePay"
                                 value={refund.sepayRefundId}
                                 right={
                                     <Pressable
@@ -1914,150 +2445,87 @@ export default function BookingDetailScreen({
             return null;
         }
 
+        const existingComplaintId = complaint?.complaintId ?? b.complaintId;
+        const hasExistingComplaint = Boolean(complaint || existingComplaintId);
+
         return (
             <Section>
-                <DetailHeading
-                    title="Kết quả dịch vụ"
-                />
+                <DetailHeading title="Thông tin nghiệm thu" />
+                {showProof && renderProof()}
 
-                {showProof && (
-                    <MenuRow
-                        icon={
-                            <ImageIcon
-                                size={16}
-                                color={COLORS.teal}
-                            />
-                        }
-                        title="Thông tin nghiệm thu"
-                        description={
-                            `${proof.length} ảnh · ` +
-                            (
-                                done
-                                    ? 'Đã nghiệm thu'
-                                    : s === 'COMPLETION_CONFIRMING'
-                                        ? 'Chờ xác nhận'
-                                        : 'Ảnh kết quả dịch vụ'
-                            )
-                        }
-                        onPress={() =>
-                            setPage('PROOF')
-                        }
-                    />
+                {/* Chỉ hiển thị đánh giá đã được gửi. */}
+                {done && !!review && (
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                            setReviewDetailOpen(true);
+                        }}
+                        className="gap-2 rounded-lg border border-[#F1E2C4] bg-[#FFFBF3] p-3"
+                    >
+                        <View className="flex-row items-center gap-2">
+                            <Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">
+                                Đánh giá của bạn
+                            </Text>
+                            <ChevronRight size={16} color={COLORS.teal} />
+                        </View>
+                        <View className="flex-row items-center gap-1">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                                <Star
+                                    key={n}
+                                    size={19}
+                                    color="#DCA037"
+                                    fill={n <= Number(review.rating) ? '#DCA037' : 'transparent'}
+                                />
+                            ))}
+                            <Text className="ml-2 text-[14px] font-semibold text-[#2F416D]">
+                                {review.rating}/5
+                            </Text>
+                        </View>
+                        {!!review.createdAt && (
+                            <Text className="text-[11px] text-[#64748B]">
+                                {date(review.createdAt)}
+                            </Text>
+                        )}
+                    </Pressable>
                 )}
 
-                {done && (
-                    <>
-                        {showProof && (
-                            <View className="h-px bg-slate-100" />
+                {/* Chỉ hiển thị khiếu nại đã tồn tại. */}
+                {done && hasExistingComplaint && (
+                    <Pressable
+                        accessibilityRole="button"
+                        disabled={!existingComplaintId}
+                        onPress={() => setComplaintId(Number(existingComplaintId))}
+                        className="gap-2 rounded-lg border border-[#CBD9E6] bg-[#F5F8FC] p-3"
+                    >
+                        <View className="flex-row items-center gap-2">
+                            <CircleAlert size={17} color={COLORS.teal} />
+                            <Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">
+                                Khiếu nại của bạn
+                            </Text>
+                            {!!existingComplaintId && (
+                                <ChevronRight size={16} color={COLORS.teal} />
+                            )}
+                        </View>
+                        <Text className="text-[12px] font-medium text-[#587C8D]">
+                            {complaintDescription}
+                        </Text>
+                        {!!complaint?.createdAt && (
+                            <Text className="text-[11px] text-[#64748B]">
+                                {date(complaint.createdAt)}
+                            </Text>
                         )}
+                    </Pressable>
+                )}
 
-                        {/* Đánh giá */}
-
-                        <View>
-                            <MenuRow
-                                icon={
-                                    <Star
-                                        size={16}
-                                        color={COLORS.teal}
-                                    />
-                                }
-                                title="Đánh giá dịch vụ"
-                                description={reviewDescription}
-                                onPress={
-                                    review
-                                        ? () => {
-                                            setReplyOpen(false);
-                                            setPage('REVIEW');
-                                        }
-                                        : undefined
-                                }
-                            />
-
-                            {!review &&
-                                reviewAllowed &&
-                                !!eligibility?.reviewDeadline && (
-                                    <View className="pl-[30px] pb-1">
-                                        <Text className="text-[11px] leading-4 text-[#64748B]">
-                                            Hạn đánh giá: {
-                                                date(
-                                                    eligibility.reviewDeadline,
-                                                )
-                                            }
-                                        </Text>
-                                    </View>
-                                )}
-
-                            {!!d.errors.review && (
-                                <ErrorRow
-                                    text={d.errors.review}
-                                    retry={d.refresh}
-                                />
-                            )}
-
-                            {!!d.errors.reviewEligibility && (
-                                <ErrorRow
-                                    text={
-                                        d.errors.reviewEligibility
-                                    }
-                                    retry={d.refresh}
-                                />
-                            )}
-                        </View>
-
-                        <View className="h-px bg-slate-100" />
-
-                        {/* Khiếu nại */}
-
-                        <View>
-                            <MenuRow
-                                icon={
-                                    <CircleAlert
-                                        size={16}
-                                        color={COLORS.teal}
-                                    />
-                                }
-                                title="Khiếu nại"
-                                description={
-                                    complaintDescription
-                                }
-                                onPress={
-                                    complaint?.complaintId
-                                        ? () =>
-                                            setComplaintId(
-                                                Number(
-                                                    complaint.complaintId,
-                                                ),
-                                            )
-                                        : undefined
-                                }
-                            />
-
-                            {!complaint &&
-                                complaintAllowed &&
-                                Number.isFinite(
-                                    complaintDeadline,
-                                ) && (
-                                    <View className="pl-[30px] pb-1">
-                                        <Text className="text-[11px] leading-4 text-[#64748B]">
-                                            Hạn khiếu nại: {
-                                                date(
-                                                    new Date(
-                                                        complaintDeadline,
-                                                    ).toISOString(),
-                                                )
-                                            }
-                                        </Text>
-                                    </View>
-                                )}
-
-                            {!!d.errors.complaint && (
-                                <ErrorRow
-                                    text={d.errors.complaint}
-                                    retry={d.refresh}
-                                />
-                            )}
-                        </View>
-                    </>
+                {/* Giữ khả năng tải lại khi dữ liệu gặp lỗi. */}
+                {done && !!d.errors.review && (
+                    <ErrorRow text={d.errors.review} retry={d.refresh} />
+                )}
+                {done && !!d.errors.reviewEligibility && (
+                    <ErrorRow text={d.errors.reviewEligibility} retry={d.refresh} />
+                )}
+                {done && !!d.errors.complaint && (
+                    <ErrorRow text={d.errors.complaint} retry={d.refresh} />
                 )}
             </Section>
         );
@@ -2071,134 +2539,103 @@ export default function BookingDetailScreen({
     const renderCallHistory = () => (
         <Section>
             <View className="flex-row items-center justify-between border-b border-slate-100 pb-2">
-                <Text className="text-[13px] font-semibold text-[#2F416D]">
+                <Text className="text-[14px] font-semibold text-[#2F416D]">
                     Lịch sử cuộc gọi
                 </Text>
-
                 <Text className="text-[11px] text-[#64748B]">
-                    {calls.length} cuộc gọi
+                    Đơn #{id}
                 </Text>
             </View>
 
+            {/* Thống kê cùng cách tính với Web, dùng dữ liệu đã tải. */}
+            <View className="flex-row gap-2">
+                <View className="flex-1 gap-1 rounded-xl bg-[#F4F7FC] p-3">
+                    <Text className="text-[11px] text-[#64748B]">
+                        Tổng cuộc gọi
+                    </Text>
+                    <Text className="text-[23px] font-bold text-[#2F416D]">
+                        {d.ready.calls && !d.errors.calls ? calls.length : '—'}
+                    </Text>
+                </View>
+                <View className={`flex-1 gap-1 rounded-xl p-3 ${missedCalls > 0 ? 'bg-rose-50' : 'bg-[#F4F7FC]'}`}>
+                    <Text className={`text-[11px] ${missedCalls > 0 ? 'text-rose-700' : 'text-[#64748B]'}`}>
+                        Cuộc gọi nhỡ đến bạn
+                    </Text>
+                    <Text className={`text-[23px] font-bold ${missedCalls > 0 ? 'text-rose-700' : 'text-[#2F416D]'}`}>
+                        {d.ready.calls && !d.errors.calls ? missedCalls : '—'}
+                    </Text>
+                </View>
+            </View>
+
             {d.errors.calls ? (
-                <ErrorRow
-                    text={d.errors.calls}
-                    retry={d.refresh}
-                />
+                <ErrorRow text={d.errors.calls} retry={d.refresh} />
             ) : !d.ready.calls ? (
-                <Small>
-                    Đang tải lịch sử cuộc gọi...
-                </Small>
+                <Small>Đang tải lịch sử cuộc gọi...</Small>
             ) : sortedCalls.length === 0 ? (
                 <View className="items-center gap-2 py-8">
-                    <Phone
-                        size={28}
-                        color={COLORS.sky}
-                    />
-
-                    <Small>
-                        Chưa có cuộc gọi.
-                    </Small>
+                    <Phone size={28} color={COLORS.sky} />
+                    <Small>Chưa có cuộc gọi.</Small>
                 </View>
             ) : (
-                sortedCalls.map((c: any, index) => {
-                    const outgoing =
-                        Number(c.callerId) ===
-                        Number(user.authId);
+                <View className="gap-2">
+                    {sortedCalls.map((c, index) => {
+                        const outgoing = Number(c.callerId) === Number(user.authId);
+                        const incoming = Number(c.receiverId) === Number(user.authId);
+                        const status = upper(c.status);
+                        const info = CALL_STATUS[status] ?? {
+                            label: c.status || 'Không xác định',
+                            color: '#64748B',
+                            background: '#F8FAFC',
+                            border: '#E2E8F0',
+                            Icon: Phone,
+                        };
+                        const DirectionIcon = outgoing ? PhoneOutgoing : incoming ? PhoneIncoming : Phone;
+                        const StatusIcon = info.Icon;
 
-                    const incoming =
-                        Number(c.receiverId) ===
-                        Number(user.authId);
-
-                    const callStatus =
-                        upper(c.status);
-
-                    const missed =
-                        callStatus === 'MISSED';
-
-                    const callTitle = outgoing
-                        ? 'Cuộc gọi đi'
-                        : incoming
-                            ? 'Cuộc gọi đến'
-                            : 'Cuộc gọi';
-
-                    const durationSeconds =
-                        Number(c.durationSeconds);
-
-                    const duration =
-                        c.durationSeconds != null &&
-                        Number.isFinite(durationSeconds) &&
-                        durationSeconds >= 0
-                            ? durationSeconds >= 60
-                                ? `${Math.floor(durationSeconds / 60)} phút ${durationSeconds % 60} giây`
-                                : `${durationSeconds} giây`
-                            : null;
-
-                    const CallIcon = missed
-                        ? PhoneMissed
-                        : outgoing
-                            ? PhoneOutgoing
-                            : incoming
-                                ? PhoneIncoming
-                                : Phone;
-
-                    return (
-                        <View
-                            key={
-                                String(
-                                    c.callSessionId ??
-                                    index,
-                                )
-                            }
-                            className={`flex-row items-center gap-3 py-2.5 ${
-                                index > 0
-                                    ? 'border-t border-slate-100'
-                                    : ''
-                            }`}
-                        >
-                            <View className="h-9 w-9 items-center justify-center rounded-full bg-[#F0F4F8]">
-                                <CallIcon
-                                    size={17}
-                                    color={
-                                        missed
-                                            ? '#DC2626'
-                                            : COLORS.teal
-                                    }
-                                />
-                            </View>
-
-                            <View className="flex-1 gap-1">
-                                <Text className="text-[12px] font-medium text-[#334155]">
-                                    {callTitle}
-                                </Text>
-
-                                <Text className="text-[11px] text-[#64748B]">
-                                    {date(
-                                        c.startedAt ??
-                                        c.createdAt,
-                                    )}
-                                </Text>
-
-                                {!!duration && (
-                                    <Text className="text-[11px] text-[#64748B]">
-                                        Thời lượng: {duration}
-                                    </Text>
-                                )}
-                            </View>
-
-                            <Text
-                                className={`text-[11px] ${
-                                    missed
-                                        ? 'text-red-600'
-                                        : 'text-[#64748B]'
-                                }`}
+                        return (
+                            <View
+                                key={String(c.callSessionId ?? index)}
+                                className="flex-row items-start gap-3 rounded-lg border border-slate-200 bg-white p-3"
                             >
-                                {CALL_STATUS[callStatus] ??
-                                    c.status}
-                            </Text>
-                        </View>
-                    );
-                })
+                                <View
+                                    className="h-10 w-10 items-center justify-center rounded-full"
+                                    style={{ backgroundColor: info.background }}
+                                >
+                                    <DirectionIcon size={18} color={info.color} />
+                                </View>
+
+                                <View className="min-w-0 flex-1 gap-1.5">
+                                    <View className="flex-row flex-wrap items-center gap-1.5">
+                                        <Text className="text-[13px] font-semibold text-[#2F416D]">
+                                            {outgoing ? 'Cuộc gọi đi' : incoming ? 'Cuộc gọi đến' : 'Cuộc gọi'}
+                                        </Text>
+                                        <View
+                                            className="flex-row items-center gap-1 rounded-full border px-2 py-1"
+                                            style={{
+                                                backgroundColor: info.background,
+                                                borderColor: info.border,
+                                            }}
+                                        >
+                                            <StatusIcon size={11} color={info.color} />
+                                            <Text className="text-[10px] font-medium" style={{ color: info.color }}>
+                                                {info.label}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                    <View className="flex-row items-center gap-1.5">
+                                        <Clock3 size={12} color={COLORS.secondary} />
+                                        <Text className="text-[11px] text-[#64748B]">
+                                            {date(c.startedAt ?? c.createdAt)}
+                                        </Text>
+                                    </View>
+                                    <Text className="text-[11px] text-[#64748B]">
+                                        Thời lượng: <Text className="font-medium text-[#2F416D]">{formatCallDuration(c.durationSeconds)}</Text>
+                                    </Text>
+                                </View>
+                            </View>
+                        );
+                    })}
+                </View>
             )}
         </Section>
     );
@@ -2209,230 +2646,108 @@ export default function BookingDetailScreen({
     // ========================================================
 
     const renderProof = () => (
-        <Section>
-            <DetailHeading
-                title="Thông tin nghiệm thu"
-            />
+        <View className="gap-2.5">
+
+            {/* Thông tin nghiệm thu */}
 
             <View className="gap-1.5">
-                <DetailLine
-                    label="Số lượng ảnh"
-                    value={`${proof.length} ảnh`}
-                />
-
                 <DetailLine
                     label="Trạng thái"
                     value={
                         done
                             ? 'Đã nghiệm thu'
                             : s === 'COMPLETION_CONFIRMING'
-                                ? 'Chờ xác nhận nghiệm thu'
+                                ? 'Chờ xác nhận'
                                 : 'Ảnh kết quả dịch vụ'
                     }
                     valueColor={
                         done
                             ? '#36816B'
-                            : COLORS.text
+                            : s === 'COMPLETION_CONFIRMING'
+                                ? '#B7791F'
+                                : COLORS.text
                     }
                 />
-            </View>
 
-            {!!b.completedAt && (
                 <DetailLine
-                    label="Thời gian hoàn thành"
-                    value={date(b.completedAt)}
+                    label="Số lượng ảnh"
+                    value={`${proof.length} ảnh`}
                 />
-            )}
 
-            <View className="gap-2 border-t border-slate-100 pt-2">
-                <Text className="text-[12px] font-medium text-[#334155]">
-                    Ảnh kết quả dịch vụ
-                </Text>
-
-                {proof.length > 0 ? (
-                    <Photos paths={proof} />
-                ) : (
-                    <View className="items-center gap-2 py-8">
-                        <ImageIcon
-                            size={28}
-                            color={COLORS.sky}
-                        />
-
-                        <Small>
-                            Chưa có ảnh nghiệm thu.
-                        </Small>
-                    </View>
+                {!!b.completedAt && (
+                    <DetailLine
+                        label="Thời gian hoàn thành"
+                        value={date(b.completedAt)}
+                    />
                 )}
             </View>
-        </Section>
-    );
 
+            {/* Hình ảnh nghiệm thu */}
 
-    // ========================================================
-    // PAGE: REVIEW DETAIL
-    // ========================================================
+            <View className="gap-2 border-t border-slate-100 pt-2.5">
+                {proof.length > 0 ? (
+                    <View className="flex-row flex-wrap gap-2">
+                        {visibleProof.map((path, index) => (
+                            <View
+                                key={`${path}-${index}`}
+                                className="overflow-hidden rounded-md border border-slate-100 bg-slate-50"
+                                style={{
+                                    width: '31.5%',
+                                    aspectRatio: 1,
+                                }}
+                            >
+                                <Photo path={path} />
+                            </View>
+                        ))}
+                    </View>
+                ) : (
+                    <Small>
+                        Chưa có ảnh nghiệm thu.
+                    </Small>
+                )}
 
-    const renderReview = () => (
-        <Section>
-            <DetailHeading
-                title="Đánh giá của khách hàng"
-            />
+                {/* Mở rộng và thu gọn hình ảnh */}
 
-            {d.errors.review ? (
-                <ErrorRow
-                    text={d.errors.review}
-                    retry={d.refresh}
-                />
-            ) : !d.ready.review ? (
-                <Small>
-                    Đang tải đánh giá...
-                </Small>
-            ) : !review ? (
-                <Small>
-                    Chưa có nội dung đánh giá.
-                </Small>
-            ) : (
-                <>
-                    {/* Người đánh giá */}
+                {hiddenProofCount > 0 && (
+                    <Pressable
+                        onPress={() =>
+                            setProofExpanded((value) => !value)
+                        }
+                        accessibilityRole="button"
+                        accessibilityState={{
+                            expanded: proofExpanded,
+                        }}
+                        className="flex-row items-center justify-center gap-1 pt-1"
+                    >
+                        <Text className="text-[11px] font-medium text-[#587C8D]">
+                            {proofExpanded
+                                ? 'Thu gọn'
+                                : `Xem thêm ${hiddenProofCount} ảnh`}
+                        </Text>
 
-                    <View className="flex-row items-center gap-2">
-                        <View className="h-9 w-9 items-center justify-center rounded-full bg-[#F0F4F8]">
-                            <UserRound
-                                size={18}
+                        {proofExpanded ? (
+                            <ChevronUp
+                                size={13}
                                 color={COLORS.teal}
                             />
-                        </View>
-
-                        <View className="flex-1 gap-0.5">
-                            <Text className="text-[13px] font-medium text-[#334155]">
-                                {review.customerName ??
-                                    b.customerName ??
-                                    review.displayName ??
-                                    'Khách hàng'}
-                            </Text>
-
-                            <Text className="text-[11px] text-[#64748B]">
-                                {date(review.createdAt)}
-                            </Text>
-                        </View>
-                    </View>
-
-                    {/* Số sao */}
-
-                    <View className="flex-row flex-wrap items-center gap-1">
-                        {[1, 2, 3, 4, 5].map((n) => (
-                            <Star
-                                key={n}
-                                size={16}
-                                color="#DCA037"
-                                fill={
-                                    n <= Number(review.rating)
-                                        ? '#DCA037'
-                                        : 'transparent'
-                                }
+                        ) : (
+                            <ChevronDown
+                                size={13}
+                                color={COLORS.teal}
                             />
-                        ))}
-
-                        <Text className="ml-1 text-[12px] font-medium text-[#334155]">
-                            {review.rating}/5
-                        </Text>
-                    </View>
-
-                    {/* Nội dung đánh giá */}
-
-                    <View className="gap-1 border-t border-slate-100 pt-2">
-                        <Text className="text-[12px] font-medium text-[#334155]">
-                            Nội dung đánh giá
-                        </Text>
-
-                        <Text className="text-[13px] leading-5 text-[#475569]">
-                            {review.comment ||
-                                'Không có nội dung'}
-                        </Text>
-                    </View>
-
-                    {/* Hình ảnh đánh giá */}
-
-                    {Array.isArray(review.imageUrls) &&
-                        review.imageUrls.length > 0 && (
-                            <View className="gap-2">
-                                <Text className="text-[12px] font-medium text-[#334155]">
-                                    Hình ảnh đánh giá
-                                </Text>
-
-                                <Photos
-                                    paths={review.imageUrls}
-                                />
-                            </View>
                         )}
+                    </Pressable>
+                )}
+            </View>
 
-                    {/* Phản hồi nhà cung cấp */}
-
-                    {!!review.reply && (
-                        <View className="gap-2 border-t border-slate-100 pt-2">
-                            <Pressable
-                                onPress={() =>
-                                    setReplyOpen(
-                                        (value) => !value,
-                                    )
-                                }
-                                className="flex-row items-center gap-2"
-                            >
-                                <Text className="flex-1 text-[12px] font-medium text-[#587C8D]">
-                                    Phản hồi của nhà cung cấp
-                                </Text>
-
-                                {replyOpen ? (
-                                    <ChevronUp
-                                        size={14}
-                                        color={COLORS.teal}
-                                    />
-                                ) : (
-                                    <ChevronDown
-                                        size={14}
-                                        color={COLORS.teal}
-                                    />
-                                )}
-                            </Pressable>
-
-                            {replyOpen && (
-                                <View className="gap-2 rounded-md bg-[#F5F8FC] p-2.5">
-                                    <View className="flex-row items-center gap-2">
-                                        <View className="h-6 w-6 overflow-hidden rounded-full">
-                                            <Photo
-                                                path={
-                                                    b.providerAvatar ??
-                                                    b.providerAvatarUrl
-                                                }
-                                                avatar
-                                            />
-                                        </View>
-
-                                        <Text className="flex-1 text-[12px] font-medium text-[#334155]">
-                                            {b.providerName ||
-                                                'Nhà cung cấp'}
-                                        </Text>
-                                    </View>
-
-                                    <Text className="text-[12px] leading-[18px] text-[#475569]">
-                                        {typeof review.reply === 'string'
-                                            ? review.reply
-                                            : review.reply?.content ??
-                                              review.reply?.comment}
-                                    </Text>
-
-                                    <Text className="text-[11px] text-[#64748B]">
-                                        {date(review.replyAt)}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                    )}
-                </>
+            {s === 'COMPLETION_CONFIRMING' && (
+                <Text className="text-[11px] leading-4 text-[#64748B]">
+                    Vui lòng kiểm tra kết quả dịch vụ trước
+                    khi xác nhận hoàn thành.
+                </Text>
             )}
-        </Section>
+        </View>
     );
-
 
     // ========================================================
     // BOTTOM ACTIONS
@@ -2440,22 +2755,6 @@ export default function BookingDetailScreen({
 
     const renderBottomActions = () => {
         // Trang nghiệm thu
-
-        if (
-            page === 'PROOF' &&
-            complete
-        ) {
-            return (
-                <View className="border-t border-slate-200 bg-white px-3 py-2.5">
-                    <Action
-                        label="Xác nhận hoàn thành"
-                        primary
-                        onPress={confirmComplete}
-                        disabled={disabled}
-                    />
-                </View>
-            );
-        }
 
         if (page !== 'MAIN') {
             return null;
@@ -2475,25 +2774,30 @@ export default function BookingDetailScreen({
             }
 
             return (
-                <View className="flex-row gap-2 border-t border-slate-200 bg-white px-3 py-2.5">
+                <View className="flex-row items-center gap-2 border-t border-slate-200 bg-white px-3"
+                    style={{
+                        paddingTop: 12,
+                        paddingBottom: Math.max(insets.bottom, 12),
+                    }}>
                     {/* Khiếu nại */}
 
                     {complaintAllowed && (
                         <Pressable
                             disabled={disabled}
                             onPress={openComplaint}
-                            className={`h-[50px] flex-1 flex-row items-center justify-center gap-2 rounded-md border border-[#2F416D] ${
+                            accessibilityRole="button"
+                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-[#2F416D] bg-white ${
                                 disabled
                                     ? 'opacity-50'
                                     : ''
                             }`}
                         >
                             <CircleAlert
-                                size={15}
+                                size={18}
                                 color={COLORS.navy}
                             />
 
-                            <Text className="text-[14px] font-medium text-[#2F416D]">
+                            <Text className="text-[14px] font-semibold text-[#2F416D]">
                                 Khiếu nại
                             </Text>
                         </Pressable>
@@ -2505,18 +2809,19 @@ export default function BookingDetailScreen({
                         <Pressable
                             disabled={disabled}
                             onPress={openReview}
-                            className={`h-11 flex-1 flex-row items-center justify-center gap-2 rounded-md bg-[#2F416D] ${
+                            accessibilityRole="button"
+                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-[#2F416D] ${
                                 disabled
                                     ? 'opacity-50'
                                     : ''
                             }`}
                         >
                             <Star
-                                size={15}
+                                size={18}
                                 color={COLORS.white}
                             />
 
-                            <Text className="text-[14px] font-medium text-white">
+                            <Text className="text-[14px] font-semibold text-white">
                                 Đánh giá
                             </Text>
                         </Pressable>
@@ -2545,6 +2850,7 @@ export default function BookingDetailScreen({
                     paddingTop: 12,
                     paddingBottom: Math.max(insets.bottom, 12),
                 }}>
+                    
                 {/* Hủy đơn */}
 
                 {canCancel && (
@@ -2612,7 +2918,7 @@ export default function BookingDetailScreen({
             <View className="flex-1">
                 {/* Header */}
 
-                <Header
+                <DetailHeader
                     title={PAGE_TITLE[page]}
                     onBack={goBack}
                     onRefresh={d.refresh}
@@ -2621,9 +2927,11 @@ export default function BookingDetailScreen({
                 {/* Nội dung */}
 
                 <ScrollView
+                    ref={detailScroll}
                     key={page}
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
+                    onContentSizeChange={focusPendingSection}
                     contentContainerStyle={{
                         paddingBottom: 8,
                     }}
@@ -2632,7 +2940,13 @@ export default function BookingDetailScreen({
 
                     {page === 'MAIN' && (
                         <>
-                            {renderProgress()}
+                            <View onLayout={(event) => {
+                                sectionOffsets.current.progress = event.nativeEvent.layout.y;
+                                focusPendingSection();
+                            }}>
+                                {renderProgress()}
+                                {renderFocusHighlight('progress')}
+                            </View>
 
                             {renderCustomer()}
 
@@ -2642,9 +2956,21 @@ export default function BookingDetailScreen({
 
                             {renderOrder()}
 
-                            {renderPayment()}
+                            <View onLayout={(event) => {
+                                sectionOffsets.current.payment = event.nativeEvent.layout.y;
+                                focusPendingSection();
+                            }}>
+                                {renderPayment()}
+                                {renderFocusHighlight('payment')}
+                            </View>
 
-                            {renderResults()}
+                            <View onLayout={(event) => {
+                                sectionOffsets.current.proof = event.nativeEvent.layout.y;
+                                focusPendingSection();
+                            }}>
+                                {renderResults()}
+                                {renderFocusHighlight('proof')}
+                            </View>
                         </>
                     )}
 
@@ -2653,15 +2979,7 @@ export default function BookingDetailScreen({
                     {page === 'CALLS' &&
                         renderCallHistory()}
 
-                    {/* Trang nghiệm thu */}
-
-                    {page === 'PROOF' &&
-                        renderProof()}
-
-                    {/* Trang chi tiết đánh giá */}
-
-                    {page === 'REVIEW' &&
-                        renderReview()}
+                    {page === 'WORKER' && renderWorkerProfile()}
 
                     {/* Thông báo lỗi */}
 
@@ -2687,9 +3005,10 @@ export default function BookingDetailScreen({
                 <PaymentQrModal
                     open={payOpen}
                     bookingId={id}
-                    onClose={() =>
-                        setPayOpen(false)
-                    }
+                    onClose={() => {
+                        setPayOpen(false);
+                        d.refresh();
+                    }}
                     onPaid={() => {
                         setPayOpen(false);
                         d.refresh();
@@ -2701,10 +3020,20 @@ export default function BookingDetailScreen({
                 {/* REVIEW MODAL                               */}
                 {/* ========================================== */}
 
+                {reviewDetailOpen && review && (
+                    <BookingReviewDetailModal
+                        key={review.reviewId}
+                        data={review}
+                        providerName={b.providerName}
+                        onClose={() => setReviewDetailOpen(false)}
+                    />
+                )}
+
                 {reviewOpen && (
                     <BookingReviewModal
                         booking={b}
                         eligible={reviewAllowed}
+                        remainingLabel={reviewRemainingLabel(reviewRemaining)}
                         onClose={() =>
                             setReviewOpen(false)
                         }
@@ -2746,6 +3075,7 @@ export default function BookingDetailScreen({
 
                 <ComplaintDetailModal
                     complaintId={complaintId}
+                    serviceInfo={b}
                     onClose={() =>
                         setComplaintId(null)
                     }

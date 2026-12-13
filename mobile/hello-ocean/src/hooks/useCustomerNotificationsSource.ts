@@ -45,6 +45,8 @@ export default function useCustomerNotificationsSource() {
     const { accessToken, user } = useAuth();
     const token = accessToken || "";
     const account = String(user?.authId || "");
+    const sessionKey = `${account}:${token}`;
+    const [loadedKey, setLoadedKey] = useState("");
     const [raw, setRaw] = useState<CustomerNotification[]>([]);
     const [details, setDetails] = useState<Record<string, BookingInfo>>({});
     const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -65,6 +67,11 @@ export default function useCustomerNotificationsSource() {
     const refreshLock = useRef(false);
     const updateLock = useRef(false);
     const cache = useRef(new Set<string>());
+    const listAbort = useRef<AbortController | null>(null);
+    const moreAbort = useRef<AbortController | null>(null);
+    const pendingReads = useRef(new Set<string>());
+    const rawRef = useRef(raw);
+    rawRef.current = raw;
     const queue = useRef<number[]>([]);
     const workers = useRef(0);
 
@@ -77,7 +84,7 @@ export default function useCustomerNotificationsSource() {
                     if (session.current === generation) setDetails(old => ({ ...old, [String(id)]: b }));
                 })
                 .catch(() => {
-                    if (session.current === generation) cache.current.delete(String(id));
+                    // Giữ dấu lỗi trong phiên, tránh gọi lặp giống Web.
                 })
                 .finally(() => {
                     if (session.current !== generation) return;
@@ -120,12 +127,15 @@ export default function useCustomerNotificationsSource() {
         if (!token || refreshLock.current) return;
         const generation = session.current;
         const v = ++version.current;
+        moreAbort.current?.abort();
+        const controller = new AbortController();
+        listAbort.current = controller;
         refreshLock.current = true;
         setRefreshing(true);
         setError("");
         void refreshUnreadCount().catch(() => {});
         try {
-            const result = await getCustomerNotifications(token, { page: 0, size: PAGE_SIZE });
+            const result = await getCustomerNotifications(token, { page: 0, size: PAGE_SIZE, signal: controller.signal });
             if (session.current !== generation || version.current !== v) return;
             const items = Array.isArray(result.content) ? result.content : [];
             setRaw(old => merge(old, items));
@@ -148,12 +158,14 @@ export default function useCustomerNotificationsSource() {
         if (!token || !more.current || loadingLock.current || refreshLock.current) return;
         const generation = session.current;
         const v = version.current;
+        const controller = new AbortController();
+        moreAbort.current = controller;
         loadingLock.current = true;
         setLoadingMore(true);
         setError("");
         try {
             const next = page.current + 1;
-            const result = await getCustomerNotifications(token, { page: next, size: PAGE_SIZE });
+            const result = await getCustomerNotifications(token, { page: next, size: PAGE_SIZE, signal: controller.signal });
             if (session.current !== generation || version.current !== v) return;
             const items = Array.isArray(result.content) ? result.content : [];
             setRaw(old => merge(old, items));
@@ -174,7 +186,18 @@ export default function useCustomerNotificationsSource() {
     const markGroupAsRead = useCallback(async (ids: NotificationId[]) => {
         if (!token || !ids.length) return;
         const generation = session.current;
-        const result = await markPaymentNotificationGroupRead(token, ids);
+        const unique = [...new Map(ids.map(id => [String(id), id])).values()]
+            .filter(id => !pendingReads.current.has(String(id)));
+        if (!unique.length) return;
+        unique.forEach(id => pendingReads.current.add(String(id)));
+        let result: Awaited<ReturnType<typeof markPaymentNotificationGroupRead>>;
+        try {
+            result = await markPaymentNotificationGroupRead(token, unique);
+        } finally {
+            if (session.current === generation) {
+                unique.forEach(id => pendingReads.current.delete(String(id)));
+            }
+        }
         if (session.current !== generation) return;
         const successful = new Set(result.successfulIds.map(String));
         setRaw(old => old.map(n => successful.has(String(n.notificationId))
@@ -191,10 +214,15 @@ export default function useCustomerNotificationsSource() {
         const generation = session.current;
         updateLock.current = true;
         setUpdating(true);
+        // Không đánh dấu nhầm thông báo mới đến trong lúc request đang xử lý.
+        const snapshot = new Set(rawRef.current.map(n => String(n.notificationId)));
         try {
             await markAllCustomerNotificationsRead(token);
             if (session.current !== generation) return;
-            setRaw(old => old.map(n => ({ ...n, isRead: true, readAt: n.readAt || new Date().toISOString() })));
+            setRaw(old => old.map(n => snapshot.has(String(n.notificationId))
+                ? { ...n, isRead: true, readAt: n.readAt || new Date().toISOString() }
+                : n));
+            void refresh();
             await refreshUnreadCount().catch(() => {});
         } finally {
             if (session.current === generation) {
@@ -202,12 +230,14 @@ export default function useCustomerNotificationsSource() {
                 setUpdating(false);
             }
         }
-    }, [token, refreshUnreadCount]);
+    }, [token, refreshUnreadCount, refresh]);
 
     useEffect(() => {
         const generation = ++session.current;
         version.current++;
         cache.current.clear();
+        pendingReads.current.clear();
+        setLoadedKey(sessionKey);
         queue.current = [];
         workers.current = 0;
         page.current = 0;
@@ -261,10 +291,12 @@ export default function useCustomerNotificationsSource() {
         });
         return () => {
             session.current++;
+            listAbort.current?.abort();
+            moreAbort.current?.abort();
             disconnect?.();
             app.remove();
         };
-    }, [account, token, refresh, refreshUnreadCount, enrich]);
+    }, [account, token, sessionKey, refresh, refreshUnreadCount, enrich]);
 
     const notifications = useMemo(() => raw.map(n => {
         const m = getNotificationMetadata(n);
@@ -277,13 +309,18 @@ export default function useCustomerNotificationsSource() {
             serviceName: m.serviceName || n.serviceName || b?.serviceName,
             packageName: m.packageName || n.packageName || b?.packageName,
             serviceImage: m.serviceImageUrl || m.serviceImage || n.serviceImageUrl || n.serviceImage || b?.serviceImageUrl || b?.serviceImage,
+            serviceImageUrl: m.serviceImageUrl || m.serviceImage || n.serviceImageUrl || n.serviceImage || b?.serviceImageUrl || b?.serviceImage,
             bookingCode: m.bookingCode || n.bookingCode || (id ? `SO${id}` : undefined),
             bookingPending: id ? !!pending[String(id)] : false,
         };
     }), [raw, details, pending]);
 
+    const sameSession = loadedKey === sessionKey;
     return {
-        notifications, unreadCount, loading, refreshing, loadingMore,
+        notifications: sameSession ? notifications : [],
+        unreadCount: sameSession ? unreadCount : 0,
+        loading: sameSession ? loading : !!token,
+        refreshing, loadingMore,
         updating, connected, hasMore, error, refresh, loadMore,
         markAsRead, markGroupAsRead, markAllAsRead,
     };

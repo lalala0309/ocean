@@ -18,6 +18,9 @@ type Props = {
     bookingStatus: string;
     disabled?: boolean;
     focused?: boolean;
+    fullWidth?: boolean;
+    primary?: boolean;
+    showUnavailable?: boolean;
 };
 
 type AccessResult = BookingCallAccess | { participant: false };
@@ -27,6 +30,8 @@ export default function BookingCallButton({
     bookingStatus,
     disabled = false,
     focused = true,
+    fullWidth = false,
+    showUnavailable = false,
 }: Props) {
     const call = useCall();
     const [access, setAccess] = useState<AccessResult | null>(null);
@@ -34,6 +39,7 @@ export default function BookingCallButton({
     const [calling, setCalling] = useState(false);
     const callLock = useRef(false);
 
+    // Giữ nguyên cơ chế kiểm tra quyền gọi của bản đã kiểm thử.
     useEffect(() => {
         if (!focused) return;
 
@@ -83,14 +89,18 @@ export default function BookingCallButton({
         };
     }, [bookingId, bookingStatus, focused]);
 
-    if (access?.participant === false) return null;
-
     const canCreateCall =
         access?.participant === true &&
         "canCreateCall" in access &&
         access.canCreateCall === true;
 
-    if (!loading && access && !canCreateCall) return null;
+    // Chỉ giữ chỗ cho nút bị vô hiệu hóa khi màn hình yêu cầu.
+    if (!showUnavailable && (
+        access?.participant === false ||
+        (!loading && access && !canCreateCall)
+    )) {
+        return null;
+    }
 
     const blocked =
         disabled ||
@@ -101,6 +111,36 @@ export default function BookingCallButton({
         Boolean(call?.current) ||
         Boolean(call?.busy) ||
         !canCreateCall;
+
+    useEffect(() => {
+        console.log("[BOOKING CALL ACCESS]", {
+            bookingId,
+            bookingStatus,
+            disabled,
+            focused,
+            loading,
+            calling,
+            connected: call?.connected,
+            currentCall: call?.current?.callSessionId,
+            busy: call?.busy,
+            access,
+            canCreateCall,
+            blocked,
+        });
+    }, [
+        bookingId,
+        bookingStatus,
+        disabled,
+        focused,
+        loading,
+        calling,
+        call?.connected,
+        call?.current,
+        call?.busy,
+        access,
+        canCreateCall,
+        blocked,
+    ]);
 
     const handleCall = async () => {
         if (!call || blocked || callLock.current) return;
@@ -122,22 +162,36 @@ export default function BookingCallButton({
         }
     };
 
+    // Đồng bộ chiều cao, màu sắc và khoảng cách với nút nhắn tin.
+    const color = blocked ? "#9CA3AF" : "#059669";
+
     return (
         <Pressable
             disabled={blocked}
             onPress={() => void handleCall()}
             accessibilityRole="button"
             accessibilityLabel="Gọi điện theo đơn đặt"
-            className={`flex-row items-center gap-1 rounded-md border border-[#CBD9E6] px-3 py-2 ${
-                blocked ? "opacity-40" : ""
-            }`}
+            accessibilityState={{ disabled: blocked, busy: loading || calling }}
+            className="flex-row items-center justify-center gap-1.5 rounded-lg border px-2"
+            style={{
+                height: 40,
+                minHeight: 40,
+                maxHeight: 40,
+                paddingVertical: 0,
+                width: fullWidth ? "100%" : undefined,
+                borderColor: "#A7F3D0",
+                backgroundColor: blocked ? "#F3F4F6" : "#FFFFFF",
+                opacity: blocked ? 0.45 : 1,
+            }}
         >
             {loading || calling ? (
-                <ActivityIndicator size="small" color="#15803D" />
+                <ActivityIndicator size="small" color={color} />
             ) : (
-                <Phone size={15} color="#15803D" />
+                <Phone size={15} color={color} />
             )}
-            <Text className="text-[12px] text-emerald-700">Gọi</Text>
+            <Text className="text-[11px] font-bold" style={{ color }}>
+                {calling ? "Đang gọi" : "Gọi điện"}
+            </Text>
         </Pressable>
     );
 }

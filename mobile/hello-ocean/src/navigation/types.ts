@@ -677,7 +677,10 @@ export type UserStackParamList = {
         note?: string;
     };
 
-    UserBookingDetail: { bookingId: number };
+    UserBookingDetail: {
+        bookingId: number;
+        focusSection?: "PAYMENT" | "ARRIVAL_CONFIRMATION" | "COMPLETION_CONFIRMATION";
+    };
     UserBookingTracking: { bookingId: number };
 
     UserProfileDetail: undefined;
@@ -723,6 +726,19 @@ export type UserStackParamList = {
         targetStatus?: string | null;
 
         bookingChatClosed?: boolean | null;
+    };
+
+    UserCategoryServices: {
+        categoryId: number;
+        categoryName?: string;
+    };
+
+    UserServiceGroup: {
+        group:
+            | "discovery"
+            | "promotions"
+            | "recommended"
+            | "popular";
     };
 };
 

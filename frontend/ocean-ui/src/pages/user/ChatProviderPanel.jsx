@@ -6,16 +6,134 @@ import {
     ChevronLeft, ChevronRight, Download, X,
 } from "lucide-react";
 import { getMyChatRooms, getRoomMessagesPage } from "../../api/ChatApi";
-import { getBookingDetail } from "../../api/BookingApi";
-import { getPublicProviderProfile } from "../../api/ProviderApi";
+import {
+    getBookingDetail,
+    getProviderServiceAreas,
+} from "../../api/BookingApi";
+import {
+    getProviderProfile,
+    getPublicProviderProfile,
+} from "../../api/ProviderApi";
 import { resolveApiUrl } from "../../utils/apiUrl";
 
-// Map các trường bổ sung tại đây sau khi xác nhận DTO backend.
-// Không sử dụng địa chỉ nhà riêng làm khu vực hoạt động.
+// Giữ hàm hỗ trợ cũ để tương thích với các component khác nếu có.
+// Panel lấy khu vực thực tế từ API, không sử dụng địa chỉ nhà riêng.
 export function mapProviderAreas(room) {
     const areas = room?.providerOperatingAreas;
     if (!Array.isArray(areas)) return [];
     return [...new Set(areas.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()))];
+}
+
+// Giới hạn số khu vực trong cột thông tin khi chưa mở rộng.
+const SERVICE_AREA_PREVIEW_LIMIT = 3;
+
+// Chuẩn hóa các khu vực đang hoạt động theo mã tỉnh và xã/phường.
+function normalizeServiceAreas(areas) {
+    const uniqueAreas = new Map();
+
+    for (const area of areas) {
+        if (
+            area?.isActive !== true ||
+            !area.provinceCode ||
+            !area.communeCode
+        ) {
+            continue;
+        }
+
+        const key = `${area.provinceCode}-${area.communeCode}`;
+
+        if (!uniqueAreas.has(key)) {
+            uniqueAreas.set(key, {
+                key,
+                provinceName: area.provinceName || "Tỉnh/thành chưa xác định",
+                communeName: area.communeName || "Phường/xã chưa xác định",
+            });
+        }
+    }
+
+    return Array.from(uniqueAreas.values()).sort(
+        (a, b) =>
+            a.provinceName.localeCompare(b.provinceName, "vi") ||
+            a.communeName.localeCompare(b.communeName, "vi")
+    );
+}
+
+// Chỉ chấp nhận ID nguyên dương, không dùng authId trực tiếp làm profileId.
+function validId(...values) {
+    for (const value of values) {
+        if (typeof value !== "number" && typeof value !== "string") continue;
+
+        const id = Number(value);
+        if (Number.isSafeInteger(id) && id > 0) return id;
+    }
+
+    return null;
+}
+
+// Dùng chung cách xác định nhà cung cấp cho khu vực và liên kết cửa hàng.
+async function resolveChatProviderId({
+    roomId,
+    roomType,
+    bookingId,
+    providerUserId,
+    targetUserId,
+    token,
+    userId,
+    signal,
+}) {
+    let freshRoom = null;
+
+    if (token && userId && roomId) {
+        try {
+            const response = await getMyChatRooms(token, userId, signal);
+            const payload = response?.data ?? response;
+            const rooms = Array.isArray(payload) ? payload : payload?.rooms;
+
+            freshRoom = Array.isArray(rooms)
+                ? rooms.find(item => String(item?.roomId) === String(roomId))
+                : null;
+        } catch (error) {
+            if (signal?.aborted) return null;
+            console.warn("Không thể đồng bộ phòng chat:", error);
+        }
+    }
+
+    if (signal?.aborted) return null;
+
+    const directId = validId(freshRoom?.providerProfileId, freshRoom?.providerId);
+    if (directId) return directId;
+
+    const orderId = validId(freshRoom?.bookingId, bookingId);
+    const type = freshRoom?.roomType || roomType;
+
+    if (orderId) {
+        try {
+            const response = await getBookingDetail(orderId);
+            const booking = response?.data ?? response;
+            const id = validId(booking?.providerId);
+            if (id) return id;
+        } catch (error) {
+            console.warn("Không thể lấy nhà cung cấp từ đơn dịch vụ:", error);
+        }
+    }
+
+    if (signal?.aborted) return null;
+
+    // Chỉ dùng targetUserId khi đối tác là cửa hàng, không phải nhân viên.
+    const ownerId = validId(
+        freshRoom?.providerUserId,
+        freshRoom?.providerAuthId,
+        providerUserId,
+        type === "STORE_CUSTOMER" ? freshRoom?.targetUserId : null,
+        type === "STORE_CUSTOMER" ? targetUserId : null
+    );
+
+    if (!ownerId || ownerId === validId(userId)) return null;
+
+    const response = await getProviderProfile(ownerId);
+    const profile = response?.data ?? response;
+
+    return signal?.aborted ? null : validId(profile?.profileId);
 }
 
 export default function ChatProviderPanel({
@@ -36,126 +154,117 @@ export default function ChatProviderPanel({
         address: asText(rawProvider.address),
     };
     const roomId = room.roomId;
-    // providerId của Ocean là profileId, không phải authId hay roomId.
-    const validId = (...values) => {
-        for (const value of values) {
-            if (typeof value !== "number" && typeof value !== "string") continue;
-            const id = Number(value);
-            if (Number.isSafeInteger(id) && id > 0) return id;
-        }
-        return null;
-    };
-
     const directProviderId = validId(
         room.providerProfileId,
         room.providerId,
         rawProvider.profileId,
-        rawProvider.providerId,
+        rawProvider.providerId
     );
     const bookingId = validId(room.bookingId);
+    const roomType = room.roomType;
+    const targetUserId = validId(room.targetUserId);
+    const providerUserId = validId(room.providerUserId, room.providerAuthId);
     const [resolvedProvider, setResolvedProvider] = useState(null);
     const [openingProvider, setOpeningProvider] = useState(false);
     const [providerLinkError, setProviderLinkError] = useState("");
+    const [resolvingProvider, setResolvingProvider] = useState(false);
+    const [providerLookupRevision, setProviderLookupRevision] = useState(0);
     const openingRef = useRef(false);
     const activeRoomRef = useRef(roomId);
     activeRoomRef.current = roomId;
 
     const providerId = directProviderId ?? (
         resolvedProvider?.roomId === roomId
-            ? resolvedProvider?.profileId : null
+            ? resolvedProvider.profileId
+            : null
     );
     const canOpenProvider = Number.isSafeInteger(providerId) && providerId > 0;
 
-    // Tìm ID thật ngay khi mở panel, không đợi người dùng nhấn avatar.
-    const [resolvingProvider, setResolvingProvider] = useState(false);
-
+    // Tra profileId từ thông tin phòng, đơn dịch vụ hoặc tài khoản chủ cửa hàng.
     useEffect(() => {
         if (directProviderId || !roomId) {
             setResolvingProvider(false);
             return;
         }
 
+        const controller = new AbortController();
         let active = true;
+        setResolvedProvider(null);
         setResolvingProvider(true);
+        setProviderLinkError("");
 
-        async function resolveProvider() {
+        async function loadProviderId() {
             try {
-                let id = null;
-                let orderId = bookingId;
-
-                if (token && userId) {
-                    try {
-                        const response = await getMyChatRooms(token, userId);
-                        const list = response?.data;
-                        const freshRoom = Array.isArray(list)
-                            ? list.find(item => String(item?.roomId) === String(roomId))
-                            : null;
-
-                        id = validId(freshRoom?.providerProfileId, freshRoom?.providerId);
-                        orderId = validId(freshRoom?.bookingId, orderId);
-                    } catch (error) {
-                        console.warn("Không thể đồng bộ phòng chat:", error);
-                    }
-                }
-
-                if (!id && orderId) {
-                    const booking = await getBookingDetail(orderId);
-                    id = validId(booking?.providerId);
-                }
+                const id = await resolveChatProviderId({
+                    roomId,
+                    roomType,
+                    bookingId,
+                    providerUserId,
+                    targetUserId,
+                    token,
+                    userId,
+                    signal: controller.signal,
+                });
 
                 if (active && id) {
                     setResolvedProvider({ roomId, profileId: id });
                 }
             } catch (error) {
-                console.warn("Không thể xác định nhà cung cấp:", error);
+                if (active) {
+                    console.warn("Không thể xác định nhà cung cấp:", error);
+                }
             } finally {
                 if (active) setResolvingProvider(false);
             }
         }
 
-        void resolveProvider();
-        return () => { active = false; };
-    }, [directProviderId, bookingId, roomId, token, userId]);
+        void loadProviderId();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [
+        directProviderId, roomId, roomType, bookingId,
+        providerUserId, targetUserId, token, userId, providerLookupRevision,
+    ]);
 
     const handleOpenProvider = async () => {
-        if (openingRef.current) return;
+        if (openingRef.current || resolvingProvider) return;
         setProviderLinkError("");
+
         if (canOpenProvider) {
             navigate(`/user/provider-store/${providerId}`);
             return;
         }
+
         openingRef.current = true;
         setOpeningProvider(true);
+
         try {
-            let id = null;
-            if (token && userId && roomId) {
-                const response = await getMyChatRooms(token, userId);
-                const list = response?.data;
-                const freshRoom = Array.isArray(list)
-                    ? list.find(item => String(item.roomId) === String(roomId)) : null;
-                id = validId(freshRoom?.providerProfileId, freshRoom?.providerId);
-                const freshBookingId = validId(freshRoom?.bookingId, bookingId);
-                if (!id && freshBookingId) {
-                    const booking = await getBookingDetail(freshBookingId);
-                    id = validId(booking?.providerId);
-                }
-            } else if (bookingId) {
-                const booking = await getBookingDetail(bookingId);
-                id = validId(booking?.providerId);
-            }
+            const id = await resolveChatProviderId({
+                roomId,
+                roomType,
+                bookingId,
+                providerUserId,
+                targetUserId,
+                token,
+                userId,
+            });
+
             if (activeRoomRef.current !== roomId) return;
+
             if (!id) {
-                setProviderLinkError("Phòng chat chưa có ID nhà cung cấp. Không thể mở cửa hàng.");
-                console.warn("CHAT_PROVIDER_ID_MISSING", { roomId, roomType: room.roomType, providerId: room.providerId, providerProfileId: room.providerProfileId, bookingId });
+                setProviderLinkError("Chưa xác định được nhà cung cấp.");
                 return;
             }
+
             setResolvedProvider({ roomId, profileId: id });
             navigate(`/user/provider-store/${id}`);
         } catch (error) {
             if (activeRoomRef.current === roomId) {
                 setProviderLinkError("Không thể lấy thông tin cửa hàng. Vui lòng thử lại.");
             }
-            console.error("CHAT_PROVIDER_NAVIGATION_ERROR", error);
         } finally {
             openingRef.current = false;
             setOpeningProvider(false);
@@ -312,7 +421,92 @@ export default function ChatProviderPanel({
     const [request, setRequest] = useState(null);
     const [galleryOpen, setGalleryOpen] = useState(false);
     const [avatarFailed, setAvatarFailed] = useState(false);
-    const areas = mapProviderAreas(room);
+    // Lấy khu vực thực tế theo profileId của nhà cung cấp.
+    const [serviceAreaData, setServiceAreaData] = useState(null);
+    const [showAllServiceAreas, setShowAllServiceAreas] = useState(false);
+
+    useEffect(() => {
+        setShowAllServiceAreas(false);
+    }, [roomId, providerId]);
+
+    useEffect(() => {
+        if (!canOpenProvider) {
+            setServiceAreaData(null);
+            return;
+        }
+
+        const controller = new AbortController();
+        let active = true;
+
+        setServiceAreaData({
+            providerId,
+            loading: true,
+            areas: [],
+            error: "",
+        });
+
+        async function loadServiceAreas() {
+            try {
+                const response = await getProviderServiceAreas(
+                    providerId,
+                    controller.signal
+                );
+
+                if (!active) return;
+
+                const areas = response?.data ?? response;
+
+                if (!Array.isArray(areas)) {
+                    throw new Error("Danh sách khu vực không hợp lệ.");
+                }
+
+                setServiceAreaData({
+                    providerId,
+                    loading: false,
+                    areas: normalizeServiceAreas(areas),
+                    error: "",
+                });
+            } catch (error) {
+                if (!active || controller.signal.aborted) return;
+
+                console.error("Không thể tải khu vực hoạt động:", error);
+
+                setServiceAreaData({
+                    providerId,
+                    loading: false,
+                    areas: [],
+                    error: "Không thể tải khu vực hoạt động.",
+                });
+            }
+        }
+
+        void loadServiceAreas();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [providerId, canOpenProvider]);
+
+    const currentServiceAreaData =
+        serviceAreaData?.providerId === providerId
+            ? serviceAreaData
+            : null;
+
+    const serviceAreas = currentServiceAreaData?.areas ?? [];
+    const serviceAreasLoading = resolvingProvider || (
+        canOpenProvider && (
+            !currentServiceAreaData || currentServiceAreaData.loading
+        )
+    );
+    const serviceAreasError = currentServiceAreaData?.error;
+    const visibleServiceAreas = showAllServiceAreas
+        ? serviceAreas
+        : serviceAreas.slice(0, SERVICE_AREA_PREVIEW_LIMIT);
+    const remainingServiceAreas = Math.max(
+        0,
+        serviceAreas.length - SERVICE_AREA_PREVIEW_LIMIT
+    );
     const headerRef = useRef(null);
 
     useEffect(() => {
@@ -527,7 +721,7 @@ export default function ChatProviderPanel({
                         <button
                             type="button"
                             onClick={handleOpenProvider}
-                            disabled={openingProvider}
+                            disabled={openingProvider || resolvingProvider}
                             aria-label={`Xem cửa hàng ${provider.name}`}
                             title="Xem trang nhà cung cấp"
                             className="group mx-auto flex w-fit max-w-full flex-col items-center text-center cursor-pointer rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal disabled:cursor-default"
@@ -553,7 +747,7 @@ export default function ChatProviderPanel({
                             {ratingLabel}
                         </div>
                     </section>
-                    <section className="space-y-3 border-b border-sky p-4">
+                    <section className="space-y-2.5 border-b border-sky px-4 py-3">
                         <h4 className="text-sm font-bold text-navy">Thông tin hoạt động</h4>
                         {room.providerType === "ORGANIZATION" && (
                             <div className="flex items-start gap-2 text-sm">
@@ -563,7 +757,92 @@ export default function ChatProviderPanel({
                         )}
                         <div className="flex items-start gap-2 text-sm">
                             <MapPin size={17} className="mt-0.5 shrink-0 text-teal" />
-                            <div><p className="text-xs text-teal">Khu vực hoạt động</p><p className="break-words text-navy">{areas.length ? areas.join(", ") : "Chưa có dữ liệu khu vực"}</p></div>
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                    <p className="text-xs text-teal">
+                                        Khu vực hoạt động
+                                    </p>
+                                    {serviceAreas.length > 0 && (
+                                        <span className="text-[11px] text-slate-500">
+                                            {serviceAreas.length} xã/phường
+                                        </span>
+                                    )}
+                                </div>
+
+                                {serviceAreasLoading ? (
+                                    <p role="status" className="mt-2 text-xs text-slate-500">
+                                        Đang tải khu vực hoạt động...
+                                    </p>
+                                ) : serviceAreasError ? (
+                                    <p role="alert" className="mt-2 text-xs text-red-600">
+                                        {serviceAreasError}
+                                    </p>
+                                ) : !canOpenProvider ? (
+                                    <div className="mt-2 space-y-1">
+                                        <p className="text-xs text-slate-500">
+                                            Chưa xác định được nhà cung cấp.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setProviderLookupRevision(value => value + 1)}
+                                            className="text-xs font-semibold text-teal hover:text-navy"
+                                        >
+                                            Thử lại
+                                        </button>
+                                    </div>
+                                ) : serviceAreas.length === 0 ? (
+                                    <p className="mt-2 text-xs text-slate-500">
+                                        Chưa có khu vực hoạt động.
+                                    </p>
+                                ) : (
+                                    <>
+                                        <ul className="mt-1 space-y-0.5">
+                                            {visibleServiceAreas.map((area) => (
+                                                <li
+                                                    key={area.key}
+                                                    className="flex items-start gap-2 py-0.5 text-xs leading-5 text-navy"
+                                                >
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#91A7BC]"
+                                                    />
+                                                    <span className="min-w-0 break-words">
+                                                        <span className="font-medium">
+                                                            {area.communeName}
+                                                        </span>
+                                                        {", "}{area.provinceName}
+                                                    </span>
+                                                </li>
+                                            ))}
+                                        </ul>
+
+                                        {remainingServiceAreas > 0 && (
+                                            <button
+                                                type="button"
+                                                aria-expanded={showAllServiceAreas}
+                                                onClick={() =>
+                                                    setShowAllServiceAreas(previous => !previous)
+                                                }
+                                                className="
+                                                    mt-1 inline-flex items-center gap-1.5
+                                                    rounded text-xs font-medium text-teal
+                                                    transition-colors hover:text-navy
+                                                "
+                                            >
+                                                {showAllServiceAreas
+                                                    ? "Thu gọn"
+                                                    : `Xem thêm ${remainingServiceAreas} khu vực`}
+                                                <ChevronDown
+                                                    size={15}
+                                                    className={`shrink-0 transition-transform ${
+                                                        showAllServiceAreas ? "rotate-180" : ""
+                                                    }`}
+                                                />
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </section>
                     <section className="border-b border-sky bg-white">

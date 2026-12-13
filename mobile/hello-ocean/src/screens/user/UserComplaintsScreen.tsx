@@ -1,12 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Image, Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { ChevronDown, ChevronUp, ChevronRight, FileText, ImageOff, MessageSquareText } from "lucide-react-native";
+import { useIsFocused } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { UserStackParamList } from "../../navigation/types";
 import { useAuth } from "../../hooks/useAuth";
 import { getMyComplaints } from "../../api/ComplaintApi";
 import { getCustomerBookings } from "../../api/BookingApi";
 
+import ComplaintDetailModal from "../../components/complaint/ComplaintDetailModal";
 import EvidenceViewer, { type EvidencePreview } from "../../components/profile/EvidenceViewer";
 import { ProfilePage, Button, Notice, SearchBox, EmptyState, ListSkeleton, CARD, TEAL, dateTime, dateValue, normalizeSearch, validId, accountAssetUrl } from "../../components/profile/ProfileUi";
 
@@ -71,10 +73,10 @@ function PhotoFrame({ uri, size, round, pending }: {
 
 const Attachments = memo(function Attachments({ items, onPreview }: { items: any; onPreview: (p: EvidencePreview) => void }) {
     const attachments: { url: string; image: boolean; key: string }[] = (Array.isArray(items) ? items : []).flatMap((item: any, index: number) => {
-        const url = accountAssetUrl(item?.fileUrl || item?.url || item?.imageUrl);
+        const url = accountAssetUrl(item?.fileUrl || item?.evidenceUrl || item?.url || item?.imageUrl);
         if (!url) return [];
         const type = String(item?.evidenceType || item?.type || item?.contentType || "").toUpperCase();
-        return [{ url, image: /IMAGE|PHOTO/.test(type) || /\.(jpe?g|png|webp|gif)(?:\?|$)/i.test(url), key: String(item?.evidenceId ?? item?.replyEvidenceId ?? item?.id ?? index) }];
+        return [{ url, image: /IMAGE|PHOTO/.test(type) || /\.(jpe?g|png|webp|gif)(?:\?|$)/i.test(url), key: `${item?.evidenceId ?? item?.replyEvidenceId ?? item?.id ?? "file"}-${index}` }];
     });
     const images = attachments.filter(x => x.image);
     const files = attachments.filter(x => !x.image);
@@ -112,101 +114,166 @@ const Reply = memo(function Reply({ item, original = false, onPreview }: { item:
 export default function UserComplaintsScreen({ navigation }: Props) {
     const { user, accessToken } = useAuth();
     const customerId = validId(user?.authId);
+
+    // Remount on session changes without using the token as a React key.
+    const session = useRef({ token: accessToken, customerId, generation: 0 });
+    if (session.current.token !== accessToken || session.current.customerId !== customerId) {
+        session.current = { token: accessToken, customerId, generation: session.current.generation + 1 };
+    }
+    return (
+        <ComplaintContent
+            key={session.current.generation}
+            navigation={navigation}
+            customerId={customerId}
+            accessToken={accessToken ?? null}
+        />
+    );
+}
+
+// =====================================================
+// DATA AND REQUEST LIFECYCLE
+// =====================================================
+
+const COMPLAINT_CACHE_MS = 60_000;
+const BOOKING_CACHE_MS = 120_000;
+
+function ComplaintContent({ navigation, customerId, accessToken }: {
+    navigation: Props["navigation"];
+    customerId: number | null;
+    accessToken: string | null;
+}) {
+    const focused = useIsFocused();
     const [records, setRecords] = useState<AccountRecord[]>([]);
     const [bookings, setBookings] = useState<Record<string, AccountRecord>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [bookingWarning, setBookingWarning] = useState(false);
-    const [bookingsLoading, setBookingsLoading] = useState(true);
+    const [bookingsLoading, setBookingsLoading] = useState(false);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
     const [count, setCount] = useState(10);
     const [expanded, setExpanded] = useState<number | null>(null);
     const [preview, setPreview] = useState<EvidencePreview | null>(null);
-    // Hai luồng tải độc lập: danh sách khiếu nại không chờ thông tin đơn.
-    // Controller chỉ dùng để bỏ qua kết quả cũ, vì API hiện tại chưa nhận signal.
-    const complaintControllerRef = useRef<AbortController | null>(null);
-    const bookingControllerRef = useRef<AbortController | null>(null);
+    const [detailId, setDetailId] = useState<number | null>(null);
 
-    const loadComplaints = useCallback(async () => {
-        complaintControllerRef.current?.abort();
+    // Cache only within this mounted account screen, with the Web TTLs.
+    const complaintCache = useRef<{ items: AccountRecord[]; savedAt: number } | null>(null);
+    const bookingCache = useRef<{ savedAt: number } | null>(null);
+    const complaintRequest = useRef<Promise<AccountRecord[] | null> | null>(null);
+    const bookingControllerRef = useRef<AbortController | null>(null);
+    const mounted = useRef(true);
+    const focusedRef = useRef(focused);
+    focusedRef.current = focused;
+
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+            bookingControllerRef.current?.abort();
+        };
+    }, []);
+
+    const loadComplaints = useCallback((force = false): Promise<AccountRecord[] | null> => {
         if (!accessToken || !customerId) {
             setLoading(false);
             setError("Bạn cần đăng nhập.");
-            return;
+            return Promise.resolve(null);
         }
-
-        const controller = new AbortController();
-        complaintControllerRef.current = controller;
-        const active = () => !controller.signal.aborted;
+        if (complaintRequest.current) return complaintRequest.current;
+        const cached = complaintCache.current;
+        if (!force && cached && Date.now() - cached.savedAt < COMPLAINT_CACHE_MS) {
+            setLoading(false);
+            return Promise.resolve(cached.items);
+        }
         setLoading(true);
         setError("");
-
-        try {
-            const response = await getMyComplaints();
-            const data = response.data;
-            const items: AccountRecord[] = Array.isArray(data)
-                ? data
-                : data?.content ?? data?.data?.content ?? data?.data;
-
-            if (!Array.isArray(items)) {
-                throw new Error("Dữ liệu khiếu nại không hợp lệ.");
+        const request = (async () => {
+            try {
+                const response = await getMyComplaints();
+                const data = response.data;
+                const items = [data, data?.content, data?.data, data?.data?.content].find(Array.isArray);
+                if (!Array.isArray(items)) throw new Error("Dữ liệu khiếu nại không hợp lệ.");
+                const unique = new Map<number, AccountRecord>();
+                for (const item of items) {
+                    const id = validId(item?.complaintId);
+                    if (id) unique.set(id, item);
+                }
+                const sorted = [...unique.values()].sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt));
+                if (mounted.current) {
+                    complaintCache.current = { items: sorted, savedAt: Date.now() };
+                    setRecords(sorted);
+                }
+                return sorted;
+            } catch (e: any) {
+                if (mounted.current) {
+                    setError(e?.response?.status === 401
+                        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                        : "Không thể tải danh sách khiếu nại. Vui lòng thử lại.");
+                }
+                return null;
+            } finally {
+                if (mounted.current) setLoading(false);
             }
-
-            if (active()) {
-                setRecords(
-                    items.filter(r => validId(r.complaintId))
-                        .sort((a, b) => dateValue(b.createdAt) - dateValue(a.createdAt))
-                );
-            }
-        } catch {
-            if (active()) setError("Không thể tải danh sách khiếu nại.");
-        } finally {
-            if (active()) setLoading(false);
-        }
+        })();
+        complaintRequest.current = request;
+        void request.finally(() => {
+            if (complaintRequest.current === request) complaintRequest.current = null;
+        });
+        return request;
     }, [accessToken, customerId]);
 
-    const loadBookings = useCallback(async () => {
-        bookingControllerRef.current?.abort();
-        if (!accessToken || !customerId) { setBookingsLoading(false); return; }
-
+    const loadBookings = useCallback(async (force = false) => {
+        if (!accessToken || !customerId || !mounted.current || !focusedRef.current) return;
+        if (bookingControllerRef.current) return;
+        if (!force && bookingCache.current && Date.now() - bookingCache.current.savedAt < BOOKING_CACHE_MS) {
+            setBookingsLoading(false);
+            return;
+        }
         const controller = new AbortController();
         bookingControllerRef.current = controller;
+        const active = () => mounted.current && !controller.signal.aborted;
         setBookingsLoading(true);
         setBookingWarning(false);
-
         try {
-            const items = await getCustomerBookings(customerId);
-            if (!controller.signal.aborted) {
+            const items = await getCustomerBookings(customerId, controller.signal);
+            if (!Array.isArray(items)) throw new Error("Dữ liệu đơn không hợp lệ.");
+            if (active()) {
                 setBookings(Object.fromEntries(
-                    items.filter(b => validId(b.bookingId))
-                        .map(b => [String(b.bookingId), b])
+                    items.filter(b => validId(b?.bookingId)).map(b => [String(b.bookingId), b])
                 ));
+                bookingCache.current = { savedAt: Date.now() };
             }
         } catch {
-            if (!controller.signal.aborted) setBookingWarning(true);
+            if (active()) setBookingWarning(true);
         } finally {
-            if (!controller.signal.aborted) setBookingsLoading(false);
+            if (bookingControllerRef.current === controller) {
+                bookingControllerRef.current = null;
+                if (mounted.current) setBookingsLoading(false);
+            }
         }
     }, [accessToken, customerId]);
 
-    // Chỉ tải lại cả hai nguồn khi người dùng chủ động làm mới.
-    const refresh = useCallback(() => {
-        void loadComplaints();
-        void loadBookings();
+    // Like Web: show complaints first; only fetch bookings if there are complaints.
+    const refresh = useCallback(async (force = true) => {
+        const items = await loadComplaints(force);
+        if (!mounted.current || !focusedRef.current) return;
+        if ((items ?? complaintCache.current?.items ?? []).length > 0) {
+            await loadBookings(force);
+        }
     }, [loadComplaints, loadBookings]);
 
     useEffect(() => {
-        setRecords([]);
-        setBookings({});
-        setExpanded(null);
-        setPreview(null);
-        setBookingWarning(false);
-        refresh();
+        if (focused) void refresh(false);
         return () => {
-            complaintControllerRef.current?.abort();
-            bookingControllerRef.current?.abort();
+            const controller = bookingControllerRef.current;
+            bookingControllerRef.current = null;
+            controller?.abort();
         };
+    }, [focused, refresh]);
+
+    const closeDetail = useCallback(() => {
+        setDetailId(null);
+        void refresh(true);
     }, [refresh]);
 
     const keyword = useMemo(() => normalizeSearch(search), [search]);
@@ -239,7 +306,7 @@ export default function UserComplaintsScreen({ navigation }: Props) {
         const id = Number(r.complaintId);
         const s = status(r);
         const open = expanded === id;
-        const bookingPending = bookingsLoading && !b;
+        const bookingPending = !b && (bookingsLoading || (!bookingCache.current && !bookingWarning));
         const providerId = validId(b?.providerId ?? b?.providerProfileId ?? b?.provider?.profileId ?? r.providerId);
         const responses = open && Array.isArray(r.responses)
             ? [...r.responses].sort((a, b) => dateValue(a.createdAt) - dateValue(b.createdAt))
@@ -248,7 +315,7 @@ export default function UserComplaintsScreen({ navigation }: Props) {
             <View className={`${CARD} overflow-hidden`}>
                 <View className="flex-row items-center gap-2 border-b border-slate-100 px-2.5 py-2">
                     <Pressable disabled={!providerId} onPress={() => providerId && navigation.navigate("UserProviderStore", { profileId: providerId })} className="min-w-0 flex-1 flex-row items-center gap-1.5">
-                        <SkeletonPhoto round size={24} pending={bookingPending} url={b?.providerAvatar || b?.providerAvatarUrl || b?.provider?.avatarUrl || r.providerAvatar} />
+                        <SkeletonPhoto round size={24} pending={bookingPending} url={b?.providerAvatar || b?.providerAvatarUrl || b?.provider?.avatarUrl || b?.provider?.avatar || r.providerAvatar || r.providerAvatarUrl} />
                         {bookingPending && !r.providerName ? <View className="flex-1"><Skeleton width="75%" /></View> : <Text numberOfLines={1} className="flex-1 text-[12px] font-semibold text-[#2F416D]">{b?.providerName || b?.provider?.name || r.providerName || "Nhà cung cấp"}</Text>}
                         {!!providerId && <ChevronRight size={13} color={TEAL} />}
                     </Pressable>
@@ -269,11 +336,19 @@ export default function UserComplaintsScreen({ navigation }: Props) {
                     <ChevronDown size={16} color={TEAL} style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
                 </Pressable>
                 {open && <View className="gap-2 p-2.5">
-                    <View className="flex-row items-center justify-between gap-1"><Text className="flex-1 text-[12px] font-semibold text-[#2F416D]">Lịch sử khiếu nại và phản hồi</Text><Text className="text-[10px] text-[#64748B]">{responses.length} phản hồi</Text></View>
+                    <View className="flex-row items-center justify-between gap-1"><Text className="flex-1 text-[12px] font-semibold text-[#2F416D]">Lịch sử khiếu nại và phản hồi</Text><Text className="text-[10px] text-[#64748B]">{Array.isArray(r.responses) ? `${responses.length} phản hồi` : "—"}</Text></View>
                     <Reply item={r} original onPreview={setPreview} />
                     {responses.map((reply, index) => <Reply key={reply.responseId ?? index} item={reply} onPreview={setPreview} />)}
-                    {!responses.length && <Notice tone="neutral">Chưa có phản hồi. Phản hồi của nhà cung cấp hoặc bộ phận hỗ trợ sẽ xuất hiện tại đây khi được cập nhật.</Notice>}
-                    <Text className="text-[10px] text-[#64748B]">Khiếu nại #{id}</Text>
+                    {!responses.length && <Notice tone="neutral">{Array.isArray(r.responses) ? "Chưa có phản hồi. Phản hồi của nhà cung cấp hoặc bộ phận hỗ trợ sẽ xuất hiện tại đây khi được cập nhật." : "Mở chi tiết khiếu nại để kiểm tra phản hồi."}</Notice>}
+                    <View className="flex-row flex-wrap items-center justify-between gap-2">
+                        <Text className="text-[10px] text-[#64748B]">Khiếu nại #{id}</Text>
+                        <Button
+                            secondary
+                            label="Xem đầy đủ khiếu nại"
+                            icon={ChevronRight}
+                            onPress={() => setDetailId(id)}
+                        />
+                    </View>
                     <Pressable
                         onPress={() => setExpanded(current => current === id ? null : current)}
                         accessibilityRole="button"
@@ -287,7 +362,7 @@ export default function UserComplaintsScreen({ navigation }: Props) {
                 </View>}
             </View>
         );
-    }, [bookings, bookingsLoading, expanded, navigation, showBooking]);
+    }, [bookings, bookingsLoading, bookingWarning, expanded, navigation, showBooking]);
     return (
         <ProfilePage title="Khiếu nại" onBack={() => navigation.navigate("UserTabs", { openProfileDrawer: true })}>
             <View className="gap-2 p-2">
@@ -298,17 +373,23 @@ export default function UserComplaintsScreen({ navigation }: Props) {
                 {!!bookingWarning && (
                     <View className="gap-1">
                         <Notice tone="warning">Chưa tải được một số thông tin đơn dịch vụ.</Notice>
-                        <Pressable onPress={() => void loadBookings()} hitSlop={6}>
+                        <Pressable onPress={() => void loadBookings(true)} hitSlop={6}>
                             <Text className="text-[11px] font-medium text-[#587C8D]">Tải lại thông tin đơn</Text>
                         </Pressable>
                     </View>
                 )}
                 {loading && !records.length ? <Skeleton width={90} height={11} /> : <Text className="text-[11px] text-[#587C8D]">{filtered.length} khiếu nại</Text>}
             </View>
-            <FlatList data={visibleRecords} extraData={expanded} keyExtractor={r => String(r.complaintId)} style={{ flex: 1 }} contentContainerStyle={{ padding: 8, paddingTop: 0, gap: 8 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={(loading || bookingsLoading) && records.length > 0} onRefresh={refresh} tintColor="#2F416D" />} renderItem={renderCard}
+            <FlatList data={visibleRecords} extraData={expanded} keyExtractor={r => String(r.complaintId)} style={{ flex: 1 }} contentContainerStyle={{ padding: 8, paddingTop: 0, gap: 8 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={(loading || bookingsLoading) && records.length > 0} onRefresh={() => void refresh(true)} tintColor="#2F416D" />} renderItem={renderCard}
                 ListEmptyComponent={loading ? <ListSkeleton /> : !error ? <EmptyState text={records.length ? "Không tìm thấy kết quả phù hợp" : "Bạn chưa gửi khiếu nại nào"} /> : null}
-                ListFooterComponent={<View className="gap-2">{!!error && <><Notice>{error}</Notice><Button secondary label="Thử lại" onPress={() => void loadComplaints()} /></>}{filtered.length > count && <Button secondary label={`Xem thêm ${Math.min(10, filtered.length - count)} khiếu nại`} onPress={() => setCount(c => c + 10)} />}</View>}
+                ListFooterComponent={<View className="gap-2">{!!error && <><Notice>{error}</Notice><Button secondary label="Thử lại" onPress={() => void refresh(true)} /></>}{filtered.length > count && <Button secondary label={`Xem thêm ${Math.min(10, filtered.length - count)} khiếu nại`} onPress={() => setCount(c => c + 10)} />}</View>}
             />
+            {detailId !== null && (
+                <ComplaintDetailModal
+                    complaintId={detailId}
+                    onClose={closeDetail}
+                />
+            )}
             {preview && <EvidenceViewer preview={preview} onClose={() => setPreview(null)} />}
         </ProfilePage>
     );

@@ -1017,6 +1017,16 @@ public class BookingService {
 
             if (oldStatus == BookingStatus.CANCELLED) {
 
+                // Đồng bộ thanh toán hết hạn cho đơn khách đã tự hủy.
+                if ("CUSTOMER_CANCELLED".equals(
+                        booking.getCancellationReason())
+                        && currentPaymentStatus == PaymentStatus.UNPAID) {
+
+                booking.setPaymentStatus(PaymentStatus.EXPIRED);
+
+                return bookingRepository.save(booking);
+                }
+
                 if ("PAYMENT_TIMEOUT".equals(
                         booking.getCancellationReason())) {
 
@@ -2088,7 +2098,8 @@ public class BookingService {
 
         BookingStatus oldStatus = booking.getStatus();
 
-        boolean canCancel = oldStatus == BookingStatus.PENDING
+        boolean canCancel = oldStatus == BookingStatus.PENDING_PAYMENT
+                || oldStatus == BookingStatus.PENDING
                 || oldStatus == BookingStatus.CONFIRMED
                 || oldStatus == BookingStatus.ON_THE_WAY;
 

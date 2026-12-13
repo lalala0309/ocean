@@ -183,6 +183,7 @@ const PAYMENT_STATUS_LABELS = {
 };
 
 const CUSTOMER_CANCELLABLE_STATUSES = [
+    "PENDING_PAYMENT",
     "PENDING",
     "CONFIRMED",
     "ON_THE_WAY",
@@ -301,6 +302,16 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
         booking?.bookingType || "INSTANT"
     ).toUpperCase();
 
+    // Đơn đang chờ thanh toán
+    if (status === "PENDING_PAYMENT") {
+        return {
+            penalized: false,
+            unknown: false,
+            message:
+                "Đơn chưa được thanh toán. " +
+                "Hủy đơn không bị trừ điểm uy tín.",
+        };
+    }
     // PENDING: luôn miễn phạt
     if (status === "PENDING") {
         return {
@@ -1485,6 +1496,7 @@ function BookingServiceAndPayment({
     hasDiscount,
     paymentMethod,
     canOpenPayment,
+    paymentRemainingSeconds,
     onOpenPayment,
     paymentAvailabilityMessage,
     paymentChecking,
@@ -1794,15 +1806,59 @@ function BookingServiceAndPayment({
 
                     {paymentMethod === "SEPAY" && !showsRefund && (
                         <div className="mt-3">
-                            {canOpenPayment ? (
+                        {canOpenPayment ? (
+                            <div className="flex flex-wrap items-center gap-3">
+
+                                {/* Thời gian thanh toán còn lại */}
+
+                                {paymentRemainingSeconds !== null && (
+                                    <div
+                                        className={`flex shrink-0 items-center gap-1.5
+                                            text-[11px] font-medium
+                                            ${paymentRemainingSeconds <= 60
+                                                ? "text-red-600"
+                                                : "text-amber-600"
+                                            }
+                                        `}
+                                    >
+                                        <Clock
+                                            size={15}
+                                            strokeWidth={1.8}
+                                        />
+
+                                        <span>Còn</span>
+
+                                        <span className="font-bold tabular-nums">
+                                            {String(
+                                                Math.floor(
+                                                    paymentRemainingSeconds / 60
+                                                )
+                                            ).padStart(2, "0")}
+                                            :
+                                            {String(
+                                                paymentRemainingSeconds % 60
+                                            ).padStart(2, "0")}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Nút thanh toán */}
+
                                 <button
                                     type="button"
                                     onClick={onOpenPayment}
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#24365C]"
+                                    className="
+                                        flex flex-1 items-center justify-center
+                                        gap-2 rounded-xl bg-[#2F416D]
+                                        px-4 py-3 text-[11px] font-bold
+                                        text-white hover:bg-[#24365C]
+                                    "
                                 >
                                     <CreditCard size={16} />
                                     Thanh toán ngay · Xem mã QR
                                 </button>
+
+                            </div>
                             ) : paymentAvailabilityMessage && !["PAID", "SUCCESS"].includes(paymentStatus) ? (
                                 <div className={`rounded-xl border px-3 py-2.5 text-[10px] leading-5 ${paymentStatus === "EXPIRED"
                                     ? "border-rose-200 bg-rose-50 text-rose-700"
@@ -4414,6 +4470,17 @@ function BookingDetailContent({ bookingId }) {
     ).toUpperCase();
 
     const paymentExpiration = parseDate(paymentDetail?.expiredAt)?.getTime();
+
+    const paymentRemainingSeconds =
+    Number.isFinite(paymentExpiration)
+        ? Math.max(
+            0,
+            Math.ceil(
+                (paymentExpiration - paymentClock) / 1000
+            )
+        )
+        : null;
+
     const isSepay = paymentMethod === "SEPAY";
     const paymentConfirmedPending =
         String(paymentDetail?.status || "").toUpperCase() === "PENDING";
@@ -4625,6 +4692,7 @@ function BookingDetailContent({ bookingId }) {
                                 hasDiscount={hasDiscount}
                                 paymentMethod={paymentMethod}
                                 canOpenPayment={canOpenPayment}
+                                paymentRemainingSeconds={paymentRemainingSeconds}
                                 onOpenPayment={() => setPaymentQrOpen(true)}
                                 paymentAvailabilityMessage={paymentAvailabilityMessage}
                                 paymentChecking={paymentChecking}

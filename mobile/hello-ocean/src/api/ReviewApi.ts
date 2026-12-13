@@ -1,4 +1,8 @@
-import apiClient, { getAuthHeaders } from "./apiClient";
+import apiClient, {
+    authHeaders,
+    getAuthHeaders,
+} from "./apiClient";
+import { getAuthSession } from "../storage/authStorage";
 import type { MobileFile } from "./ServiceApi";
 
 const REVIEW_BASE = "/api/reviews";
@@ -73,7 +77,6 @@ export async function getReviewEligibility(
     if (!Number.isSafeInteger(bookingId) || bookingId <= 0) {
         throw new Error("Mã đơn không hợp lệ.");
     }
-
     const { data } = await apiClient.get<ReviewEligibility>(
         `${REVIEW_BASE}/me/booking/${bookingId}/eligibility`,
         {
@@ -81,7 +84,6 @@ export async function getReviewEligibility(
             signal,
         },
     );
-
     if (
         Number(data?.bookingId) !== bookingId ||
         typeof data.canReview !== "boolean" ||
@@ -90,7 +92,6 @@ export async function getReviewEligibility(
     ) {
         throw new Error("Dữ liệu quyền đánh giá không hợp lệ.");
     }
-
     return data;
 }
 
@@ -99,11 +100,9 @@ export const createReview = async (
 ): Promise<ReviewResponse> => {
     const headers = await getAuthHeaders();
     const formData = new FormData();
-
     formData.append("bookingId", String(payload.bookingId));
     formData.append("rating", String(payload.rating));
     formData.append("comment", payload.comment ?? "");
-
     payload.images?.forEach((file, index) => {
         formData.append("images", {
             uri: file.uri,
@@ -111,7 +110,6 @@ export const createReview = async (
             type: file.type ?? "image/jpeg",
         } as any);
     });
-
     const { data } = await apiClient.post<ReviewResponse>(
         REVIEW_BASE,
         formData,
@@ -122,7 +120,6 @@ export const createReview = async (
             },
         },
     );
-
     return data;
 };
 
@@ -148,20 +145,25 @@ export const getMyReviewByBookingId = async (
         );
         return response.data ?? null;
     } catch (error: any) {
-        if (error?.response?.status === 404) {
-            return null;
-        }
+        if (error?.response?.status === 404) return null;
         throw error;
     }
 };
 
+// Giống Web: gửi Bearer Token nếu có phiên đăng nhập.
+// Vẫn giữ quyền đọc công khai và chữ ký hàm cũ cho các màn hình khác.
 export const getReviewsByServiceId = async (
     serviceId: number,
     userId?: number | null,
 ) => {
+    const session = await getAuthSession();
+    const token = session?.accessToken;
     const { data } = await apiClient.get(
         `${REVIEW_BASE}/service/${serviceId}`,
-        { params: { userId: userId ?? undefined } },
+        {
+            params: { userId: token ? userId ?? undefined : undefined },
+            ...(token ? { headers: authHeaders(token) } : {}),
+        },
     );
     return data;
 };

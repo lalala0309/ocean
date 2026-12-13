@@ -18,7 +18,6 @@ import {
     RefreshCw,
     Clock,
     Route,
-    UserRound,
     MapPinned,
 } from 'lucide-react-native';
 
@@ -28,13 +27,8 @@ import {
     createBookingTrackingSocket,
 } from '../../socket/BookingTrackingSocket';
 
-import {
-    requireAuthToken,
-} from '../../api/apiClient';
-
-import {
-    getTrackingInit,
-} from '../../api/MapTrackingApi';
+import apiClient from '../../api/apiClient';
+import { useAuth } from '../../hooks/useAuth';
 
 import {
     getRouteFromOSRM,
@@ -54,6 +48,7 @@ import {
     upper,
     stamp,
     date,
+    STATUS,
 } from '../../utils/bookingDetailUtils';
 
 
@@ -111,20 +106,7 @@ const COLORS = {
     white: '#FFFFFF',
 };
 
-const STATUS_LABELS: Record<string, string> = {
-    PENDING: 'Chờ xác nhận',
-    CONFIRMED: 'Đã xác nhận',
-    ASSIGNED: 'Đã phân công',
-    ON_THE_WAY: 'Đang di chuyển',
-    ARRIVAL_CONFIRMING: 'Chờ xác nhận đã đến',
-    ARRIVED: 'Đã đến nơi',
-    IN_PROGRESS: 'Đang thực hiện',
-    COMPLETION_CONFIRMING: 'Chờ nghiệm thu',
-    COMPLETED: 'Đã hoàn thành',
-    CANCELLED: 'Đã hủy',
-    REJECTED: 'Đã từ chối',
-    BOOM: 'Không tiếp nhận dịch vụ',
-};
+
 
 
 // ============================================================
@@ -204,12 +186,25 @@ function MapControl({
 // CUSTOMER TRACKING MAP
 // ============================================================
 
-export default function CustomerTrackingMap({
+export default function CustomerTrackingMap(props: Props) {
+    const { accessToken } = useAuth();
+
+    return (
+        <TrackingSession
+            key={`${props.booking.bookingId}:${accessToken ?? ''}:${upper(props.booking.status) === 'ON_THE_WAY'}`}
+            {...props}
+            token={(accessToken ?? '').trim().replace(/^Bearer\s+/i, '')}
+        />
+    );
+}
+
+function TrackingSession({
     booking,
     focused,
     preview = false,
     onOpen,
-}: Props) {
+    token,
+}: Props & { token: string }) {
     const id = booking.bookingId;
 
     const bookingStatus =
@@ -219,7 +214,7 @@ export default function CustomerTrackingMap({
         bookingStatus === 'ON_THE_WAY';
 
     const enabled =
-        focused && isLiveTracking;
+        focused && isLiveTracking && Boolean(token);
 
 
     // ========================================================
@@ -253,8 +248,13 @@ export default function CustomerTrackingMap({
     const [route, setRoute] =
         useState<RouteData | null>(null);
 
-    const [state, setState] =
-        useState('');
+    const [state, setState] = useState('');
+    const [routeError, setRouteError] = useState(false);
+    const [initError, setInitError] = useState(false);
+    const stoppedRef = useRef(false);
+    const lastAcceptedRef = useRef(0);
+    const hasAcceptedPosition = useRef(false);
+    const previousSourceRef = useRef('');
 
     const [attempt, setAttempt] =
         useState(0);
@@ -342,6 +342,7 @@ export default function CustomerTrackingMap({
 
     useEffect(() => {
         if (!enabled || !foreground) {
+            hasAcceptedPosition.current = false;
             setMover(null);
 
             setRoute(null);
@@ -352,7 +353,7 @@ export default function CustomerTrackingMap({
 
             setGpsSource('');
 
-            setState('');
+            setState(stoppedRef.current ? 'Đã dừng theo dõi' : '');
 
             return;
         }
@@ -363,11 +364,16 @@ export default function CustomerTrackingMap({
 
         let liveReceived = false;
 
-        let stopped = false;
+        let initVersion = 0;
+        let connectedOnce = false;
+        const controller = new AbortController();
 
-        let lastAccepted = 0;
+        if (stoppedRef.current) {
+            setState('Đã dừng theo dõi');
+            return;
+        }
 
-        let previousSource = '';
+        setInitError(false);
 
         setState('Đang kết nối');
 
@@ -393,7 +399,8 @@ export default function CustomerTrackingMap({
         // ====================================================
 
         const stopTracking = () => {
-            stopped = true;
+            stoppedRef.current = true;
+            initVersion++;
 
             liveReceived = true;
 
@@ -408,6 +415,7 @@ export default function CustomerTrackingMap({
             setLast(0);
 
             setState('Đã dừng theo dõi');
+            void client?.deactivate();
         };
 
 
@@ -415,10 +423,10 @@ export default function CustomerTrackingMap({
         // ACCEPT LOCATION
         // ====================================================
 
-        const accept = (raw: any) => {
+        const accept = (raw: any, snapshot = false) => {
             const x = parse(raw);
 
-            if (!x || stopped) {
+            if (!active || !x || stoppedRef.current) {
                 return false;
             }
 
@@ -470,11 +478,16 @@ export default function CustomerTrackingMap({
 
             if (
                 when > 0 &&
-                when <= lastAccepted
+                (when < lastAcceptedRef.current ||
+                    (when === lastAcceptedRef.current && (!snapshot || hasAcceptedPosition.current)))
             ) {
                 return false;
             }
 
+
+            if (snapshot && !when && lastAcceptedRef.current > 0) {
+                return false;
+            }
 
             // Không nhận DEMO không có timestamp
             // sau khi đã nhận GPS thật
@@ -482,20 +495,21 @@ export default function CustomerTrackingMap({
             if (
                 !when &&
                 source === 'DEMO' &&
-                previousSource === 'REAL'
+                previousSourceRef.current === 'REAL'
             ) {
                 return false;
             }
 
             if (when > 0) {
-                lastAccepted = when;
+                lastAcceptedRef.current = when;
             }
 
-            previousSource = source;
+            previousSourceRef.current = source;
 
 
             // Cập nhật tọa độ
 
+            hasAcceptedPosition.current = true;
             setMover(p);
 
             setLast(when);
@@ -523,12 +537,45 @@ export default function CustomerTrackingMap({
 
         void (async () => {
             try {
-                const token =
-                    await requireAuthToken();
-
-                if (!active) {
+                if (!token || !active || stoppedRef.current) {
                     return;
                 }
+
+                // Khởi tạo độc lập với WebSocket, giống API Web.
+                const loadInitial = async () => {
+                    const version = ++initVersion;
+
+                    try {
+                        const response = await apiClient.get(
+                            `/api/map/tracking/${id}/init`,
+                            {
+                                headers: { Authorization: `Bearer ${token}` },
+                                signal: controller.signal,
+                            },
+                        );
+
+                        if (!active || stoppedRef.current || version !== initVersion) return;
+
+                        const data = response.data?.data ?? response.data;
+                        if (!data || (data.bookingId != null && Number(data.bookingId) !== Number(id))) {
+                            throw new Error('Dữ liệu vị trí không hợp lệ.');
+                        }
+
+                        setInitError(false);
+                        setTarget(point(
+                            data.customerLatitude ?? data.customerLat ?? data.booking?.customerLatitude ?? data.booking?.customerLat,
+                            data.customerLongitude ?? data.customerLng ?? data.booking?.customerLongitude ?? data.booking?.customerLng,
+                        ));
+
+                        if (!liveReceived) accept(data.latestLocation, true);
+                    } catch {
+                        if (active && !stoppedRef.current && version === initVersion) {
+                            setInitError(true);
+                        }
+                    }
+                };
+
+                void loadInitial();
 
                 client =
                     createBookingTrackingSocket(
@@ -539,7 +586,10 @@ export default function CustomerTrackingMap({
                                     return;
                                 }
 
-                                stopped = false;
+                                if (stoppedRef.current) {
+                                    void client.deactivate();
+                                    return;
+                                }
 
                                 liveReceived = false;
 
@@ -593,45 +643,13 @@ export default function CustomerTrackingMap({
                                 // INITIAL LOCATION
                                 // ============================
 
-                                void getTrackingInit(id)
-                                    .then((data) => {
-                                        if (!active) {
-                                            return;
-                                        }
-
-                                        setTarget(
-                                            point(
-                                                data.customerLatitude,
-                                                data.customerLongitude,
-                                            ),
-                                        );
-
-                                        if (
-                                            !liveReceived &&
-                                            !stopped &&
-                                            accept(
-                                                data.latestLocation,
-                                            )
-                                        ) {
-                                            setState(
-                                                'Vị trí gần nhất',
-                                            );
-                                        }
-                                    })
-                                    .catch(() => {
-                                        if (
-                                            active &&
-                                            !liveReceived
-                                        ) {
-                                            setState(
-                                                'Không tải được vị trí ban đầu',
-                                            );
-                                        }
-                                    });
+                                // Lấy lại snapshot sau reconnect; không ghi đè GPS mới.
+                                if (connectedOnce) void loadInitial();
+                                connectedOnce = true;
                             },
 
                             onWebSocketClose: () => {
-                                if (active) {
+                                if (active && !stoppedRef.current) {
                                     setState(
                                         'Mất kết nối, đang thử lại',
                                     );
@@ -639,7 +657,7 @@ export default function CustomerTrackingMap({
                             },
 
                             onStompError: () => {
-                                if (active) {
+                                if (active && !stoppedRef.current) {
                                     setState(
                                         'Không thể theo dõi vị trí',
                                     );
@@ -667,6 +685,7 @@ export default function CustomerTrackingMap({
 
         return () => {
             active = false;
+            controller.abort();
 
             void client?.deactivate();
         };
@@ -676,6 +695,7 @@ export default function CustomerTrackingMap({
         enabled,
         foreground,
         attempt,
+        token,
     ]);
 
 
@@ -684,7 +704,7 @@ export default function CustomerTrackingMap({
     // ========================================================
 
     const dest =
-        target ??
+        (isLiveTracking ? target : null) ??
         point(
             booking.customerLatitude,
             booking.customerLongitude,
@@ -718,6 +738,7 @@ export default function CustomerTrackingMap({
             destLng == null
         ) {
             setRoute(null);
+            setRouteError(false);
 
             return;
         }
@@ -732,7 +753,7 @@ export default function CustomerTrackingMap({
             null;
 
         setRoute(null);
-
+        setRouteError(false);
 
         // ====================================================
         // LOAD ROUTE
@@ -742,7 +763,7 @@ export default function CustomerTrackingMap({
             const p =
                 moverRef.current;
 
-            if (!active || busy || !p) {
+            if (!active || busy || !p || stoppedRef.current) {
                 return;
             }
 
@@ -821,6 +842,7 @@ export default function CustomerTrackingMap({
 
                 if (
                     active &&
+                    !stoppedRef.current &&
                     moverRef.current &&
                     Number.isFinite(
                         result.distanceMeters,
@@ -829,12 +851,20 @@ export default function CustomerTrackingMap({
                         result.durationSeconds,
                     )
                 ) {
+                    if (result.distanceMeters < 0 || result.durationSeconds < 0 || !Array.isArray(result.polyline)) {
+                        throw new Error('Dữ liệu tuyến đường không hợp lệ.');
+                    }
                     setRoute(result);
+                    setRouteError(false);
+                } else if (active && !stoppedRef.current) {
+                    setRoute(null);
+                    setRouteError(true);
                 }
 
             } catch {
                 if (active) {
                     setRoute(null);
+                    setRouteError(true);
                 }
 
             } finally {
@@ -868,7 +898,7 @@ export default function CustomerTrackingMap({
     // ========================================================
 
     const start =
-        enabled && foreground
+        enabled && foreground && !stoppedRef.current
             ? mover
             : null;
 
@@ -1185,7 +1215,7 @@ export default function CustomerTrackingMap({
             : state === 'Đã dừng theo dõi'
                 ? 'Đã dừng theo dõi'
                 : start && dest
-                    ? 'Đang tính lộ trình...'
+                    ? routeError ? 'Không tải được lộ trình' : 'Đang tính lộ trình...'
                     : 'Chờ vị trí';
 
 
@@ -1239,7 +1269,7 @@ export default function CustomerTrackingMap({
                                         : COLORS.navy,
                             }}
                         >
-                            {STATUS_LABELS[bookingStatus] ||
+                            {STATUS[bookingStatus] ||
                                 bookingStatus ||
                                 'Đang xử lý'}
                         </Text>
@@ -1271,7 +1301,7 @@ export default function CustomerTrackingMap({
                         {connectionLabel}
                     </Text>
 
-                    {enabled && (
+                    {enabled && foreground && !stoppedRef.current && (
                         <Pressable
                             onPress={() => setAttempt(value => value + 1)}
                             accessibilityLabel="Kết nối lại bản đồ"
@@ -1315,10 +1345,16 @@ export default function CustomerTrackingMap({
                             </View>
                         }
                         label="Đối tượng"
-                        value="Người thực hiện"
+                        value={upper(booking.providerType) === 'INDIVIDUAL' ? 'Chủ nhà cung cấp' : 'Người thực hiện'}
                     />
 
                 </View>
+
+                {initError && (
+                    <Text className="text-[11px] text-amber-700">
+                        Không tải được vị trí ban đầu. Vẫn chờ GPS mới từ WebSocket.
+                    </Text>
+                )}
 
                 {/* Hàng thông tin thứ hai */}
                 <View className="flex-row items-start gap-2">
@@ -1350,6 +1386,24 @@ export default function CustomerTrackingMap({
                     />
 
                 </View>
+
+                {!!start && gpsSource === 'REAL' && (
+                    <Text className="text-[11px] text-[#64748B]">
+                        Nguồn vị trí: GPS thực tế
+                    </Text>
+                )}
+
+                {!!start && gpsSource === 'DEMO' && (
+                    <Text className="text-[11px] text-amber-700">
+                        Vị trí mô phỏng (DEMO), không phải GPS thực tế.
+                    </Text>
+                )}
+
+                {!!start && !connected && (
+                    <Text className="text-[11px] text-amber-700">
+                        Đang hiển thị vị trí nhận được gần nhất.
+                    </Text>
+                )}
 
             </View>
         );
