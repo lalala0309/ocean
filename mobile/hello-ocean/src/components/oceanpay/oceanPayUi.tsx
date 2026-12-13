@@ -1,3 +1,8 @@
+import {
+    businessCalendarDate,
+    paymentDate,
+} from "../../utils/dateTime";
+
 import type { ReactNode } from "react";
 
 import {
@@ -43,7 +48,7 @@ export const formatVnd = (value?: number | string | null) =>
 export const formatDateTime = (value?: string | null, withSeconds = false) => {
     if (!value) return "--";
 
-    const date = new Date(value);
+    const date = businessCalendarDate(paymentDate(value));
 
     if (Number.isNaN(date.getTime())) return "--";
 
@@ -62,7 +67,7 @@ export const formatCountdown = (seconds: number) => {
 export const getRemainingSeconds = (expiresAt?: string | null) => {
     if (!expiresAt) return 0;
 
-    const target = new Date(expiresAt).getTime();
+    const target = paymentDate(expiresAt).getTime();
 
     if (Number.isNaN(target)) return 0;
 

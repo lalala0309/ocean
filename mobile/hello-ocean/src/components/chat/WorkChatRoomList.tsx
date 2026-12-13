@@ -1,3 +1,9 @@
+import {
+    businessDayKey,
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
 import React, {
     useCallback,
     useContext,
@@ -92,16 +98,13 @@ const hasRealMessage = (room: WorkChatRoomInfo) => {
 
 const formatRoomTime = (value?: string | null) => {
     if (!value) return "";
-    const date = new Date(value);
+    const date = apiDate(value);
     if (Number.isNaN(date.getTime())) return "";
     const now = new Date();
-    const sameDay =
-        date.getFullYear() === now.getFullYear() &&
-        date.getMonth() === now.getMonth() &&
-        date.getDate() === now.getDate();
+    const sameDay = businessDayKey(date) === businessDayKey(now);
     return sameDay
-        ? date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-        : date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+        ? date.toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  hour: "2-digit", minute: "2-digit" })
+        : date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  day: "2-digit", month: "2-digit" });
 };
 
 export default function WorkChatRoomList({ viewer, onOpenRoom, header }: Props) {
@@ -171,7 +174,7 @@ export default function WorkChatRoomList({ viewer, onOpenRoom, header }: Props) 
                 }
                 list.sort(
                     (a, b) =>
-                        new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime(),
+                        apiDate(b.lastMessageAt || 0).getTime() - apiDate(a.lastMessageAt || 0).getTime(),
                 );
                 setRooms(list);
             } catch (error) {

@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
+import {
     ActivityIndicator,
     Image as RNImage,
     Pressable,
@@ -1007,7 +1012,7 @@ function formatDate(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -1019,7 +1024,7 @@ function formatDate(
 
     return date.toLocaleDateString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             day: "2-digit",
             month: "2-digit",
             year: "numeric",

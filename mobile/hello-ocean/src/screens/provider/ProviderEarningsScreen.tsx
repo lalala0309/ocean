@@ -1,4 +1,9 @@
 import {
+    businessCalendarDate,
+    paymentDate,
+} from "../../utils/dateTime";
+
+import {
     useCallback,
     useEffect,
     useMemo,
@@ -71,7 +76,7 @@ const formatDate = (date: Date) =>
 const formatDateTime = (value?: string | null) => {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = businessCalendarDate(paymentDate(value));
 
     if (Number.isNaN(date.getTime())) return "—";
 
@@ -134,7 +139,7 @@ function resolveRange(
     customFrom: Date | null,
     customTo: Date | null,
 ): ApiRange {
-    const now = new Date();
+    const now = businessCalendarDate();
 
     if (filter === "WEEK") {
         const start = addDays(startOfWeek(now), offset * 7);

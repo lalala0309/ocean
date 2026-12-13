@@ -1,4 +1,10 @@
 import {
+    businessCalendarDate,
+    bookingDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     CalendarDays,
     ChevronRight,
     Clock3,
@@ -148,8 +154,8 @@ export default function StaffOrdersScreen() {
         )
         .sort(
             (a, b) =>
-                new Date(a.scheduledTime ?? 0).getTime() -
-                new Date(b.scheduledTime ?? 0).getTime()
+                bookingDate(a.scheduledTime ?? 0, a.bookingType).getTime() -
+                bookingDate(b.scheduledTime ?? 0, b.bookingType).getTime()
         );
 
     const activeOrders = orders.filter(
@@ -342,7 +348,7 @@ function StaffOrderCard({
         order.bookingType === "SCHEDULED" &&
         order.status === "CONFIRMED";
 
-    const dateBadge = getDateBadgeParts(order.scheduledTime);
+    const dateBadge = getDateBadgeParts(order.scheduledTime, order.bookingType);
 
     return (
         <Pressable
@@ -416,7 +422,7 @@ function StaffOrderCard({
                                 numberOfLines={1}
                                 className="text-[10px] text-[#587C8D]"
                             >
-                                Giờ hẹn: {formatDateTime(order.scheduledTime)}
+                                Giờ hẹn: {formatDateTime(order.scheduledTime, order.bookingType)}
                             </Text>
 
                             <Text
@@ -495,9 +501,7 @@ function StaffOrderCard({
                                 />
 
                                 <Text className="ml-2 text-[11px] text-[#587C8D]">
-                                    {formatDateTime(
-                                        order.scheduledTime,
-                                    )}
+                                    {formatDateTime(order.scheduledTime, order.bookingType)}
                                 </Text>
                             </View>
                         </View>
@@ -673,7 +677,7 @@ function StatusBadge({
     );
 }
 
-function getDateBadgeParts(value?: string) {
+function getDateBadgeParts(value?: string, bookingType?: string) {
     if (!value) {
         return {
             weekday: "---",
@@ -682,7 +686,7 @@ function getDateBadgeParts(value?: string) {
         };
     }
 
-    const date = new Date(value);
+    const date = bookingDate(value, bookingType);
 
     if (Number.isNaN(date.getTime())) {
         return {
@@ -703,21 +707,19 @@ function getDateBadgeParts(value?: string) {
     ];
 
     return {
-        weekday: weekdays[date.getDay()],
-        day: String(date.getDate()).padStart(2, "0"),
-        monthYear: `${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`,
+        weekday: weekdays[businessCalendarDate(date).getDay()],
+        day: String(businessCalendarDate(date).getDate()).padStart(2, "0"),
+        monthYear: `${String(businessCalendarDate(date).getMonth() + 1).padStart(2, "0")}/${businessCalendarDate(date).getFullYear()}`,
     };
 }
 
-function formatDateTime(
-    value?: string,
-) {
+function formatDateTime(value?: string, bookingType?: string) {
     if (!value) {
         return "Chưa có lịch";
     }
 
     const date =
-        new Date(value);
+        bookingDate(value, bookingType);
 
     if (
         Number.isNaN(
@@ -729,7 +731,7 @@ function formatDateTime(
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     Alert,
     Pressable,
@@ -32,13 +32,19 @@ type Section = "password" | "delete" | null;
 
 export default function UserSettingsScreen({ navigation }: Props) {
     const [section, setSection] = useState<Section>(null);
-    const [deleteBusy, setDeleteBusy] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
+
+    const handleBusyChange = (value: boolean) => {
+        busyRef.current = value;
+        setBusy(value);
+    };
 
     const passwordOpen = section === "password";
     const deleteOpen = section === "delete";
 
     const toggleSection = (value: Section) => {
-        if (deleteBusy) return;
+        if (busyRef.current) return;
 
         setSection(current =>
             current === value ? null : value
@@ -46,20 +52,20 @@ export default function UserSettingsScreen({ navigation }: Props) {
     };
 
     const back = () => {
-        if (deleteBusy) return;
+        if (busyRef.current) return;
 
         navigation.navigate("UserTabs", {
             openProfileDrawer: true,
         });
     };
 
-    // Ngăn rời màn hình khi đang xử lý xóa tài khoản.
+    // Ngăn rời màn hình khi đang xử lý yêu cầu tài khoản.
     useEffect(() => {
         return navigation.addListener(
             "beforeRemove",
             event => {
                 if (
-                    deleteBusy &&
+                    busyRef.current &&
                     ["GO_BACK", "POP", "POP_TO_TOP"].includes(
                         event.data.action.type
                     )
@@ -73,7 +79,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                 }
             }
         );
-    }, [navigation, deleteBusy]);
+    }, [navigation]);
 
     return (
         <ProfilePage
@@ -136,7 +142,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                             <View className="h-px bg-[#E8EEF3]" />
 
                             <Pressable
-                                disabled={deleteBusy}
+                                disabled={busy}
                                 onPress={() =>
                                     toggleSection("password")
                                 }
@@ -149,7 +155,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                                             ? "border-[#587C8D] bg-[#EDF2F6]"
                                             : "border-[#CBD9E6] bg-[#F5F8FA]"
                                     }
-                                    ${deleteBusy ? "opacity-50" : ""}
+                                    ${busy ? "opacity-50" : ""}
                                 `}
                             >
                                 <Text className="text-[12px] font-semibold text-[#2F416D]">
@@ -174,7 +180,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
 
                         {passwordOpen && (
                             <View className="border-t border-[#E8EEF3] p-3">
-                                <ChangePasswordSection />
+                                <ChangePasswordSection onBusyChange={handleBusyChange} />
                             </View>
                         )}
                     </View>
@@ -251,7 +257,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                             </View>
 
                             <Pressable
-                                disabled={deleteBusy}
+                                disabled={busy}
                                 onPress={() =>
                                     toggleSection("delete")
                                 }
@@ -264,7 +270,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                                             ? "border-[#FCA5A5] bg-[#FEF2F2]"
                                             : "border-[#FECACA] bg-white"
                                     }
-                                    ${deleteBusy ? "opacity-50" : ""}
+                                    ${busy ? "opacity-50" : ""}
                                 `}
                             >
                                 <Text className="text-[12px] font-semibold text-[#DC2626]">
@@ -290,7 +296,7 @@ export default function UserSettingsScreen({ navigation }: Props) {
                         {deleteOpen && (
                             <View className="border-t border-[#E8EEF3] p-3">
                                 <DeleteAccountSection
-                                    onBusyChange={setDeleteBusy}
+                                    onBusyChange={handleBusyChange}
                                 />
                             </View>
                         )}

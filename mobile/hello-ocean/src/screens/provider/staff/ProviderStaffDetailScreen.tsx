@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     ActivityIndicator,
     Alert,
     Image,
@@ -661,7 +666,7 @@ function formatDate(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -672,7 +677,7 @@ function formatDate(
     }
 
     return date.toLocaleDateString(
-        "vi-VN",
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 }
 
@@ -684,7 +689,7 @@ function formatDateTime(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -695,7 +700,7 @@ function formatDateTime(
     }
 
     return date.toLocaleString(
-        "vi-VN",
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 }
 

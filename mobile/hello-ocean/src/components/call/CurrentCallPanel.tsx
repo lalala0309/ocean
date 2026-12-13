@@ -1,4 +1,8 @@
 import {
+    apiDate,
+} from "../../utils/dateTime";
+
+import {
     Mic,
     MicOff,
     Phone,
@@ -139,7 +143,7 @@ export default function CurrentCallPanel({
         const updateDuration =
             () => {
                 const acceptedAt =
-                    new Date(
+                    apiDate(
                         activeCall.acceptedAt,
                     ).getTime();
 
@@ -192,7 +196,7 @@ export default function CurrentCallPanel({
         const updateRemaining =
             () => {
                 const expiresAt =
-                    new Date(
+                    apiDate(
                         outgoingCall.ringExpiresAt,
                     ).getTime();
 

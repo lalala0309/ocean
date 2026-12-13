@@ -1,3 +1,8 @@
+import {
+    bookingDate,
+    businessDayKey,
+    businessCalendarDate,
+} from "../../utils/dateTime";
 
 import React, {
     useCallback,
@@ -98,6 +103,7 @@ type StaffOrder = {
     serviceName?: string;
     customerName?: string;
     scheduledTime?: string;
+    bookingType?: "INSTANT" | "SCHEDULED";
     status?: string;
 };
 
@@ -166,18 +172,18 @@ function formatDate(date: Date) {
     );
 }
 
-function parseLocalDate(value?: string) {
+function parseLocalDate(value?: string, bookingType?: string) {
     if (!value) return null;
 
-    const date = new Date(value);
+    const date = bookingDate(value, bookingType);
 
     return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function formatTime(value?: string) {
-    const date = parseLocalDate(value);
+function formatTime(value?: string, bookingType?: string) {
+    const date = businessCalendarDate(bookingDate(value, bookingType));
 
-    if (!date) return "--:--";
+    if (!Number.isFinite(date.getTime())) return "--:--";
 
     return (
         `${pad(date.getHours())}:` +
@@ -193,7 +199,7 @@ function getRange(
     period: Period,
     offset: number
 ): Range {
-    const now = new Date();
+    const now = businessCalendarDate();
 
     const today = new Date(
         now.getFullYear(),
@@ -838,7 +844,7 @@ export default function StaffHomeScreen({
     // TODAY AGENDA
     // ==================================================
 
-    const today = dateKey(new Date());
+    const today = businessDayKey();
 
     const agenda = useMemo(() => {
         const activeStatuses = [
@@ -852,14 +858,12 @@ export default function StaffHomeScreen({
 
         return orders
             .filter((order) => {
-                const scheduled = parseLocalDate(
-                    order.scheduledTime
-                );
+                const scheduled = parseLocalDate(order.scheduledTime, order.bookingType);
 
                 if (!scheduled) return false;
 
                 return (
-                    dateKey(scheduled) === today &&
+                    businessDayKey(scheduled) === today &&
                     activeStatuses.includes(
                         order.status || ""
                     )
@@ -867,10 +871,10 @@ export default function StaffHomeScreen({
             })
             .sort((a, b) => {
                 const aTime =
-                    parseLocalDate(a.scheduledTime)?.getTime() ?? 0;
+                    parseLocalDate(a.scheduledTime, a.bookingType)?.getTime() ?? 0;
 
                 const bTime =
-                    parseLocalDate(b.scheduledTime)?.getTime() ?? 0;
+                    parseLocalDate(b.scheduledTime, b.bookingType)?.getTime() ?? 0;
 
                 return aTime - bTime;
             });
@@ -1116,9 +1120,7 @@ export default function StaffHomeScreen({
                                                         : "text-[#2F416D]"
                                                 }`}
                                             >
-                                                {formatTime(
-                                                    item.scheduledTime
-                                                )}
+                                                {formatTime(item.scheduledTime, item.bookingType)}
                                             </Text>
                                         </View>
 

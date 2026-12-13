@@ -1,9 +1,15 @@
+﻿import {
+    parseApiTimestamp,
+    formatApiDateTime,
+    bookingTimestamp,
+} from "./dateTime";
+
 import type { BookingDetail } from '../api/BookingApi';
 export const STATUS: Record<string, string> = { PENDING_PAYMENT: 'Chờ thanh toán', PENDING: 'Chờ nhà cung cấp xác nhận', CONFIRMED: 'Đã xác nhận', ASSIGNED: 'Đã phân công', ON_THE_WAY: 'Người thực hiện đang đến', ARRIVAL_CONFIRMING: 'Chờ xác nhận đã gặp', ARRIVED: 'Đã đến nơi', START_WORK_CONFIRMING: 'Chờ bắt đầu', IN_PROGRESS: 'Đang thực hiện', COMPLETION_CONFIRMING: 'Chờ nghiệm thu', COMPLETED: 'Đã hoàn thành', CANCELLED: 'Đã hủy', REJECTED: 'Đã từ chối', BOOM: 'Không tiếp nhận dịch vụ' };
 export const PAYMENT: Record<string, string> = { PENDING: 'Chờ thanh toán', PENDING_PAYMENT: 'Chờ thanh toán', UNPAID: 'Chưa thanh toán', PAID: 'Đã thanh toán', SUCCESS: 'Đã thanh toán', FAILED: 'Thanh toán thất bại', EXPIRED: 'Hết hạn thanh toán', REFUNDED: 'Đã hoàn tiền', REFUND_PENDING: 'Đang hoàn tiền', CANCELLED: 'Đã hủy' };
 export const upper = (s: unknown) => String(s ?? '').trim().toUpperCase();
-export const stamp = (s: unknown) => s instanceof Date ? s.getTime() : typeof s === 'number' ? s : s ? new Date(String(s).replace(' ', 'T')).getTime() : NaN;
-export const date = (s: unknown) => Number.isFinite(stamp(s)) ? new Date(stamp(s)).toLocaleString('vi-VN') : '—';
+export const stamp = parseApiTimestamp;
+export const date = formatApiDateTime;
 export const money = (n: unknown) => n != null && Number.isFinite(Number(n)) ? Number(n).toLocaleString('vi-VN') + 'đ' : '—';
 export const message = (e: any) => String(e?.response?.data?.message ?? e?.message ?? 'Không thể tải dữ liệu.');
 export const closed = (s: string) => ['COMPLETED', 'CANCELLED', 'REJECTED', 'BOOM'].includes(s);
@@ -18,8 +24,8 @@ export function cancelWarning(b: BookingDetail, now: number): string | null { co
     return 'Hủy đơn sẽ bị trừ 5 điểm uy tín.'; if (s === 'CONFIRMED') {
     if (b.bookingType === 'INSTANT')
         return 'Hủy đơn không bị trừ điểm uy tín.';
-    if (b.bookingType === 'SCHEDULED' && Number.isFinite(stamp(b.scheduledTime)))
-        return stamp(b.scheduledTime) - now <= 10800000 ? 'Hủy đơn sẽ bị trừ 5 điểm uy tín.' : 'Hủy đơn không bị trừ điểm uy tín.';
+    if (b.bookingType === 'SCHEDULED' && Number.isFinite(bookingTimestamp(b.scheduledTime, b.bookingType)))
+        return bookingTimestamp(b.scheduledTime, b.bookingType) - now <= 10800000 ? 'Hủy đơn sẽ bị trừ 5 điểm uy tín.' : 'Hủy đơn không bị trừ điểm uy tín.';
 } return null; }
 const EVENTS: Record<string, string> = { BOOKING_CREATED: 'Đã gửi yêu cầu đặt dịch vụ', BOOKING_CONFIRMED: 'Đơn đã được xác nhận', BOOKING_ASSIGNED: 'Đã phân công người thực hiện', BOOKING_ON_THE_WAY: 'Người thực hiện đang di chuyển', BOOKING_ARRIVAL_CONFIRMING: 'Người thực hiện đã đến nơi', CUSTOMER_MET_CONFIRMED: 'Khách hàng xác nhận đã gặp', STAFF_REPORTED_NOT_MET: 'Người thực hiện báo chưa gặp khách', BOOKING_ARRIVED: 'Đã xác nhận đến nơi', BOOKING_IN_PROGRESS: 'Đã bắt đầu thực hiện dịch vụ', BOOKING_COMPLETION_CONFIRMING: 'Đã gửi yêu cầu nghiệm thu', BOOKING_COMPLETED: 'Dịch vụ đã hoàn thành', BOOKING_CANCELLED: 'Đơn đã bị hủy', BOOKING_REJECTED: 'Nhà cung cấp đã từ chối đơn', BOOKING_BOOM: 'Khách không tiếp nhận dịch vụ', PAYMENT_PENDING: 'Chờ thanh toán', PAYMENT_SUCCESS: 'Thanh toán thành công', PAYMENT_EXPIRED: 'Hết hạn thanh toán', REFUND_PENDING: 'Đang xử lý hoàn tiền', REFUND_COMPLETED: 'Hoàn tiền thành công', REFUND_FAILED: 'Hoàn tiền không thành công', REFUND_REVIEW_REQUIRED: 'Hoàn tiền cần kiểm tra' };
 export type TimelineEvent = {
@@ -36,3 +42,4 @@ export function worker(b: BookingDetail, profile: any) { if (upper(b.providerTyp
 export function createdAt(b: BookingDetail) { if (Number.isFinite(stamp(b.createdAt)))
     return b.createdAt; return (b.statusHistory ?? []).filter(e => e.eventType === 'BOOKING_CREATED' || (e.newStatus === 'PENDING' && !e.oldStatus)).map(e => e.changedAt ?? e.changed_at).filter(t => Number.isFinite(stamp(t))).sort((a, b) => stamp(a) - stamp(b))[0]; }
 export function cancellationLabel(reason?: string) { return ({ CUSTOMER_CANCELLED: 'Khách hàng hủy đơn', PAYMENT_TIMEOUT: 'Hết thời hạn thanh toán', PROVIDER_RESPONSE_TIMEOUT: 'Nhà cung cấp không phản hồi' } as Record<string, string>)[upper(reason)] ?? reason; }
+

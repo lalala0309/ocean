@@ -1,4 +1,10 @@
 import {
+    BUSINESS_TIMESTAMP_OFFSET,
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
+import {
     memo,
     useMemo,
     useContext,
@@ -353,7 +359,7 @@ function getBookingCode(
         getNotificationMetadata(notification);
 
     const rawCode =
-        metadata.bookingCode;
+        notification.bookingCode || metadata.bookingCode;
 
     if (rawCode) {
         return `#${String(rawCode).replace(
@@ -483,19 +489,20 @@ function getServiceImage(
 
 function dateLabel(
     value: unknown,
-    includeTime = false
+    includeTime = false,
+    offset?: string
 ) {
     if (!value) return "";
 
     const date =
-        new Date(String(value));
+        apiDate(value, offset);
 
     if (!Number.isFinite(date.getTime())) {
         return "";
     }
 
     if (includeTime) {
-        return date.toLocaleString("vi-VN", {
+        return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",
@@ -504,7 +511,7 @@ function dateLabel(
         });
     }
 
-    return date.toLocaleDateString("vi-VN", {
+    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -534,7 +541,8 @@ function getScheduledTime(
 
     return dateLabel(
         metadata.scheduledTime,
-        true
+        true,
+        BUSINESS_TIMESTAMP_OFFSET
     );
 }
 
@@ -1988,8 +1996,8 @@ function CustomerNotificationPanel({
         items.forEach((notification) => {
             const date =
                 dateLabel(
-                    notification.createdAt ||
-                    notification.eventOccurredAt
+                    notification.eventOccurredAt ||
+                    notification.createdAt
                 ) ||
                 "Thông báo khác";
 
@@ -2299,7 +2307,7 @@ function CustomerNotificationPanel({
             <View className="bg-white">
                 {/* VIEW MORE BOOKING */}
 
-                {grouped.BOOKING.length > 0 ? (
+                {grouped.BOOKING.length > 0 || data.hasMore ? (
                     <Pressable
                         onPress={() => {
                             setView("BOOKING");
@@ -2803,7 +2811,7 @@ function CustomerNotificationPanel({
 
                     ListEmptyComponent={
                         view !== "HOME" &&
-                        !data.error ? (
+                        !data.error && !data.hasMore ? (
                             <EmptyNotifications
                                 title={
                                     view === "BOOKING"
@@ -3014,8 +3022,8 @@ export default function UserNotificationModal({
                 navigation?.navigate(
                     "UserBookingDetail",
                     {
-                        bookingId:
-                            target.bookingId,
+                        bookingId: target.bookingId,
+                        focusSection: target.focusSection,
                     }
                 );
             }

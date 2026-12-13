@@ -43,31 +43,11 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { UserStackParamList } from "../../navigation/types";
 import { useUserNotificationContext } from "../../contexts/UserNotificationContext";
 import NotificationBellButton from "../user/header/NotificationBellButton";
-import { API_BASE_URL } from "../../api/apiClient";
-
-import * as ImagePicker from "expo-image-picker";
-
 import {
-    getProfile,
-    uploadAvatar,
-    uploadCover,
-} from "../../api/UserApi";
-
-import {
-    getCustomerActivityStatistics,
-} from "../../api/BookingApi";
-
-import {
-    getMyReviewCount,
-} from "../../api/ReviewApi";
-
-import {
-    getFavoriteServices,
-} from "../../api/FavoriteApi";
-
-import {
-    useAuth,
-} from "../../hooks/useAuth";
+    useCustomerProfile,
+    resolveProfileImageUrl,
+    type ActivityStats,
+} from "../../hooks/useCustomerProfile";
 
 // =====================================================
 // COLORS
@@ -78,8 +58,6 @@ const TEAL = "#587C8D";
 const SKY = "#CBD9E6";
 const BEIGE = "#F5EFEB";
 
-const API_URL = API_BASE_URL;
-
 // =====================================================
 // TYPES
 // =====================================================
@@ -89,112 +67,17 @@ type Props = {
     onClose: () => void;
     onOpenProfile: () => void;
     onFavorite: () => void;
-    onStatus: () => void;
-    onStatistics: () => void;
-    onViolation: () => void;
+    // Legacy optional props for compatibility with the existing tab navigator.
+    // Not rendered or invoked by this drawer.
+    onStatus?: () => void;
+    onStatistics?: () => void;
+    onViolation?: () => void;
     onRefund: () => void;
 
     onComplaint?: () => void;
     onSupport?: () => void;
     onSettings?: () => void;
 };
-
-type Profile = {
-    fullName: string;
-    avatarUrl: string;
-    coverUrl: string;
-};
-
-type ActivityStats = {
-    completedBookings: number | null;
-    totalSpending: number | null;
-    totalReviews: number | null;
-    totalFavorites: number | null;
-};
-
-const INITIAL_PROFILE: Profile = {
-    fullName: "",
-    avatarUrl: "",
-    coverUrl: "",
-};
-
-const INITIAL_STATS: ActivityStats = {
-    completedBookings: null,
-    totalSpending: null,
-    totalReviews: null,
-    totalFavorites: null,
-};
-
-// =====================================================
-// HELPERS
-// =====================================================
-
-function resolveImageUrl(
-    value?: string | null,
-) {
-    if (!value) {
-        return null;
-    }
-
-    if (
-        /^(https?:\/\/|file:)/i.test(value)
-    ) {
-        return value;
-    }
-
-    return (
-        API_URL.replace(/\/+$/, "") +
-        "/" +
-        value.replace(/^\/+/, "")
-    );
-}
-
-function normalizeNumber(
-    value: unknown,
-): number | null {
-    if (
-        value === null ||
-        value === undefined ||
-        value === "" ||
-        (
-            typeof value !== "string" &&
-            typeof value !== "number"
-        )
-    ) {
-        return null;
-    }
-
-    const number = Number(value);
-
-    return Number.isFinite(number) &&
-        number >= 0
-        ? number
-        : null;
-}
-
-function extractList(
-    value: any,
-): any[] | null {
-    if (Array.isArray(value)) {
-        return value;
-    }
-
-    if (Array.isArray(value?.content)) {
-        return value.content;
-    }
-
-    if (Array.isArray(value?.data)) {
-        return value.data;
-    }
-
-    if (
-        Array.isArray(value?.data?.content)
-    ) {
-        return value.data.content;
-    }
-
-    return null;
-}
 
 function formatMoney(
     value: number | null,
@@ -215,286 +98,42 @@ export default function UserProfileDrawer({
     onClose,
     onOpenProfile,
     onFavorite,
-    onStatus,
-    onStatistics,
-    onViolation,
     onRefund,
     onComplaint,
     onSupport,
     onSettings,
 }: Props) {
 
+    const p = useCustomerProfile(visible, true);
     const {
-        user,
-        accessToken,
+        profile,
+        stats,
+        loading,
+        statsLoading,
+        refreshing,
+        error: profileError,
+        statsError,
+        uploadingAvatar,
+        uploadingCover,
+        busy: uploadBusy,
+        load: loadData,
         logout,
-        updateUser,
-    } = useAuth();
+        accessToken,
+        user,
+    } = p;
 
     const navigation =
         useNavigation<NativeStackNavigationProp<UserStackParamList>>();
-
-    const { open: openNotifications } =
-        useUserNotificationContext();
-
+    const { open: openNotifications } = useUserNotificationContext();
     const pendingNotification = useRef<(() => void) | null>(null);
     const notificationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const authUser = user as any;
-
-    const [profile, setProfile] =
-        useState<Profile>(INITIAL_PROFILE);
-
-    const [stats, setStats] =
-        useState<ActivityStats>(INITIAL_STATS);
-
-    const [loading, setLoading] =
-        useState(false);
-
-    const [statsLoading, setStatsLoading] =
-        useState(false);
-
-    const [refreshing, setRefreshing] =
-        useState(false);
-
-    const [profileError, setProfileError] =
-        useState("");
-
-    const [statsError, setStatsError] =
-        useState("");
-
-    const [uploadingAvatar, setUploadingAvatar] =
-        useState(false);
-
-    const [uploadingCover, setUploadingCover] =
-        useState(false);
-
-    const [avatarFailed, setAvatarFailed] =
-        useState(false);
-
-    const [coverFailed, setCoverFailed] =
-        useState(false);
-
-    const requestVersion = useRef(0);
-
-    const uploadLock = useRef(false);
-
     const tokenRef = useRef(accessToken);
-
     tokenRef.current = accessToken;
+    const [avatarFailed, setAvatarFailed] = useState(false);
+    const [coverFailed, setCoverFailed] = useState(false);
 
-    // =================================================
-    // LOAD PROFILE
-    // =================================================
-
-    const loadData = async (
-        silent = false,
-    ) => {
-        const token = accessToken;
-
-        if (!token) {
-            return;
-        }
-
-        const version =
-            ++requestVersion.current;
-
-        const isCurrent = () =>
-            version === requestVersion.current &&
-            tokenRef.current === token;
-
-        if (silent) {
-            setRefreshing(true);
-        } else {
-            setLoading(true);
-        }
-
-        setStatsLoading(true);
-        setProfileError("");
-        setStatsError("");
-
-        const profileTask = async () => {
-            try {
-                const data =
-                    await getProfile(token);
-
-                if (!isCurrent()) {
-                    return;
-                }
-
-                setProfile({
-                    fullName:
-                        data?.fullName ||
-                        authUser?.fullName ||
-                        authUser?.name ||
-                        "Người dùng Ocean",
-
-                    avatarUrl:
-                        data?.avatarUrl ?? "",
-
-                    coverUrl:
-                        data?.coverUrl ?? "",
-                });
-
-                setAvatarFailed(false);
-                setCoverFailed(false);
-
-            } catch (error: any) {
-                if (!isCurrent()) {
-                    return;
-                }
-
-                setProfileError(
-                    "Không thể tải hồ sơ cá nhân.",
-                );
-
-                if (
-                    error?.response?.status === 401
-                ) {
-                    onClose();
-                    await logout();
-                }
-            } finally {
-                if (isCurrent()) {
-                    setLoading(false);
-                }
-            }
-        };
-
-        const statsTask = async () => {
-            try {
-                const [
-                    bookingResult,
-                    reviewResult,
-                    favoriteResult,
-                ] = await Promise.allSettled([
-                    getCustomerActivityStatistics(),
-                    getMyReviewCount(),
-                    getFavoriteServices(),
-                ]);
-
-                if (!isCurrent()) {
-                    return;
-                }
-
-                const bookingData =
-                    bookingResult.status ===
-                    "fulfilled"
-                        ? bookingResult.value
-                        : null;
-
-                const reviewData =
-                    reviewResult.status ===
-                    "fulfilled"
-                        ? reviewResult.value
-                        : null;
-
-                const favoriteData =
-                    favoriteResult.status ===
-                    "fulfilled"
-                        ? extractList(
-                            favoriteResult.value,
-                        )
-                        : null;
-
-                const nextStats = {
-                    completedBookings:
-                        normalizeNumber(
-                            bookingData?.completedBookings,
-                        ),
-
-                    totalSpending:
-                        normalizeNumber(
-                            bookingData?.totalSpending,
-                        ),
-
-                    totalReviews:
-                        normalizeNumber(
-                            reviewData?.totalReviews,
-                        ),
-
-                    totalFavorites:
-                        favoriteData === null
-                            ? null
-                            : favoriteData.length,
-                };
-
-                setStats(nextStats);
-
-                if (
-                    Object.values(nextStats).some(
-                        value => value === null,
-                    )
-                ) {
-                    setStatsError(
-                        "Một số thống kê chưa tải được.",
-                    );
-                }
-            } catch {
-                if (isCurrent()) {
-                    setStatsError(
-                        "Không thể tải thống kê.",
-                    );
-                }
-            } finally {
-                if (isCurrent()) {
-                    setStatsLoading(false);
-                }
-            }
-        };
-
-        await Promise.allSettled([
-            profileTask(),
-            statsTask(),
-        ]);
-
-        if (isCurrent()) {
-            setRefreshing(false);
-        }
-    };
-
-    // =================================================
-    // RESET WHEN ACCOUNT CHANGES
-    // =================================================
-
-    useEffect(() => {
-        requestVersion.current += 1;
-
-        setProfile(INITIAL_PROFILE);
-        setStats(INITIAL_STATS);
-
-        setProfileError("");
-        setStatsError("");
-
-        setAvatarFailed(false);
-        setCoverFailed(false);
-
-        setLoading(false);
-        setStatsLoading(false);
-        setRefreshing(false);
-
-    }, [accessToken]);
-
-    // =================================================
-    // LOAD WHEN DRAWER OPENS
-    // =================================================
-
-    useEffect(() => {
-        if (
-            visible &&
-            accessToken
-        ) {
-            void loadData();
-        }
-
-        return () => {
-            requestVersion.current += 1;
-        };
-
-    }, [
-        visible,
-        accessToken,
-    ]);
+    useEffect(() => setAvatarFailed(false), [profile.avatarUrl, p.sessionKey]);
+    useEffect(() => setCoverFailed(false), [profile.coverUrl, p.sessionKey]);
 
     // =================================================
     // NAVIGATION
@@ -512,7 +151,7 @@ export default function UserProfileDrawer({
             return;
         }
 
-        if (uploadLock.current) {
+        if (uploadBusy) {
             return;
         }
 
@@ -532,7 +171,7 @@ export default function UserProfileDrawer({
     };
 
     const handleOpenNotifications = () => {
-        if (uploadLock.current || pendingNotification.current) {
+        if (uploadBusy || pendingNotification.current) {
             return;
         }
 
@@ -562,182 +201,7 @@ export default function UserProfileDrawer({
     // UPLOAD AVATAR / COVER
     // =================================================
 
-    const handleUploadImage = async (
-        type: "avatar" | "cover",
-    ) => {
-        if (
-            uploadLock.current ||
-            !accessToken
-        ) {
-            return;
-        }
-
-        const token = accessToken;
-
-        const isAvatar =
-            type === "avatar";
-
-        const isGoogleAccount =
-            String(
-                authUser?.avatarUrl ??
-                authUser?.avatar ??
-                "",
-            ).includes(
-                "googleusercontent.com",
-            );
-
-        if (
-            isAvatar &&
-            isGoogleAccount
-        ) {
-            Alert.alert(
-                "Thông báo",
-                "Tài khoản Google không thể thay đổi ảnh đại diện.",
-            );
-
-            return;
-        }
-
-        uploadLock.current = true;
-
-        const setUploading =
-            isAvatar
-                ? setUploadingAvatar
-                : setUploadingCover;
-
-        try {
-            const permission =
-                await ImagePicker
-                    .requestMediaLibraryPermissionsAsync();
-
-            if (!permission.granted) {
-                Alert.alert(
-                    "Thông báo",
-                    "Vui lòng cho phép truy cập thư viện ảnh.",
-                );
-
-                return;
-            }
-
-            const result =
-                await ImagePicker.launchImageLibraryAsync({
-                    mediaTypes: ["images"],
-
-                    allowsEditing: true,
-
-                    aspect: isAvatar
-                        ? [1, 1]
-                        : [16, 9],
-
-                    quality: 0.85,
-                });
-
-            if (
-                result.canceled ||
-                tokenRef.current !== token
-            ) {
-                return;
-            }
-
-            const asset =
-                result.assets[0];
-
-            const file = {
-                uri: asset.uri,
-
-                name:
-                    asset.fileName ||
-                    `${type}-${Date.now()}.jpg`,
-
-                type:
-                    asset.mimeType ||
-                    "image/jpeg",
-            };
-
-            setUploading(true);
-
-            const response =
-                isAvatar
-                    ? await uploadAvatar(
-                        token,
-                        file,
-                    )
-                    : await uploadCover(
-                        token,
-                        file,
-                    );
-
-            if (
-                tokenRef.current !== token
-            ) {
-                return;
-            }
-
-            let url =
-                isAvatar
-                    ? response?.avatarUrl
-                    : response?.coverUrl;
-
-            if (!url) {
-                const fresh =
-                    await getProfile(token);
-
-                if (
-                    tokenRef.current !== token
-                ) {
-                    return;
-                }
-
-                url = isAvatar
-                    ? fresh?.avatarUrl
-                    : fresh?.coverUrl;
-            }
-
-            if (!url) {
-                throw new Error(
-                    "Không nhận được đường dẫn hình ảnh.",
-                );
-            }
-
-            if (isAvatar) {
-                setProfile(previous => ({
-                    ...previous,
-                    avatarUrl: url,
-                }));
-
-                setAvatarFailed(false);
-
-                await updateUser({
-                    avatarUrl: url,
-                } as any);
-
-            } else {
-                setProfile(previous => ({
-                    ...previous,
-                    coverUrl: url,
-                }));
-
-                setCoverFailed(false);
-            }
-
-        } catch (error: any) {
-            if (
-                tokenRef.current === token
-            ) {
-                Alert.alert(
-                    "Thông báo",
-
-                    error?.response?.data?.message ||
-                    error?.message ||
-                    "Không thể cập nhật hình ảnh.",
-                );
-            }
-
-        } finally {
-            setUploading(false);
-            uploadLock.current = false;
-        }
-    };
+    const handleUploadImage = p.pick;
 
     // =================================================
     // LOGOUT
@@ -765,25 +229,9 @@ export default function UserProfileDrawer({
         );
     };
 
-    const avatarUrl =
-        resolveImageUrl(
-            profile.avatarUrl ||
-            authUser?.avatarUrl ||
-            authUser?.avatar,
-        );
-
-    const coverUrl =
-        resolveImageUrl(profile.coverUrl);
-
-    const fullName =
-        profile.fullName ||
-        authUser?.fullName ||
-        authUser?.name ||
-        "Người dùng Ocean";
-
-    const uploadBusy =
-        uploadingAvatar ||
-        uploadingCover;
+    const avatarUrl = resolveProfileImageUrl(profile.avatarUrl || user?.avatarUrl);
+    const coverUrl = resolveProfileImageUrl(profile.coverUrl);
+    const fullName = profile.fullName || user?.fullName || "Người dùng Ocean";
 
     // =================================================
     // RENDER
@@ -795,7 +243,7 @@ export default function UserProfileDrawer({
             animationType="slide"
             presentationStyle="fullScreen"
             statusBarTranslucent={false}
-            onRequestClose={onClose}
+            onRequestClose={() => { if (!uploadBusy) onClose(); }}
             onDismiss={finishNotificationOpen}
         >
             <SafeAreaProvider style={{ flex: 1 }}>
@@ -812,6 +260,7 @@ export default function UserProfileDrawer({
 
                         <Pressable
                             onPress={onClose}
+                            disabled={uploadBusy}
                             hitSlop={10}
                             accessibilityLabel="Quay lại"
                         >
@@ -1053,7 +502,7 @@ export default function UserProfileDrawer({
                             <MenuItem
                                 icon={Wallet}
                                 title="Hoàn tiền"
-                                description="Theo dõi yêu cầu và lịch sử hoàn tiền"
+                                description="Theo dõi yêu cầu, trạng thái và lịch sử hoàn tiền"
                                 onPress={() =>
                                     openPage(onRefund)
                                 }
@@ -1062,7 +511,7 @@ export default function UserProfileDrawer({
                             <MenuItem
                                 icon={ClipboardList}
                                 title="Khiếu nại"
-                                description="Theo dõi khiếu nại đã gửi"
+                                description="Theo dõi và xem chi tiết khiếu nại đã gửi"
                                 onPress={() =>
                                     openPage(onComplaint)
                                 }
@@ -1071,7 +520,7 @@ export default function UserProfileDrawer({
                             <MenuItem
                                 icon={Headset}
                                 title="Trung tâm hỗ trợ"
-                                description="Hướng dẫn và giải đáp thắc mắc"
+                                description="Câu hỏi thường gặp, hướng dẫn đặt dịch vụ và hỗ trợ"
                                 onPress={() =>
                                     openPage(onSupport)
                                 }
@@ -1080,7 +529,7 @@ export default function UserProfileDrawer({
                             <MenuItem
                                 icon={Settings}
                                 title="Cài đặt tài khoản"
-                                description="Bảo mật và quyền riêng tư"
+                                description="Bảo mật, giao diện, ngôn ngữ và quyền riêng tư"
                                 onPress={() =>
                                     openPage(onSettings)
                                 }
@@ -1238,6 +687,8 @@ function ActivitySummary({
                 )}
 
             </View>
+
+            <Text className="text-[10px] text-[#64748B]">Số liệu được lấy từ API.</Text>
 
             {/* STATISTICS GRID */}
 

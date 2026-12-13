@@ -1,3 +1,8 @@
+import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
 import { useEffect, useState } from "react";
 
 import {
@@ -173,7 +178,7 @@ function resolveImageUrl(path?: string | null) {
 
 function formatDate(value?: string | null) {
     if (!value) return "";
-    const date = new Date(value);
+    const date = apiDate(value);
     if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  day: "2-digit", month: "2-digit", year: "numeric" });
 }

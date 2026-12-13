@@ -1,4 +1,9 @@
 import {
+    bookingDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     ArrowLeft,
     CalendarDays,
     Clock3,
@@ -675,9 +680,7 @@ export default function StaffOrderDetailScreen({
     }
 
     const scheduledAt =
-        formatDateTime(
-            order.scheduledTime,
-        );
+        formatDateTime(order.scheduledTime, order.bookingType);
 
     const duration =
         order.durationMinutes
@@ -1654,15 +1657,13 @@ function formatMoney(
     );
 }
 
-function formatDateTime(
-    value?: string,
-) {
+function formatDateTime(value?: string, bookingType?: string) {
     if (!value) {
         return "Chưa có lịch";
     }
 
     const date =
-        new Date(value);
+        bookingDate(value, bookingType);
 
     if (
         Number.isNaN(
@@ -1674,7 +1675,7 @@ function formatDateTime(
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

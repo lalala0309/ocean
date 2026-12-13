@@ -1,3 +1,8 @@
+﻿import {
+    businessCalendarDate,
+    apiDate,
+} from "./dateTime";
+
 // =====================================================
 // HÀM DÙNG CHUNG CHO MÀN LƯƠNG (nhân viên + chủ tổ chức)
 // Giống các hàm ở đầu StaffPayroll.jsx / ProviderPayroll.jsx trên web.
@@ -13,7 +18,7 @@ export const formatMoney = (value?: number | string | null) =>
 export const formatDateTime = (value?: string | null) => {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = businessCalendarDate(apiDate(value));
 
     if (Number.isNaN(date.getTime())) return "—";
 
@@ -25,7 +30,7 @@ export const formatDateTime = (value?: string | null) => {
 
 /** Tháng hiện tại dạng "2026-12" */
 export const currentMonth = () => {
-    const now = new Date();
+    const now = businessCalendarDate();
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
 };
 
@@ -61,3 +66,4 @@ export const getPayrollError = (caught: any, fallback: string) =>
     caught?.response?.data?.error ||
     caught?.message ||
     fallback;
+

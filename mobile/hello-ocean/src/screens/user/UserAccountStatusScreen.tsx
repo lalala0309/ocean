@@ -1,4 +1,9 @@
 import {
+    DISPLAY_TIME_ZONE,
+    apiDate,
+} from "../../utils/dateTime";
+
+import {
     ShieldCheck,
 } from "lucide-react-native";
 
@@ -177,10 +182,10 @@ export default function UserAccountStatusScreen({
 
     const lastLogin =
         data?.lastLoginAt
-            ? new Date(
+            ? apiDate(
                   data.lastLoginAt,
               ).toLocaleString(
-                  "vi-VN",
+                  "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
               )
             : "Chưa xác định";
 

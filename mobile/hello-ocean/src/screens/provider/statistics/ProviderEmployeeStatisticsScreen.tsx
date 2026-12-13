@@ -1,3 +1,6 @@
+import {
+    businessCalendarDate,
+} from "../../../utils/dateTime";
 
 import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
@@ -190,7 +193,7 @@ function resolveRange(
     customFrom: Date,
     customTo: Date,
 ): DateRange {
-    const today = startOfDay(new Date());
+    const today = startOfDay(businessCalendarDate());
 
     if (filter === "WEEK") {
         const monday = addDays(
@@ -439,11 +442,11 @@ export default function ProviderEmployeeStatisticsScreen() {
     const [offset, setOffset] = useState(0);
 
     const [customFrom, setCustomFrom] = useState(
-        addDays(new Date(), -29),
+        addDays(businessCalendarDate(), -29),
     );
 
     const [customTo, setCustomTo] = useState(
-        new Date(),
+        businessCalendarDate(),
     );
 
     const [dateTarget, setDateTarget] =

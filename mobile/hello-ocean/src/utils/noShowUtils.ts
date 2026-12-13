@@ -1,9 +1,10 @@
+import {
+    apiDate,
+    businessCalendarDate,
+} from "./dateTime";
+
 // TIỆN ÍCH "KHÁCH VẮNG MẶT" (NO-SHOW / BOOM)
 // Dùng chung cho màn chi tiết đơn của provider và staff.
-
-import {
-    parseLocalDateTime,
-} from "./serviceFormat";
 
 /** Số cuộc gọi hợp lệ backend yêu cầu trước khi cho kết thúc đơn */
 export const REQUIRED_VALID_CALLS = 3;
@@ -13,7 +14,7 @@ export function getDeadlineTime(
     deadline?: string | number[] | null,
 ): number {
     const date =
-        parseLocalDateTime(deadline);
+        apiDate(deadline);
 
     return date
         ? date.getTime()
@@ -63,9 +64,9 @@ export function formatNoShowTime(
     value?: string | number[] | null,
 ): string {
     const date =
-        parseLocalDateTime(value);
+        businessCalendarDate(apiDate(value));
 
-    if (!date) {
+    if (!Number.isFinite(date.getTime())) {
         return "";
     }
 

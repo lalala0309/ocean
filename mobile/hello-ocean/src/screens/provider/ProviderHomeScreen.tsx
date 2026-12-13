@@ -1,3 +1,7 @@
+import {
+    businessDayKey,
+    bookingDate,
+} from "../../utils/dateTime";
 
 import {
     AlertTriangle,
@@ -116,6 +120,7 @@ type DashboardSummary = {
 type DashboardBooking = {
     status?: string;
     scheduledTime?: string | null;
+    bookingType?: string;
 };
 
 type DashboardCategory = {
@@ -167,23 +172,9 @@ function normalizeList<T>(
         : [];
 }
 
-function isSameDay(
-    value: string | null | undefined,
-    target: Date,
-) {
-    if (!value) return false;
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return false;
-    }
-
-    return (
-        date.getFullYear() === target.getFullYear() &&
-        date.getMonth() === target.getMonth() &&
-        date.getDate() === target.getDate()
-    );
+function isSameDay(value: string | null | undefined, target: Date, bookingType?: string) {
+    const key = businessDayKey(bookingDate(value, bookingType));
+    return !!key && key === businessDayKey(target);
 }
 
 function displayNumber(
@@ -545,6 +536,7 @@ export default function ProviderHomeScreen() {
                                 isSameDay(
                                     booking.scheduledTime,
                                     today,
+                                    booking.bookingType,
                                 ),
                         ).length;
                 } else {

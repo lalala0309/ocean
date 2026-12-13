@@ -6,12 +6,15 @@ import React, {
 import { Keyboard, Pressable, Text, View } from "react-native";
 import { Navigation } from "lucide-react-native";
 import OceanOsmMap, { type OceanOsmMapRef } from "./OceanOsmMap";
+import { API_BASE_URL } from "../../../api/apiClient";
 
 export type RadarProviderMarker = {
     id: number | string;
     providerId?: number;
     name?: string;
     shopName?: string;
+    avatar?: string | null;
+    avatarUrl?: string | null;
     latitude: number;
     longitude: number;
     distanceKm?: number | null;
@@ -44,6 +47,25 @@ type Props = {
     onLocationPicked?: (location: RadarSearchLocation) => void;
     onRecenterPress?: () => void | Promise<void>;
 };
+
+// Dùng ảnh đại diện thật của cửa hàng, hỗ trợ đường dẫn tương đối từ API.
+function getProviderAvatarUrl(provider: RadarProviderMarker): string {
+    const value = [
+        provider.avatarUrl,
+        provider.avatar,
+        provider.providerAvatarUrl,
+        provider.providerAvatar,
+        provider.provider?.avatar,
+    ].find(item => typeof item === "string" && item.trim());
+
+    if (typeof value !== "string") return "";
+
+    const path = value.trim();
+    if (/^https?:\/\//i.test(path)) return path;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("//")) return "";
+
+    return `${API_BASE_URL.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+}
 
 function LegendItem({ color, label }: { color: string; label: string }) {
     return (
@@ -91,12 +113,14 @@ const UserRadarMap = forwardRef<UserRadarMapRef, Props>(
         const user = { latitude, longitude };
         const custom = valid(searchLocation);
         const center = custom ? searchLocation : user;
-        const zoom = radiusKm <= 0.5 ? 16
-            : radiusKm <= 1 ? 15.5
-            : radiusKm <= 2 ? 15
-            : radiusKm <= 3 ? 14.5
-            : radiusKm <= 5 ? 14
-            : 13;
+        // Mức zoom dự phòng; OceanOsmMap tự căn theo bán kính thực tế.
+        const zoom = Math.max(
+            3,
+            Math.min(
+                17,
+                14 - Math.log2(Math.max(radiusKm, 0.1))
+            )
+        );
 
         const recenter = () => map.current?.focus(user, zoom);
         useImperativeHandle(ref, () => ({
@@ -109,6 +133,8 @@ const UserRadarMap = forwardRef<UserRadarMapRef, Props>(
             id: String(provider.providerId ?? provider.id),
             latitude: provider.latitude,
             longitude: provider.longitude,
+            avatarUrl: getProviderAvatarUrl(provider),
+            name: provider.shopName || provider.name || "Nhà cung cấp",
             open: provider.isOpen === true,
             selected: !!selectedProvider && (
                 selectedProvider.providerId != null
@@ -145,7 +171,7 @@ const UserRadarMap = forwardRef<UserRadarMapRef, Props>(
                     }}
                 />
 
-                {/* Map controls belong to this map layer, below the service sheet. */}
+                {/* Chú thích và nút định vị nằm dưới bảng kết quả. */}
                 <View
                     pointerEvents="none"
                     className="absolute bottom-24 left-3 rounded-xl border border-[#DCE5EA] bg-white/95 px-2.5 py-2"

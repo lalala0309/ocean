@@ -1,3 +1,8 @@
+import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
 import React, {
     useCallback,
     useContext,
@@ -99,9 +104,9 @@ const getImageUrl = (url?: string | null) => {
 
 const formatTime = (value?: string | null) => {
     if (!value) return "";
-    const date = new Date(value);
+    const date = apiDate(value);
     if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleTimeString("vi-VN", {
+    return date.toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         hour: "2-digit",
         minute: "2-digit",
     });
@@ -109,9 +114,9 @@ const formatTime = (value?: string | null) => {
 
 const formatDayTime = (value?: string | null) => {
     if (!value) return "";
-    const date = new Date(value);
+    const date = apiDate(value);
     if (Number.isNaN(date.getTime())) return "";
-    return `${formatTime(value)} ${date.toLocaleDateString("vi-VN", {
+    return `${formatTime(value)} ${date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
     })}`;
@@ -128,7 +133,7 @@ const mergeMessages = (...lists: ChatMessage[][]) => {
         map.set(Number(message.messageId), message);
     });
     return [...map.values()].sort((a, b) => {
-        const diff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        const diff = apiDate(a.createdAt).getTime() - apiDate(b.createdAt).getTime();
         return diff !== 0 ? diff : Number(a.messageId) - Number(b.messageId);
     });
 };
@@ -649,14 +654,14 @@ export default function WorkChatRoomView({
         const isMine = Number(item.senderId) === myId;
         const isRevoked = isRevokedMessage(item);
         const canRevoke =
-            isMine && !isRevoked && Date.now() - new Date(item.createdAt).getTime() <= REVOKE_LIMIT_MS;
+            isMine && !isRevoked && Date.now() - apiDate(item.createdAt).getTime() <= REVOKE_LIMIT_MS;
         const isLast = item.messageId === lastMessageId;
         const showSeen =
             isMine &&
             isLast &&
             !isRevoked &&
             Boolean(lastReadByOtherAt) &&
-            new Date(lastReadByOtherAt!).getTime() >= new Date(item.createdAt).getTime();
+            apiDate(lastReadByOtherAt!).getTime() >= apiDate(item.createdAt).getTime();
         const previous = messages[index - 1];
         const showSenderName =
             roomType === "INTERNAL_STORE" &&

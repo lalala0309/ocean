@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
+import {
     useCallback,
     useEffect,
     useMemo,
@@ -60,7 +65,7 @@ const STATUS_INFO: Record<
 };
 
 function timeOf(call: CallSession) {
-    const value = new Date(
+    const value = apiDate(
         call.startedAt ?? call.createdAt ?? 0,
     ).getTime();
 
@@ -70,11 +75,11 @@ function timeOf(call: CallSession) {
 function formatDateTime(value?: string | null) {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = apiDate(value);
 
     if (Number.isNaN(date.getTime())) return "—";
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",

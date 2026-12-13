@@ -1,4 +1,9 @@
 import {
+    bookingDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     CalendarDays,
     ChevronRight,
     Clock3,
@@ -714,7 +719,7 @@ function OrderCard({
                     <CalendarDays size={14} color="#587C8D" />
 
                     <Text className="ml-2 flex-1 text-[11px] font-semibold text-[#2F416D]">
-                        {formatDateTime(order.scheduledTime)}
+                        {formatDateTime(order.scheduledTime, order.bookingType)}
                     </Text>
                 </View>
             </View>
@@ -757,14 +762,12 @@ function formatMoney(
     );
 }
 
-function formatDateTime(
-    value?: string,
-) {
+function formatDateTime(value?: string, bookingType?: string) {
     if (!value) {
         return "Chưa có lịch";
     }
 
-    const date = new Date(value);
+    const date = bookingDate(value, bookingType);
 
     if (
         Number.isNaN(
@@ -776,7 +779,7 @@ function formatDateTime(
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

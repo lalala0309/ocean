@@ -1,4 +1,10 @@
 import {
+    businessCalendarDate,
+    apiDate,
+    BUSINESS_TIMESTAMP_OFFSET,
+} from "../../../utils/dateTime";
+
+import {
     useCallback,
     useMemo,
     useEffect,
@@ -133,7 +139,7 @@ const PAGE_SIZE = 10;
 
 
 const createToday = () => {
-    const now = new Date();
+    const now = businessCalendarDate();
 
     now.setSeconds(
         0,
@@ -250,7 +256,7 @@ const formatDateTime = (
     }
 
     const date =
-        new Date(value);
+        businessCalendarDate(apiDate(value));
 
     if (
         Number.isNaN(
@@ -278,9 +284,7 @@ const getLeaveDateText = (
     }
 
     const start =
-        new Date(
-            item.startDateTime,
-        );
+        businessCalendarDate(apiDate(item.startDateTime, BUSINESS_TIMESTAMP_OFFSET));
 
     if (
         Number.isNaN(
@@ -295,9 +299,7 @@ const getLeaveDateText = (
         "FULL_DAY"
     ) {
         const end =
-            new Date(
-                item.endDateTime,
-            );
+            businessCalendarDate(apiDate(item.endDateTime, BUSINESS_TIMESTAMP_OFFSET));
 
         /*
          * FULL_DAY từ backend thường trả endDateTime
@@ -344,14 +346,10 @@ const getLeaveTimeText = (
     }
 
     const start =
-        new Date(
-            item.startDateTime,
-        );
+        businessCalendarDate(apiDate(item.startDateTime, BUSINESS_TIMESTAMP_OFFSET));
 
     const end =
-        new Date(
-            item.endDateTime,
-        );
+        businessCalendarDate(apiDate(item.endDateTime, BUSINESS_TIMESTAMP_OFFSET));
 
     if (
         Number.isNaN(

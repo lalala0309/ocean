@@ -9,6 +9,7 @@ import { NAVY, TEAL, parseHelpDocument, parseHelpLink } from "../../utils/helpDo
 import MarkdownContent from "../../components/help/MarkdownContent";
 import DocumentTocSheet from "../../components/help/DocumentTocSheet";
 import HelpSkeleton from "../../components/help/HelpSkeleton";
+import { sortHelpCatalog } from "./UserSupportScreen";
 
 type Props = NativeStackScreenProps<UserStackParamList, "UserHelpDocument">;
 
@@ -17,6 +18,9 @@ export default function UserHelpDocumentScreen({ navigation, route }: Props) {
     const [document, setDocument] = useState<DocumentDetail | null>(null);
     const [catalog, setCatalog] = useState<DocumentSummary[]>([]);
     const [error, setError] = useState("");
+    const [notFound, setNotFound] = useState(false);
+    const [catalogOpen, setCatalogOpen] = useState(false);
+    const [catalogError, setCatalogError] = useState("");
     const [revision, setRevision] = useState(0);
     const [sheet, setSheet] = useState(false);
     const [tocOpen, setTocOpen] = useState(true);
@@ -31,37 +35,59 @@ export default function UserHelpDocumentScreen({ navigation, route }: Props) {
     useEffect(() => {
         const controller = new AbortController();
         let active = true;
-        getHelpDocuments(controller.signal).then((data) => {
-            if (active) setCatalog(data);
-        }).catch(() => { /* Article remains usable without catalog. */ });
+        setCatalogError("");
+        getHelpDocuments(controller.signal, revision > 0).then((data) => {
+            if (active) setCatalog(sortHelpCatalog(data));
+        }).catch(() => {
+            if (active) setCatalogError("Không thể tải danh mục tài liệu.");
+        });
         return () => { active = false; controller.abort(); };
-    }, []);
+    }, [revision]);
 
     useEffect(() => {
         const controller = new AbortController();
         let active = true;
         setDocument(null);
         setError("");
+        setNotFound(false);
+        setCatalogOpen(false);
         setSheet(false);
         setTocOpen(true);
         offsets.current = {};
         setActiveId(undefined);
         scroll.current?.scrollTo({ y: 0, animated: false });
         getHelpDocument(slug, controller.signal, revision > 0)
-            .then((data) => { if (active) setDocument(data); })
+            .then((data) => {
+                if (!active) return;
+                if (data?.slug !== slug || typeof data.content !== "string") {
+                    throw new Error("Nội dung tài liệu không hợp lệ.");
+                }
+                setDocument(data);
+            })
             .catch((cause: unknown) => {
-                if (active) setError(cause instanceof Error ? cause.message : "Không thể tải tài liệu.");
+                if (active) {
+                    const failure = cause as { status?: number; response?: { status?: number } };
+                    setNotFound((failure?.status ?? failure?.response?.status) === 404);
+                    setError(cause instanceof Error ? cause.message : "Không thể tải tài liệu.");
+                }
             });
         return () => { active = false; controller.abort(); };
     }, [slug, revision]);
 
     const jump = useCallback((id: string) => {
+        if (frame.current !== undefined) {
+            cancelAnimationFrame(frame.current);
+            frame.current = undefined;
+        }
         pending.current = id;
         const y = offsets.current[id];
         if (y === undefined) return;
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         frame.current = requestAnimationFrame(() => {
-            scroll.current?.scrollTo({ y: Math.max(0, offsets.current[id] - 10), animated: false });
+            frame.current = undefined;
+            const offset = offsets.current[id];
+            if (offset === undefined) return;
+            scroll.current?.scrollTo({ y: Math.max(0, offset - 10), animated: false });
             pending.current = undefined;
             setActiveId(id);
         });
@@ -77,9 +103,15 @@ export default function UserHelpDocumentScreen({ navigation, route }: Props) {
     }, [slug, sectionId, revision, jump]);
 
     function openDocument(nextSlug: string, nextSection?: string) {
+        setCatalogOpen(false);
         if (nextSlug === slug) {
             if (nextSection) jump(nextSection);
-            else scroll.current?.scrollTo({ y: 0, animated: false });
+            else {
+                pending.current = undefined;
+                setActiveId(undefined);
+                if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+                scroll.current?.scrollTo({ y: 0, animated: false });
+            }
             return;
         }
         navigation.push("UserHelpDocument", { slug: nextSlug, sectionId: nextSection });
@@ -117,13 +149,60 @@ export default function UserHelpDocumentScreen({ navigation, route }: Props) {
                     <List size={23} color={TEAL} />
                 </Pressable>
             </View>
-            <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: 32 }}>
+            <ScrollView
+                ref={scroll}
+                contentContainerStyle={{ paddingBottom: 32 }}
+                scrollEventThrottle={100}
+                onScroll={event => {
+                    if (pending.current) return;
+                    const y = event.nativeEvent.contentOffset.y + 20;
+                    const sections = Object.entries(offsets.current)
+                        .filter(([, offset]) => offset <= y)
+                        .sort((a, b) => b[1] - a[1]);
+                    setActiveId(sections[0]?.[0]);
+                }}
+            >
+                <View className="mx-4 mt-3 rounded-lg border border-[#CBD9E6] bg-white p-3">
+                    <Pressable
+                        onPress={() => setCatalogOpen(v => !v)}
+                        accessibilityState={{ expanded: catalogOpen }}
+                        className="flex-row items-center gap-2"
+                    >
+                        <List size={18} color={TEAL} />
+                        <View className="min-w-0 flex-1">
+                            <Text className="text-[11px] text-[#587C8D]">Danh mục tài liệu</Text>
+                            <Text className="text-[13px] font-semibold text-[#2F416D]">
+                                {current?.title || catalog.find(item => item.slug === slug)?.title || "Trung tâm trợ giúp"}
+                            </Text>
+                        </View>
+                        <ChevronDown size={16} color={TEAL} style={{ transform: [{ rotate: catalogOpen ? "180deg" : "0deg" }] }} />
+                    </Pressable>
+                    {catalogOpen && (
+                        <View className="mt-2 gap-1">
+                            {!!catalogError && (
+                                <Pressable onPress={() => setRevision(v => v + 1)}>
+                                    <Text className="text-[12px] text-[#587C8D]">{catalogError} · Thử lại</Text>
+                                </Pressable>
+                            )}
+                            {catalog.map(item => (
+                                <Pressable
+                                    key={item.slug}
+                                    onPress={() => openDocument(item.slug)}
+                                    accessibilityState={{ selected: item.slug === slug }}
+                                    className={`rounded-md p-2 ${item.slug === slug ? "bg-[#587C8D]" : "bg-white"}`}
+                                >
+                                    <Text className={`text-[13px] ${item.slug === slug ? "font-semibold text-white" : "text-[#2F416D]"}`}>{item.title}</Text>
+                                </Pressable>
+                            ))}
+                        </View>
+                    )}
+                </View>
                 {!current ? (
                     error ? (
                         <View className="gap-3 p-4">
-                            <Text className="text-[#2F416D]">{error}</Text>
-                            <Pressable onPress={() => setRevision((v) => v + 1)} className="items-center rounded-lg bg-[#587C8D] p-3">
-                                <Text className="font-semibold text-white">Thử lại</Text>
+                            <Text className="text-[#2F416D]">{notFound ? "Không tìm thấy tài liệu." : error}</Text>
+                            <Pressable onPress={() => notFound ? navigation.navigate("UserSupport") : setRevision((v) => v + 1)} className="items-center rounded-lg bg-[#587C8D] p-3">
+                                <Text className="font-semibold text-white">{notFound ? "Về trung tâm trợ giúp" : "Thử lại"}</Text>
                             </Pressable>
                         </View>
                     ) : <HelpSkeleton article />

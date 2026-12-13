@@ -1,4 +1,8 @@
 import {
+    paymentDate,
+} from "../../utils/dateTime";
+
+import {
     AlertCircle,
     Check,
     CheckCircle2,
@@ -101,7 +105,7 @@ const secondsLeft = (
         return null;
     }
 
-    const target = new Date(
+    const target = paymentDate(
         String(value).replace(" ", "T"),
     ).getTime();
 

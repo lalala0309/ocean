@@ -74,7 +74,7 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
             micButton.style.display = 'none';
             micStatus.textContent = '';
             fallbackMessage.textContent = message || 'Cần kích hoạt microphone để tiếp tục cuộc gọi thoại.';
-            retryButton.disabled = false;
+            retryButton.disabled = Boolean(micRequest?.busy);
         }
         post({kind:'mic-ui', visible, callId:id});
     }
@@ -82,7 +82,11 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
     function cancelMic(message) {
         const r = micRequest;
         micRequest = null;
-        if (r) { clearTimeout(r.timer); r.reject(new Error(message)); }
+        if (r) {
+            clearTimeout(r.timer);
+            clearTimeout(r.attemptTimer);
+            r.reject(new Error(message));
+        }
         micButton.disabled = true;
         micButton.style.display = 'none';
         micStatus.textContent = message;
@@ -94,10 +98,24 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
             earlyMic = null;
             clearTimeout(earlyTimer);
             earlyTimer = null;
+
+            // Sau khi ACCEPTED, hiển thị phương án dự phòng nếu mic chưa sẵn sàng.
+            if (micRequest && micRequest.callId === callId) {
+                micUi(true, micRequest.busy
+                    ? 'Đang kết nối microphone...'
+                    : 'Nhấn Kết nối để kích hoạt microphone.');
+            }
+
             return early.promise;
         }
         return new Promise((resolve, reject) => {
-            const r = {callId, token, resolve, reject, busy:false, timer:null};
+            const r = {
+                callId, token, resolve, reject,
+                busy: false,
+                timer: null,
+                attempt: 0,
+                attemptTimer: null,
+            };
             micRequest = r;
             micButton.style.display = fromAccept ? 'none' : '';
             micButton.classList.remove('accept');
@@ -108,7 +126,9 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
             if (!fromAccept) diagnostic('MIC_WAITING_FOR_TAP');
             r.timer = setTimeout(() => {
                 if (micRequest !== r) return;
-                cancelMic('Quá thời gian bật microphone. Hãy kết thúc và gọi lại.');
+                const message = 'Quá thời gian bật microphone. Hãy kết thúc và gọi lại.';
+                cancelMic(message);
+                post({kind:'error', callId, message});
                 post({kind:'connection', callId, state:'FAILED'});
             }, 55000);
         });
@@ -135,6 +155,18 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
         const r = micRequest;
         if (!r || r.busy) return;
         r.busy = true;
+        const attempt = ++r.attempt;
+        clearTimeout(r.attemptTimer);
+
+        // Cho phép thử lại bằng thao tác trực tiếp nếu WebView không phản hồi.
+        r.attemptTimer = setTimeout(() => {
+            if (micRequest !== r || r.attempt !== attempt) return;
+            r.attempt++;
+            r.busy = false;
+            diagnostic('MIC_ATTEMPT_TIMEOUT');
+            micUi(true, 'Microphone chưa phản hồi. Nhấn Kết nối để thử lại.');
+        }, 8000);
+
         if (fromRetry) { retryButton.disabled = true; fallbackMessage.textContent = 'Đang kết nối microphone...'; }
         micButton.disabled = true;
         micButton.style.display = 'none';
@@ -143,7 +175,7 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
         let local;
         try {
             local = await navigator.mediaDevices.getUserMedia({audio:true, video:false});
-            if (micRequest !== r || generation !== r.token || id !== r.callId) {
+            if (micRequest !== r || r.attempt !== attempt || generation !== r.token || id !== r.callId) {
                 local.getTracks().forEach(t => t.stop());
                 return;
             }
@@ -152,6 +184,7 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
                 throw new Error('Không có audio track.');
             }
             clearTimeout(r.timer);
+            clearTimeout(r.attemptTimer);
             micRequest = null;
             micButton.style.display = 'none';
             micStatus.textContent = 'Microphone đã sẵn sàng';
@@ -159,7 +192,8 @@ html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; back
             micUi(false);
             r.resolve(local);
         } catch (error) {
-            if (micRequest !== r) return;
+            if (micRequest !== r || r.attempt !== attempt) return;
+            clearTimeout(r.attemptTimer);
             diagnostic('MIC_FAILED', {name:error.name, message:error.message});
             post({kind:'error', callId:r.callId, message:'Không mở được microphone: '+error.message});
             r.busy = false;

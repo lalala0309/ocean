@@ -1,4 +1,9 @@
 import {
+    vnFormat,
+    apiDate,
+} from "../../../utils/dateTime";
+
+import {
     MessageSquareReply,
     Send,
     Star,
@@ -147,9 +152,7 @@ function ProviderReviewCard({
                 </View>
 
                 <Text className="text-[9px] text-text-secondary">
-                    {formatDateVN(
-                        review.createdAt,
-                    )}
+                    {vnFormat(apiDate(review.createdAt), "date", "vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}
                 </Text>
             </View>
 

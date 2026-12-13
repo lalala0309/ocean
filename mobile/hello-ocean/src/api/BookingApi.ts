@@ -720,25 +720,26 @@ export const customerCancelDuringWaiting =
         return response.data;
     };
 
-export const getCustomerReputation =
-    async (
-        customerId: number,
-    ) => {
-        if (!customerId) {
-            throw new Error(
-                "Thiếu customerId",
-            );
-        }
-
-        const response =
-            await apiClient.get(
-                `/api/auth/internal/customers/${Number(
-                    customerId,
-                )}/reputation`,
-            );
-
-        return response.data;
+// Kiểm tra quyền đặt dịch vụ qua hồ sơ chính chủ, không gọi API nội bộ.
+export const getCustomerReputation = async (customerId: number) => {
+    const session = await getAuthSession();
+    if (!session?.accessToken || Number(session.user.authId) !== Number(customerId)) {
+        throw new Error("Phiên đăng nhập không hợp lệ.");
+    }
+    const response = await apiClient.get("/api/users/profile", {
+        headers: authHeaders(session.accessToken),
+    });
+    const profile = response.data;
+    if (typeof profile?.codAllowed !== "boolean" || typeof profile?.bookingBlocked !== "boolean") {
+        throw new Error("Không thể xác định quyền đặt dịch vụ.");
+    }
+    return {
+        reputationScore: profile.reputationScore,
+        codAllowed: profile.codAllowed && !profile.bookingBlocked,
+        bookingBlocked: profile.bookingBlocked,
+        bookingBlockedUntil: profile.bookingBlockedUntil,
     };
+};
 
 export const getPaymentQrByBookingId =
     async (

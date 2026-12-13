@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
-import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, Wallet, X } from "lucide-react-native";
+import { AlertCircle, Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, Wallet, X } from "lucide-react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { UserStackParamList } from "../../navigation/types";
 import { useAuth } from "../../hooks/useAuth";
-import { getMyRefunds } from "../../api/RefundApi";
-import { loadBookingDetail, getPaymentByBookingId } from "../../api/BookingApi";
+import { useIsFocused } from "@react-navigation/native";
+import {
+    getMyRefunds,
+    getRefundBookingInfo,
+    getRefundBookingPayment,
+} from "../../api/RefundApi";
 
 import { ProfilePage, Button, Notice, InfoRow, Photo, EmptyState, ListSkeleton, CARD, TEAL, money, dateTime, dateValue, normalizeSearch, validId, amountNumber } from "../../components/profile/ProfileUi";
 
@@ -27,9 +31,22 @@ const FILTERS = [
     ["processing", "Đang xử lý"], ["completed", "Hoàn tất"],
     ["rejected", "Không thành công"], ["other", "Trạng thái khác"],
 ];
-const status = (r: RecordItem) => STATUS[String(r.status || "").toUpperCase()] ?? [r.status || "Chưa xác định", "#64748B", "other"];
+function status(r: RecordItem): [string, string, string] {
+    const key = String(r.status || "").toUpperCase();
+    const group = ["PENDING", "OPEN", "WAITING_BANK_INFO"].includes(key)
+        ? "pending"
+        : ["PROCESSING", "IN_PROGRESS", "REVIEW_REQUIRED"].includes(key)
+            ? "processing"
+            : ["COMPLETED", "RESOLVED", "CLOSED"].includes(key)
+                ? "completed"
+                : ["REJECTED", "FAILED", "CANCELLED"].includes(key)
+                    ? "rejected"
+                    : "other";
+    return STATUS[key] ?? [key || "Chưa xác định", "#64748B", group];
+}
 const keyOf = (r: RecordItem) => String(r.refundId ?? r.id ?? r.bookingId);
-const timeOf = (r: RecordItem) => r.requestedAt || r.createdAt || r.submittedAt;
+const timeOf = (r: RecordItem) => r.createdAt || r.requestedAt || r.submittedAt;
+const sortTimeOf = (r: RecordItem) => r.requestedAt || r.createdAt || r.submittedAt;
 const amountOf = (r: RecordItem) => r.amount ?? r.refundAmount ?? r.totalRefundAmount;
 function prices(r: RecordItem) {
     const b = r.booking;
@@ -47,7 +64,11 @@ function reason(r: RecordItem) {
         SYSTEM_CANCELLED: "Hệ thống hủy đơn", SYSTEM_CANCELED: "Hệ thống hủy đơn",
         COMPLAINT_RESOLVED: "Hoàn tiền theo kết quả giải quyết khiếu nại",
     };
-    return raw ? labels[String(raw).toUpperCase()] ?? String(raw) : r.booking?.status === "REJECTED" ? "Nhà cung cấp từ chối yêu cầu đặt dịch vụ" : "Chưa có thông tin lý do hoàn tiền.";
+    const text = String(raw ?? "").trim();
+    if (text) return labels[text.toUpperCase()] ?? text;
+    return String(r.booking?.status ?? "").toUpperCase() === "REJECTED"
+        ? "Nhà cung cấp từ chối yêu cầu đặt dịch vụ"
+        : "Chưa có thông tin lý do hoàn tiền.";
 }
 function ServiceCard({ item, onProvider, onService, detail = false }: { item: RecordItem; onProvider: (id: number) => void; onService: (id: number) => void; detail?: boolean }) {
     const b = item.booking;
@@ -80,6 +101,9 @@ function ServiceCard({ item, onProvider, onService, detail = false }: { item: Re
 }
 export default function UserRefundsScreen({ navigation }: Props) {
     const { accessToken, user } = useAuth();
+    const focused = useIsFocused();
+    const session = useRef({ token: accessToken, id: user?.authId, focused });
+    session.current = { token: accessToken, id: user?.authId, focused };
     const [records, setRecords] = useState<RecordItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -89,72 +113,170 @@ export default function UserRefundsScreen({ navigation }: Props) {
     const [filter, setFilter] = useState("all");
     const [filterOpen, setFilterOpen] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
+    // =====================================================
+    // PAGINATION AND REQUEST LIFECYCLE
+    // =====================================================
     const generation = useRef(0);
     const busy = useRef(false);
     const page = useRef(0);
     const abort = useRef<AbortController | null>(null);
-    const load = useCallback(async (reset = false) => {
-        if (!accessToken || busy.current && !reset) return;
+    const cache = useRef(new Map<number, {
+        booking?: AccountRecord;
+        paymentDetail?: AccountRecord;
+    }>());
+    const [refreshing, setRefreshing] = useState(false);
+
+    const load = useCallback(async (reset = false, pull = false) => {
+        if (!accessToken || !focused || (busy.current && !reset)) return;
         if (reset) {
             abort.current?.abort();
             generation.current++;
             page.current = 0;
-            setRecords([]);
+            cache.current.clear();
+            if (!pull) {
+                setRecords([]);
+                setTotal(null);
+            }
             setMore(true);
-            setTotal(null);
         }
+
         const gen = generation.current;
         const controller = new AbortController();
         abort.current = controller;
+        const isCurrent = () => (
+            gen === generation.current &&
+            !controller.signal.aborted &&
+            session.current.token === accessToken &&
+            session.current.id === user?.authId &&
+            session.current.focused
+        );
         busy.current = true;
         setLoading(true);
+        setRefreshing(pull);
         setError("");
+
         try {
             const target = page.current;
-            const payload = await getMyRefunds(accessToken, target, SIZE, controller.signal);
-            if (gen !== generation.current) return;
-            setRecords(old => [...new Map([...old, ...payload.content].map(r => [keyOf(r), r])).values()]);
+            const payload = await getMyRefunds(
+                accessToken,
+                target,
+                SIZE,
+                controller.signal,
+            );
+            if (!isCurrent()) return;
+
+            const incoming = payload.content.filter(r =>
+                r && (r.refundId ?? r.id ?? r.bookingId) != null,
+            );
+            setRecords(old => [...new Map([
+                ...(target === 0 ? [] : old),
+                ...incoming,
+            ].map(r => [keyOf(r), r])).values()]);
             page.current = target + 1;
             setTotal(payload.totalElements);
-            setMore(payload.last !== true && (target + 1) * SIZE < payload.totalElements);
-            // Tải thông tin phụ sau khi danh sách đã có dữ liệu.
-            await Promise.all(payload.content.map(async r => {
-                const id = validId(r.bookingId);
-                if (!id) return;
-                const [b, p] = await Promise.allSettled([
-                    loadBookingDetail(id),
-                    getPaymentByBookingId(id),
+            setMore(
+                payload.last !== true &&
+                payload.content.length > 0 &&
+                (target + 1) * SIZE < payload.totalElements,
+            );
+
+            // One auxiliary booking/payment pair per distinct booking ID.
+            const ids = [...new Set(incoming.map(r => validId(r.bookingId)))];
+            await Promise.all(ids.map(async id => {
+                if (!id || !isCurrent()) return;
+                const previous = cache.current.get(id) ?? {};
+                const [booking, payment] = await Promise.allSettled([
+                    previous.booking ?? getRefundBookingInfo(accessToken, id, controller.signal),
+                    previous.paymentDetail ?? getRefundBookingPayment(accessToken, id, controller.signal),
                 ]);
-                if (gen !== generation.current) return;
-                setRecords(old => old.map(x => keyOf(x) === keyOf(r) ? { ...x, booking: b.status === "fulfilled" ? b.value : x.booking, paymentDetail: p.status === "fulfilled" ? (p.value?.data ?? p.value) : x.paymentDetail } : x));
+                if (!isCurrent()) return;
+
+                const next = {
+                    booking: booking.status === "fulfilled" && booking.value &&
+                        Number(booking.value.bookingId) === id
+                        ? booking.value : previous.booking,
+                    paymentDetail: payment.status === "fulfilled" && payment.value &&
+                        typeof payment.value === "object" && !Array.isArray(payment.value)
+                        ? payment.value : previous.paymentDetail,
+                };
+                cache.current.set(id, next);
+                setRecords(old => old.map(r =>
+                    validId(r.bookingId) === id
+                        ? {
+                            ...r,
+                            booking: next.booking ?? r.booking,
+                            paymentDetail: next.paymentDetail ?? r.paymentDetail,
+                        }
+                        : r,
+                ));
             }));
-        } catch (e: any) {
-            if (gen === generation.current && !controller.signal.aborted) setError(e?.response?.status === 404 ? "API danh sách hoàn tiền chưa khả dụng." : "Không thể tải danh sách hoàn tiền. Vui lòng thử lại.");
+        } catch (error: any) {
+            if (isCurrent()) {
+                setError(error?.response?.status === 404
+                    ? "API danh sách hoàn tiền chưa khả dụng."
+                    : "Không thể tải danh sách hoàn tiền. Vui lòng thử lại.");
+            }
         } finally {
-            if (gen === generation.current) { busy.current = false; setLoading(false); }
+            if (isCurrent()) {
+                busy.current = false;
+                setLoading(false);
+                setRefreshing(false);
+            }
         }
-    }, [accessToken]);
+    }, [accessToken, user?.authId, focused]);
+
     useEffect(() => {
         setSelected(null);
-        if (accessToken) void load(true);
-        else { setRecords([]); setLoading(false); setError("Bạn cần đăng nhập."); }
-        return () => { generation.current++; abort.current?.abort(); busy.current = false; };
-    }, [load, user?.authId]);
+        setSearch("");
+        setFilter("all");
+        setFilterOpen(false);
+        setRecords([]);
+        setTotal(null);
+    }, [accessToken, user?.authId]);
+
+    useEffect(() => {
+        if (!accessToken) {
+            setLoading(false);
+            setRefreshing(false);
+            setError("Bạn cần đăng nhập.");
+        } else if (focused) {
+            void load(true);
+        }
+        return () => {
+            generation.current++;
+            abort.current?.abort();
+            busy.current = false;
+        };
+    }, [load, focused, accessToken]);
+
     const keyword = normalizeSearch(search);
     const filtered = filter !== "all" || !!keyword;
-    const items = records.filter(r => (filter === "all" || status(r)[2] === filter) && (!keyword || (/^\d+$/.test(keyword) ? String(r.bookingId) === keyword : [r.booking?.serviceName || r.serviceName, r.booking?.providerName || r.booking?.shopName || r.providerName].some(x => normalizeSearch(x).includes(keyword))))).sort((a, b) => dateValue(timeOf(b)) - dateValue(timeOf(a)));
-    const onProvider = (profileId: number) => navigation.navigate("UserProviderStore", { profileId });
-    const onService = (serviceId: number) => navigation.navigate("UserServiceDetail", { serviceId });
+    const items = records.filter(r => (filter === "all" || status(r)[2] === filter) && (!keyword || (/^\d+$/.test(keyword) ? String(r.booking?.bookingId ?? r.bookingId ?? "").trim() === keyword : [r.booking?.serviceName || r.serviceName, r.booking?.providerName || r.booking?.shopName || r.providerName].some(x => normalizeSearch(x).includes(keyword))))).sort((a, b) => dateValue(sortTimeOf(b)) - dateValue(sortTimeOf(a)));
+    const onProvider = (profileId: number) => {
+        setSelected(null);
+        navigation.navigate("UserProviderStore", { profileId });
+    };
+    const onService = (serviceId: number) => {
+        setSelected(null);
+        navigation.navigate("UserServiceDetail", { serviceId });
+    };
+    useEffect(() => {
+        if (focused && !loading && !error && more && !filtered && items.length < 3 && accessToken) {
+            void load();
+        }
+    }, [focused, loading, error, more, filtered, items.length, accessToken, load]);
+
     const record = records.find(r => keyOf(r) === selected);
     if (record) {
         const s = status(record);
         const finished = record.completedAt || record.refundedAt;
+        const failed = ["FAILED", "CANCELLED"].includes(String(record.status || "").toUpperCase());
         return (
             <ProfilePage title="Chi tiết hoàn tiền" onBack={() => setSelected(null)}>
                 <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 8, gap: 8 }}>
                     <View className={`${CARD} items-center gap-2 p-4`}>
-                        <Wallet size={36} color={s[1]} />
-                        <Text style={{ color: s[1] }} className="text-[13px] font-semibold">{record.status === "COMPLETED" ? "Đã hoàn tiền" : s[0]}</Text>
+                        {failed ? <AlertCircle size={36} color="#DC2626" /> : <Wallet size={36} color={s[1]} />}
+                        <Text style={{ color: s[1] }} className="text-[13px] font-semibold">{String(record.status || "").toUpperCase() === "COMPLETED" ? "Đã hoàn tiền" : s[0]}</Text>
                         <Text className="text-[20px] font-semibold text-[#2F416D]">{money(amountOf(record))}</Text>
                     </View>
                     <Text className="text-[13px] font-semibold text-[#2F416D]">Thông tin dịch vụ</Text>
@@ -182,7 +304,7 @@ export default function UserRefundsScreen({ navigation }: Props) {
                         <TextInput
                             value={search}
                             onChangeText={setSearch}
-                            placeholder="Tìm mã đơn, dịch vụ..."
+                            placeholder="Tìm mã đơn, dịch vụ, nhà cung cấp..."
                             placeholderTextColor="#94A3B8"
                             className="min-w-0 flex-1 p-0 text-[12px] text-[#334155]"
                             returnKeyType="search"
@@ -229,12 +351,72 @@ export default function UserRefundsScreen({ navigation }: Props) {
                     </View>
                 </View>
             </Modal>
-            <FlatList style={{ flex: 1 }} contentContainerStyle={{ padding: 8, gap: 8 }} data={items} keyExtractor={keyOf}
-                keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={loading && records.length > 0} onRefresh={() => void load(true)} tintColor="#2F416D" />}
-                onEndReachedThreshold={0.25} onEndReached={() => { if (more && !loading && !error && !filtered) void load(); }}
-                renderItem={({ item }) => <View className="overflow-hidden rounded-xl border border-[#DCE5F1] bg-white"><ServiceCard item={item} onProvider={onProvider} onService={onService} /><View className="items-end border-t border-slate-100 px-2.5 py-1.5"><Button label="Xem chi tiết" icon={ChevronRight} onPress={() => setSelected(keyOf(item))} /></View></View>}
-                ListEmptyComponent={loading ? <ListSkeleton /> : !error ? <EmptyState text={filtered ? "Không tìm thấy kết quả phù hợp" : "Bạn chưa có yêu cầu hoàn tiền"} /> : null}
-                ListFooterComponent={<View className="gap-2 pb-2">{!!error && <><Notice>{error}</Notice><Button secondary label="Thử lại" onPress={() => void load()} /></>}{more && !error && records.length > 0 && <Button secondary busy={loading} label={filtered ? "Tải thêm để tìm trong các trang tiếp theo" : "Tải thêm"} onPress={() => void load()} />}</View>}
+            <FlatList
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 8, gap: 8 }}
+                data={items}
+                keyExtractor={keyOf}
+                keyboardShouldPersistTaps="handled"
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => void load(true, true)}
+                        tintColor="#2F416D"
+                    />
+                }
+                onEndReachedThreshold={0.25}
+                onEndReached={() => {
+                    if (more && !loading && !error && !filtered) {
+                        void load();
+                    }
+                }}
+                renderItem={({ item }) => (
+                    <View className="overflow-hidden rounded-xl border border-[#DCE5F1] bg-white">
+                        <ServiceCard
+                            item={item}
+                            onProvider={onProvider}
+                            onService={onService}
+                        />
+                        <View className="items-end border-t border-slate-100 px-2.5 py-1.5">
+                            <Button
+                                label="Xem chi tiết"
+                                icon={ChevronRight}
+                                onPress={() => setSelected(keyOf(item))}
+                            />
+                        </View>
+                    </View>
+                )}
+                ListEmptyComponent={
+                    loading ? <ListSkeleton /> : !error && !more ? (
+                        <EmptyState
+                            text={filtered
+                                ? "Không tìm thấy kết quả phù hợp"
+                                : "Bạn chưa có yêu cầu hoàn tiền"}
+                        />
+                    ) : null
+                }
+                ListFooterComponent={
+                    <View className="gap-2 pb-2">
+                        {!!error && (
+                            <>
+                                <Notice>{error}</Notice>
+                                <Button
+                                    secondary
+                                    label="Thử lại"
+                                    onPress={() => void load()}
+                                />
+                            </>
+                        )}
+                        {loading && records.length > 0 && !refreshing && <ListSkeleton />}
+                        {more && !error && !loading && filtered && (
+                            <Button
+                                secondary
+                                label="Tải thêm để tìm trong các trang tiếp theo"
+                                onPress={() => void load()}
+                            />
+                        )}
+                    </View>
+                }
             />
         </ProfilePage>
     );

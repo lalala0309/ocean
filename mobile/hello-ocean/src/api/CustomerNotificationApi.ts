@@ -1,3 +1,7 @@
+import {
+    parseApiTimestamp,
+} from "../utils/dateTime";
+
 import apiClient, {
     authHeaders,
     requireAuthToken,
@@ -46,6 +50,7 @@ export type NotificationQuery = {
     size?: number;
     category?: string | null;
     isRead?: boolean | null;
+    signal?: AbortSignal;
 };
 
 export const NOTIFICATION_CATEGORY = {
@@ -138,7 +143,7 @@ export function getNotificationCategory(n: CustomerNotification): string {
 
 export const isPaymentRefundNotification = (n: CustomerNotification) => getNotificationCategory(n) === 'PAYMENT_REFUND';
 
-export const getNotificationTimestamp = (n: CustomerNotification) => Date.parse(n.eventOccurredAt || n.createdAt || '') || 0;
+export const getNotificationTimestamp = (n: CustomerNotification) => parseApiTimestamp(n.eventOccurredAt || n.createdAt || '') || 0;
 
 export function sortCustomerNotificationsNewestFirst<T extends CustomerNotification>(items: T[] = []): T[] {
     return [...items].sort((a, b) => getNotificationTimestamp(b) - getNotificationTimestamp(a) || Number(b.notificationId) - Number(a.notificationId));
@@ -152,7 +157,7 @@ export function notificationPageHasMore(p: NotificationPage): boolean {
             : typeof p.number === 'number' && typeof p.totalPages === 'number' && p.number + 1 < p.totalPages;
 }
 
-export function getCustomerNotifications(token: string, { page = 0, size = 30, category = null, isRead = null }: NotificationQuery = {}) {
+export async function getCustomerNotifications(token: string, { page = 0, size = 30, category = null, isRead = null, signal }: NotificationQuery = {}) {
     const params: Record<string, unknown> = {
         page,
         size
@@ -161,10 +166,15 @@ export function getCustomerNotifications(token: string, { page = 0, size = 30, c
         params.category = category.trim().toUpperCase();
     if (typeof isRead === 'boolean')
         params.isRead = isRead;
-    return request<NotificationPage>(() => apiClient.get('/api/notifications', {
+    const result = await request<NotificationPage>(() => apiClient.get('/api/notifications', {
         params,
-        headers: headers(token)
+        headers: headers(token),
+        signal,
     }));
+    if (!Array.isArray(result?.content)) {
+        throw new Error('Dữ liệu danh sách thông báo không hợp lệ.');
+    }
+    return result;
 }
 
 export function getCustomerPaymentRefundNotifications(token: string, query: NotificationQuery = {}) {
@@ -176,13 +186,19 @@ export function getCustomerPaymentRefundNotifications(token: string, query: Noti
 
 export async function getAllCustomerPaymentRefundNotifications(token: string) {
     const all: CustomerNotification[] = [];
+    const seen = new Set<string>();
     let page = 0;
     do {
         const result = await getCustomerPaymentRefundNotifications(token, {
             page,
             size: 100
         });
-        all.push(...(result.content || []));
+        const fresh = result.content.filter(n => n.notificationId != null && !seen.has(String(n.notificationId)));
+        fresh.forEach(n => seen.add(String(n.notificationId)));
+        all.push(...fresh);
+        if (notificationPageHasMore(result) && !fresh.length) {
+            throw new Error("Phân trang thông báo không hợp lệ.");
+        }
         if (!notificationPageHasMore(result))
             break;
         page++;
@@ -270,11 +286,19 @@ export const markAllCustomerNotificationsRead = (token: string) => request<unkno
 
 export async function markPaymentNotificationGroupRead(token: string, ids: NotificationId[] = []) {
     const unique = [...new Map(ids.filter(id => id != null).map(id => [String(id), id])).values()];
-    const results = await Promise.allSettled(unique.map(id => markCustomerNotificationRead(token, id)));
-    return {
-        successfulIds: unique.filter((_, i) => results[i].status === 'fulfilled'),
-        failedIds: unique.filter((_, i) => results[i].status === 'rejected')
-    };
+    const successfulIds: NotificationId[] = [];
+    const failedIds: NotificationId[] = [];
+    for (let offset = 0; offset < unique.length; offset += 4) {
+        const batch = unique.slice(offset, offset + 4);
+        const results = await Promise.allSettled(
+            batch.map(id => markCustomerNotificationRead(token, id)),
+        );
+        results.forEach((result, index) => {
+            (result.status === "fulfilled" ? successfulIds : failedIds)
+                .push(batch[index]);
+        });
+    }
+    return { successfulIds, failedIds };
 }
 // =========================================================
 // BOOKING PAYMENT EVENTS
@@ -299,6 +323,7 @@ export async function getBookingPaymentEvents(bookingId: number, signal?: AbortS
     }
     const token = await requireAuthToken();
     const allNotifications: CustomerNotification[] = [];
+    const seen = new Set<string>();
     let page = 0;
     const size = 100;
     while (true) {
@@ -315,7 +340,12 @@ export async function getBookingPaymentEvents(bookingId: number, signal?: AbortS
         if (!Array.isArray(result?.content)) {
             throw new Error("Dữ liệu lịch sử thanh toán không hợp lệ.");
         }
-        const items = result.content.filter(notification => isPaymentRefundNotification(notification) &&
+        const fresh = result.content.filter(n => n.notificationId != null && !seen.has(String(n.notificationId)));
+        fresh.forEach(n => seen.add(String(n.notificationId)));
+        if (notificationPageHasMore(result) && !fresh.length) {
+            throw new Error("Phân trang lịch sử thanh toán không hợp lệ.");
+        }
+        const items = fresh.filter(notification => isPaymentRefundNotification(notification) &&
             getNotificationBookingId(notification) === id);
         allNotifications.push(...items);
         if (!notificationPageHasMore(result)) {

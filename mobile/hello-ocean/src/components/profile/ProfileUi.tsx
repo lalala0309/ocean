@@ -1,3 +1,8 @@
+import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, TextInput, View, } from "react-native";
@@ -34,12 +39,12 @@ export function money(value: any): string {
 export function dateValue(value: any): number {
     if (!value)
         return 0;
-    const ms = new Date(String(value).replace(" ", "T")).getTime();
+    const ms = apiDate(String(value).replace(" ", "T")).getTime();
     return Number.isFinite(ms) ? ms : 0;
 }
 export function dateTime(value: any): string {
     const ms = dateValue(value);
-    return ms ? new Date(ms).toLocaleString("vi-VN", {
+    return ms ? new Date(ms).toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",

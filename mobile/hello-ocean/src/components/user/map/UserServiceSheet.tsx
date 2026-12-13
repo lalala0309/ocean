@@ -18,6 +18,7 @@ import {
 } from "react";
 
 import {
+    ActivityIndicator,
     Animated,
     Dimensions,
     Image,
@@ -43,7 +44,7 @@ const COLLAPSED_HEIGHT =
     72;
 
 const DEFAULT_AVATAR =
-    "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+    process.env.EXPO_PUBLIC_DEFAULT_AVATAR_URL?.trim() || "";
 
 // =====================================================
 // PROPS
@@ -51,6 +52,14 @@ const DEFAULT_AVATAR =
 
 type Props = {
     availableHeight?: number;
+    totalProviders?: number;
+    totalServices?: number;
+    hasMoreProviders?: boolean;
+    hasMoreServices?: boolean;
+    loadingMore?: Record<"providers" | "services", boolean>;
+    pageErrors?: Record<"providers" | "services", string>;
+    pagingExpired?: boolean;
+    onLoadMore?: (type: "providers" | "services") => void;
     hasSearched: boolean;
     isSearching: boolean;
 
@@ -60,8 +69,8 @@ type Props = {
     selectedItem?: any;
 
     radiusKm:
-        | string
-        | number;
+    | string
+    | number;
 
     priceRange: string;
 
@@ -80,6 +89,14 @@ type Props = {
 
 export default function UserServiceSheet({
     availableHeight = 0,
+    totalProviders,
+    totalServices,
+    hasMoreProviders = false,
+    hasMoreServices = false,
+    loadingMore,
+    pageErrors,
+    pagingExpired = false,
+    onLoadMore,
     hasSearched,
     isSearching,
 
@@ -161,6 +178,11 @@ export default function UserServiceSheet({
     // =================================================
 
     useEffect(() => {
+        if (!hasSearched && !isSearching) {
+            setFullscreen(false);
+            Animated.spring(sheetHeight, { toValue: COLLAPSED_HEIGHT, useNativeDriver: false }).start();
+            return;
+        }
         if (
             hasSearched &&
             !isSearching
@@ -199,8 +221,6 @@ export default function UserServiceSheet({
     }, [
         hasSearched,
         isSearching,
-        providers.length,
-        services.length,
         sheetHeight,
     ]);
 
@@ -285,7 +305,7 @@ export default function UserServiceSheet({
                             Math.abs(
                                 gesture.dy,
                             ) >
-                                3,
+                            3,
 
                     onPanResponderGrant:
                         () => {
@@ -331,9 +351,9 @@ export default function UserServiceSheet({
 
                                     ...(dragState.current.hasSearched
                                         ? [
-                                              dragState.current.HALF_HEIGHT,
-                                              dragState.current.EXPANDED_HEIGHT,
-                                          ]
+                                            dragState.current.HALF_HEIGHT,
+                                            dragState.current.EXPANDED_HEIGHT,
+                                        ]
                                         : []),
                                 ];
 
@@ -345,12 +365,12 @@ export default function UserServiceSheet({
                                     ) =>
                                         Math.abs(
                                             value -
-                                                snap,
+                                            snap,
                                         ) <
-                                        Math.abs(
-                                            value -
+                                            Math.abs(
+                                                value -
                                                 best,
-                                        )
+                                            )
                                             ? snap
                                             : best,
                                     snaps[0],
@@ -382,7 +402,7 @@ export default function UserServiceSheet({
             if (
                 value <
                 HALF_HEIGHT -
-                    30
+                30
             ) {
                 snapTo(
                     HALF_HEIGHT,
@@ -390,7 +410,7 @@ export default function UserServiceSheet({
             } else if (
                 value <
                 EXPANDED_HEIGHT -
-                    30
+                30
             ) {
                 snapTo(
                     EXPANDED_HEIGHT,
@@ -432,7 +452,33 @@ export default function UserServiceSheet({
     // PRICE LABEL
     // =================================================
 
-    const priceLabel = ({ under_200k: "Dưới 200k", "200k_500k": "200k – 500k", "500k_1m": "500k – 1tr", from_1m: "Từ 1tr" } as Record<string,string>)[priceRange] || "Mọi giá";
+    const priceLabel = ({ under_200k: "Dưới 200k", "200k_500k": "200k – 500k", "500k_1m": "500k – 1tr", from_1m: "Từ 1tr" } as Record<string, string>)[priceRange] || "Mọi giá";
+
+    const renderPaging = (type: "providers" | "services") => {
+        const hasMore = type === "providers" ? hasMoreProviders : hasMoreServices;
+        const busy = !!loadingMore?.[type];
+        const error = pageErrors?.[type];
+        return (
+            <View className="mt-2 items-center">
+                {pagingExpired ? (
+                    <Text className="px-3 py-2 text-center text-[11px] text-red-500">Phiên tìm kiếm đã hết hạn. Vui lòng tìm lại.</Text>
+                ) : (
+                    <>
+                        {!!error && <Text className="px-3 py-2 text-center text-[11px] text-red-500">{error}</Text>}
+                        {hasMore && onLoadMore && (
+                            <Pressable disabled={busy} onPress={() => onLoadMore(type)}
+                                className="w-full flex-row items-center justify-center rounded-xl border border-[#CBD9E6] bg-white py-3 disabled:opacity-50">
+                                {busy && <ActivityIndicator size="small" color="#587C8D" />}
+                                <Text className="ml-1 text-[11px] font-semibold text-[#587C8D]">
+                                    {busy ? "Đang tải..." : error ? "Thử lại" : "Tải thêm kết quả"}
+                                </Text>
+                            </Pressable>
+                        )}
+                    </>
+                )}
+            </View>
+        );
+    };
 
     return (
         <Animated.View
@@ -475,8 +521,8 @@ export default function UserServiceSheet({
                                 {isSearching
                                     ? "Đang quét..."
                                     : fullscreen
-                                      ? "Toàn màn hình"
-                                      : "Xem kết quả"}
+                                        ? "Toàn màn hình"
+                                        : "Xem kết quả"}
                             </Text>
                         </View>
                     </Pressable>
@@ -519,12 +565,11 @@ export default function UserServiceSheet({
                             "providers",
                         )
                     }
-                    className={`flex-row items-center rounded-xl px-3 py-2 ${
-                        activeTab ===
-                        "providers"
+                    className={`flex-row items-center rounded-xl px-3 py-2 ${activeTab ===
+                            "providers"
                             ? "bg-[#2F416D]"
                             : "border border-[#CBD9E6] bg-white"
-                    }`}
+                        }`}
                 >
                     <UserRound
                         size={
@@ -532,23 +577,22 @@ export default function UserServiceSheet({
                         }
                         color={
                             activeTab ===
-                            "providers"
+                                "providers"
                                 ? "#FFFFFF"
                                 : "#587C8D"
                         }
                     />
 
                     <Text
-                        className={`ml-1.5 text-[11px] font-semibold ${
-                            activeTab ===
-                            "providers"
+                        className={`ml-1.5 text-[11px] font-semibold ${activeTab ===
+                                "providers"
                                 ? "text-white"
                                 : "text-[#587C8D]"
-                        }`}
+                            }`}
                     >
                         Nhà cung cấp (
                         {
-                            providers.length
+                            totalProviders ?? providers.length
                         }
                         )
                     </Text>
@@ -560,12 +604,11 @@ export default function UserServiceSheet({
                             "services",
                         )
                     }
-                    className={`ml-2 flex-row items-center rounded-xl px-3 py-2 ${
-                        activeTab ===
-                        "services"
+                    className={`ml-2 flex-row items-center rounded-xl px-3 py-2 ${activeTab ===
+                            "services"
                             ? "bg-[#2F416D]"
                             : "border border-[#CBD9E6] bg-white"
-                    }`}
+                        }`}
                 >
                     <Briefcase
                         size={
@@ -573,23 +616,22 @@ export default function UserServiceSheet({
                         }
                         color={
                             activeTab ===
-                            "services"
+                                "services"
                                 ? "#FFFFFF"
                                 : "#587C8D"
                         }
                     />
 
                     <Text
-                        className={`ml-1.5 text-[11px] font-semibold ${
-                            activeTab ===
-                            "services"
+                        className={`ml-1.5 text-[11px] font-semibold ${activeTab ===
+                                "services"
                                 ? "text-white"
                                 : "text-[#587C8D]"
-                        }`}
+                            }`}
                     >
                         Dịch vụ (
                         {
-                            services.length
+                            totalServices ?? services.length
                         }
                         )
                     </Text>
@@ -616,9 +658,8 @@ export default function UserServiceSheet({
                 ) : !hasSearched ? (
                     <StartState />
                 ) : activeTab ===
-                  "providers" ? (
-                    providers.length ===
-                    0 ? (
+                    "providers" ? (
+                    providers.length === 0 && !hasMoreProviders && !pagingExpired ? (
                         <EmptyState />
                     ) : (
                         <ScrollView
@@ -647,9 +688,9 @@ export default function UserServiceSheet({
                                         }
                                         selected={
                                             selectedItem?.providerId ===
-                                                provider.providerId ||
+                                            provider.providerId ||
                                             selectedItem?.id ===
-                                                provider.id
+                                            provider.id
                                         }
                                         onPress={() =>
                                             onSelectCard?.(
@@ -659,10 +700,10 @@ export default function UserServiceSheet({
                                     />
                                 ),
                             )}
+                            {renderPaging("providers")}
                         </ScrollView>
                     )
-                ) : services.length ===
-                  0 ? (
+                ) : services.length === 0 && !hasMoreServices && !pagingExpired ? (
                     <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
                 ) : (
                     <ScrollView
@@ -681,6 +722,7 @@ export default function UserServiceSheet({
                                     <ServiceCard
                                         item={service}
                                         fullWidth
+                                        showMapDetails
                                         onPress={() =>
                                             onServicePress?.(service)
                                         }
@@ -691,6 +733,7 @@ export default function UserServiceSheet({
                                 </View>
                             ))}
                         </View>
+                        {renderPaging("services")}
                     </ScrollView>
                 )}
             </View>
@@ -710,16 +753,24 @@ function ProviderCard({
     const price =
         Number(
             provider.priceMin ??
-                provider.minPrice ??
-                0,
+            provider.minPrice ??
+            0,
         );
 
     const rating =
         Number(
             provider.rating ??
-                provider.ratingAvg ??
-                0,
+            provider.ratingAvg ??
+            0,
         );
+
+    const providerType = String(provider.providerType ?? "").toUpperCase();
+    const providerTypeLabel = providerType === "INDIVIDUAL"
+        ? "Nhà cung cấp cá nhân"
+        : providerType === "ORGANIZATION"
+            ? "Nhà cung cấp tập thể"
+            : "Nhà cung cấp";
+    const serviceCount = Number(provider.serviceCount ?? provider.services?.length ?? 0);
 
     const rawDistance = provider.routeDistanceKm;
     const distance = rawDistance != null && rawDistance !== "" && Number.isFinite(Number(rawDistance)) && Number(rawDistance) >= 0 ? Number(rawDistance) : null;
@@ -729,11 +780,10 @@ function ProviderCard({
             onPress={
                 onPress
             }
-            className={`mb-3 rounded-2xl border bg-white p-4 ${
-                selected
+            className={`mb-3 rounded-2xl border bg-white p-4 ${selected
                     ? "border-[#2F416D]"
                     : "border-[#E2E8F0]"
-            }`}
+                }`}
         >
             <View className="flex-row">
                 <Image
@@ -769,25 +819,29 @@ function ProviderCard({
                         )}
                     </View>
 
+                    <Text className="mt-0.5 text-[10px] text-[#64748B]">
+                        {providerTypeLabel}
+                    </Text>
+
                     <View className="mt-0.5 flex-row items-center">
                         <View
-                            className={`mr-1.5 h-[7px] w-[7px] rounded-full ${
-                                provider.isOpen
+                            className={`mr-1.5 h-[7px] w-[7px] rounded-full ${provider.isOpen
                                     ? "bg-[#22C55E]"
                                     : "bg-[#94A3B8]"
-                            }`}
+                                }`}
                         />
 
                         <Text
-                            className={`text-[10px] font-medium ${
-                                provider.isOpen
+                            className={`text-[10px] font-medium ${provider.isOpen
                                     ? "text-[#16A34A]"
                                     : "text-[#94A3B8]"
-                            }`}
+                                }`}
                         >
-                            {provider.isOpen
+                            {provider.isOpen === true
                                 ? "Đang mở cửa"
-                                : "Đang đóng cửa"}
+                                : provider.isOpen === false
+                                    ? "Đang đóng cửa"
+                                    : "Chưa rõ giờ mở cửa"}
                         </Text>
                     </View>
 
@@ -812,7 +866,15 @@ function ProviderCard({
                 </View>
             </View>
 
-            <View className="mt-3 flex-row items-center border-t border-slate-100 pt-3">
+            <View className="mt-2">
+                <Text className="text-[10px] text-[#64748B]">
+                    {Number.isFinite(serviceCount) && serviceCount >= 0
+                        ? `${serviceCount.toLocaleString("vi-VN")} dịch vụ`
+                        : "Chưa rõ số dịch vụ"}
+                </Text>
+            </View>
+
+            <View className="mt-2 flex-row flex-wrap items-center border-t border-slate-100 pt-2">
                 <Text className="text-[10px] text-[#64748B]">
                     {distance === null ? "Chưa xác định đường đi" : `Cách ${distance.toFixed(2)} km đường đi`}
                 </Text>
@@ -833,11 +895,9 @@ function ProviderCard({
                     </Text>
 
                     <Text className="ml-3 text-[11px] font-semibold text-[#2F416D]">
-                        Từ{" "}
-                        {price.toLocaleString(
-                            "vi-VN",
-                        )}
-                        đ
+                        {Number.isFinite(price) && price > 0
+                            ? `Từ ${price.toLocaleString("vi-VN")}đ`
+                            : "Liên hệ"}
                     </Text>
                 </View>
             </View>
@@ -893,7 +953,7 @@ function LoadingState() {
 
 function EmptyState({
     message =
-        "Không tìm thấy kết quả phù hợp.",
+    "Không tìm thấy kết quả phù hợp.",
 }: {
     message?: string;
 }) {

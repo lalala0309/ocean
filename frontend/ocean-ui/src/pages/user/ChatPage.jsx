@@ -59,6 +59,17 @@ export default function ChatPage() {
     const bottomRef = useRef(null);
     const [presenceMap, setPresenceMap] = useState({});
     const targetPresence = presenceMap[selectedRoom?.targetUserId];
+    // Cập nhật thời gian hiển thị trạng thái hoạt động.
+    const [presenceNow, setPresenceNow] = useState(Date.now);
+
+    // Tự động cập nhật thời gian mà không gọi thêm API.
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            setPresenceNow(Date.now());
+        }, 15000);
+
+        return () => window.clearInterval(timer);
+    }, []);
     const [replyingTo, setReplyingTo] = useState(null);
     const [showMessageSearch, setShowMessageSearch] = useState(false);
     const [messageSearchKeyword, setMessageSearchKeyword] = useState("");
@@ -1051,7 +1062,7 @@ export default function ChatPage() {
         }
 
         const diff = Math.max(0, Math.floor(
-            (Date.now() - timestamp) / 1000
+            (presenceNow - timestamp) / 1000
         ));
 
         if (diff < 60)
@@ -1066,6 +1077,15 @@ export default function ChatPage() {
         return `Hoạt động ${Math.floor(diff / 86400)} ngày trước`;
     };
 
+
+    // Nội dung trạng thái của đối tác trò chuyện.
+    const isTargetOnline = targetPresence?.status === "ONLINE";
+
+    const presenceLabel = !wsConnected || !targetPresence?.status
+        ? ""
+        : isTargetOnline
+            ? "Đang hoạt động"
+            : formatLastActive(targetPresence.lastActiveAt);
 
     const scrollToSearchResult = async (messageId) => {
         if (messageRefs.current[messageId]) { scrollToMessage(messageId); return; }
@@ -1402,26 +1422,20 @@ export default function ChatPage() {
                                                 </div>
                                             </div>
                                         ) : (
-                                            <p className="text-xs text-emerald-600 flex items-center gap-1">
-                                                <span
-                                                    className={`w-2 h-2 rounded-full ${targetPresence?.status === "ONLINE"
-                                                        ? "bg-emerald-500 animate-pulse"
-                                                        : "bg-slate-400"
+                                            presenceLabel ? (
+                                                <p
+                                                    className={`flex items-center gap-1.5 text-xs ${isTargetOnline
+                                                        ? "text-emerald-600"
+                                                        : "text-slate-500"
                                                         }`}
-                                                />
-
-                                                <span
-                                                    className={
-                                                        targetPresence?.status === "ONLINE"
-                                                            ? "text-emerald-600"
-                                                            : "text-slate-500"
-                                                    }
                                                 >
-                                                    {targetPresence?.status === "ONLINE"
-                                                        ? "Đang hoạt động"
-                                                        : "Đang ngoại tuyến"}
-                                                </span>
-                                            </p>
+                                                    {isTargetOnline && (
+                                                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                                                    )}
+
+                                                    <span>{presenceLabel}</span>
+                                                </p>
+                                            ) : null
                                         )}
                                     </div>
                                 </div>

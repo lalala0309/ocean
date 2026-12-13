@@ -1,3 +1,7 @@
+import {
+    parseApiTimestamp,
+} from "../utils/dateTime";
+
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Vibration } from 'react-native';
 import {
@@ -620,7 +624,7 @@ export function CallProvider({ children }: {
         const caller = Number(call.callerId) === userId;
         if (kind === 'end' ? state !== 'ACCEPTED' : state !== 'RINGING' || (kind === 'cancel' ? !caller : caller))
             return false;
-        if (kind === 'accept' && call.ringExpiresAt && Date.parse(call.ringExpiresAt) <= Date.now()) {
+        if (kind === 'accept' && call.ringExpiresAt && parseApiTimestamp(call.ringExpiresAt) <= Date.now()) {
             setError('Cuộc gọi đã hết thời gian chờ.');
             void reconcile(false);
             return false;
@@ -743,7 +747,7 @@ export function CallProvider({ children }: {
             ref={engine}
             callId={Number(current.callSessionId)}
             incoming={statusOf(current) === 'RINGING' && Number(current.receiverId) === userId}
-            acceptEnabled={connected && !busy && (!current.ringExpiresAt || Date.parse(current.ringExpiresAt) > Date.now())}
+            acceptEnabled={connected && !busy && (!current.ringExpiresAt || parseApiTimestamp(current.ringExpiresAt) > Date.now())}
             onAccept={async id => {
                 if (Number(session.current?.callSessionId) !== id || !getCallSocketSessionId(socket.current)) return false;
                 return action('accept');

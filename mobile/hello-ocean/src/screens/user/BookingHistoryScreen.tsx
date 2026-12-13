@@ -1,20 +1,68 @@
+import {
+    businessTimestamp,
+    paymentTimestamp,
+    bookingDate,
+    parseApiTimestamp,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
 import { useIsFocused } from "@react-navigation/native";
-import { AlertCircle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, CreditCard, FileText, Images, Layers3, MessageSquare, RefreshCw, Search, SlidersHorizontal, Star, X, Zap, } from "lucide-react-native";
+
+import {
+    AlertCircle,
+    CalendarDays,
+    Check,
+    CheckCircle2,
+    ChevronDown,
+    ChevronRight,
+    Clock3,
+    CreditCard,
+    FileText,
+    Layers3,
+    RefreshCw,
+    Search,
+    SlidersHorizontal,
+    X,
+    Zap,
+} from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker";
+import {
+    ActivityIndicator,
+    Alert,
+    Animated,
+    FlatList,
+    Image,
+    Modal,
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    Text,
+    TextInput,
+    View,
+} from "react-native";
 import apiClient, { getAuthHeaders } from "../../api/apiClient";
-import { getCustomerBookings, getInstantAvailability, loadBookingDetail } from "../../api/BookingApi";
+import {
+    getCustomerBookings,
+    getInstantAvailability,
+    getPaymentByBookingId,
+    loadBookingDetail,
+} from "../../api/BookingApi";
 import { getServiceById, getPackagesByService } from "../../api/ServiceApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
-import { createReview, getMyReviewByBookingId, getReviewEligibility } from "../../api/ReviewApi";
+import {
+    getMyReviewByBookingId,
+    getReviewEligibility,
+} from "../../api/ReviewApi";
 import type { ReviewEligibility, ReviewResponse } from "../../api/ReviewApi";
-import { resolveComplaintAssetUrl } from "../../api/ComplaintApi";
+import {
+    getMyComplaints,
+    resolveComplaintAssetUrl,
+} from "../../api/ComplaintApi";
 import { useAuth } from "../../hooks/useAuth";
+import BookingReviewModal from "../../components/booking/BookingReviewModal";
+import { BookingReviewContent } from "../../components/booking/BookingReviewDetailModal";
 import ComplaintModal from "../../components/complaint/ComplaintModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
-import UserNotificationModal from "../../components/notification/UserNotificationModal";
 import UserScreenHeader from "../../components/user/header/UserScreenHeader";
 import UserLayout from "../../layouts/UserLayout";
 const C = {
@@ -31,14 +79,14 @@ const C = {
 const upper = (v: unknown) => String(v ?? "").toUpperCase();
 const validId = (v: unknown) => Number.isSafeInteger(Number(v)) && Number(v) > 0;
 const resolveImageUrl = (path?: string | null) => resolveComplaintAssetUrl(path) || null;
-const timestamp = (v: unknown) => v == null || v === "" ? NaN : new Date(String(v).replace(" ", "T")).getTime();
+const timestamp = (v: unknown) => parseApiTimestamp(v);
 const formatDate = (v: unknown) => {
     const t = timestamp(v);
-    return Number.isFinite(t) ? new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+    return Number.isFinite(t) ? new Date(t).toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
 };
 const formatTime = (v: unknown) => {
     const t = timestamp(v);
-    return Number.isFinite(t) ? new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
+    return Number.isFinite(t) ? new Date(t).toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
 };
 const formatVND = (v: unknown) => v != null && Number.isFinite(Number(v)) ? `${Number(v).toLocaleString("vi-VN")}đ` : "—";
 const errorMessage = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
@@ -81,7 +129,7 @@ const normalizeStatus = (raw: unknown) => {
 };
 const TABS = [
     { id: "all", label: "Tất cả" }, { id: "pending_payment", label: "Chờ thanh toán" },
-    { id: "pending", label: "Chờ xác nhận" }, { id: "arriving", label: "Đang đến" },
+    { id: "pending", label: "Chờ xác nhận" }, { id: "arriving", label: "Đã xác nhận / Đang đến" },
     { id: "inprogress", label: "Đang thực hiện" }, { id: "completed", label: "Hoàn thành" },
     { id: "cancelled", label: "Đã hủy" }, { id: "boom", label: "Khách không tiếp nhận" },
     { id: "reviews", label: "Đánh giá" },
@@ -93,7 +141,11 @@ const TYPE_OPTIONS = [
 ] as const;
 type BookingType = typeof TYPE_OPTIONS[number]["id"];
 type ReviewTab = "unrated" | "rated";
-const getStatusConfig = (status: string) => {
+const getStatusConfig = (status: string, rawStatus: unknown = "") => {
+    // Giữ nhóm lọc, phân biệt trạng thái thực tế trên card.
+    if (["CONFIRMED", "ASSIGNED"].includes(upper(rawStatus))) {
+        return { label: "Đã xác nhận", color: C.blue };
+    }
     switch (status) {
         case "pending_payment":
             return { label: "Chờ thanh toán", color: C.amber };
@@ -115,7 +167,12 @@ const getStatusConfig = (status: string) => {
     }
 };
 const getBookingTotal = (b: any) => b.totalPrice ?? (Number(b.finalPrice ?? Math.max(0, Number(b.basePrice ?? 0) - Number(b.discountAmount ?? 0))) + Number(b.extraFee ?? 0));
-const canCancel = (b: any) => ["PENDING", "CONFIRMED", "ON_THE_WAY"].includes(upper(b.status));
+const canCancel = (b: any) => [
+    "PENDING_PAYMENT",
+    "PENDING",
+    "CONFIRMED",
+    "ON_THE_WAY",
+].includes(upper(b.status));
 const canPay = (b: any) => upper(b.paymentMethod) === "SEPAY" && upper(b.status) === "PENDING_PAYMENT" && ["UNPAID", "PENDING", "PENDING_PAYMENT"].includes(upper(b.paymentStatus));
 const canComplain = (b: any, now: number) => {
     const completed = timestamp(b.completedAt);
@@ -226,7 +283,7 @@ export default function BookingHistoryScreen({ navigation }: any) {
     const [reviewBooking, setReviewBooking] = useState<any>(null);
     const [complaintBooking, setComplaintBooking] = useState<any>(null);
     const [paymentBookingId, setPaymentBookingId] = useState<number | null>(null);
-    const [notificationVisible, setNotificationVisible] = useState(false);
+    const complaintCheckLock = useRef(false);
     const [rebookingId, setRebookingId] = useState<number | null>(null);
     const rebookLock = useRef(false);
     const loadVersion = useRef(0);
@@ -366,9 +423,13 @@ export default function BookingHistoryScreen({ navigation }: any) {
             controller.abort();
         };
     }, [bookings, focused, customerId, loading, refreshing, error, reviewVersion]);
+    // Chi tiết hoàn tiền ở trang chi tiết đơn được tải độc lập.
+    // Danh sách chỉ cần tải khi khách hàng xem tab Đã hủy.
     useEffect(() => {
-        if (!focused || loading || refreshing || error || !validId(customerId))
+        if (!focused || activeTab !== "cancelled" || loading || refreshing || error || !validId(customerId)) {
             return;
+        }
+
         let active = true;
         const controller = new AbortController();
         const version = loadVersion.current;
@@ -396,7 +457,7 @@ export default function BookingHistoryScreen({ navigation }: any) {
             active = false;
             controller.abort();
         };
-    }, [bookings, focused, customerId, loading, refreshing, error, refundVersion]);
+    }, [bookings, focused, customerId, loading, refreshing, error, refundVersion, activeTab]);
     const typed = useMemo(() =>
         loadedOwnerRef.current === customerId
             ? bookings.filter(b => matchesType(b, activeType))
@@ -446,9 +507,75 @@ export default function BookingHistoryScreen({ navigation }: any) {
             return;
         setReviewBooking(b);
     };
-    const openComplaint = (b: any) => {
-        if (canComplain(b, Date.now()))
-            setComplaintBooking(b);
+    // Kiểm tra lại đơn và khiếu nại hiện có trước khi mở biểu mẫu.
+    const openComplaint = async (b: any) => {
+        if (complaintCheckLock.current || !validId(b.bookingId)) {
+            return;
+        }
+
+        complaintCheckLock.current = true;
+        const owner = customerId;
+
+        const isActive = () =>
+            identity.current === owner && focusedRef.current;
+
+        try {
+            const fresh = await loadBookingDetail(Number(b.bookingId));
+
+            if (!isActive()) {
+                return;
+            }
+
+            if (Number(fresh.customerId) !== owner) {
+                throw new Error("Không có quyền thao tác với đơn này.");
+            }
+
+            if (!canComplain(fresh, Date.now())) {
+                if (fresh.hasComplaint || fresh.complaintId != null) {
+                    openDetail(fresh);
+                    return;
+                }
+
+                throw new Error("Đơn không còn đủ điều kiện khiếu nại.");
+            }
+
+            const response = await getMyComplaints();
+            const items = Array.isArray(response.data)
+                ? response.data
+                : response.data?.content;
+
+            if (!isActive()) {
+                return;
+            }
+
+            if (!Array.isArray(items)) {
+                throw new Error("Không thể xác minh danh sách khiếu nại.");
+            }
+
+            const existing = items.find(
+                (item: any) => Number(item.bookingId) === Number(fresh.bookingId),
+            );
+
+            if (existing) {
+                openDetail(fresh);
+                return;
+            }
+
+            if (!canComplain(fresh, Date.now())) {
+                throw new Error("Đã hết thời hạn khiếu nại.");
+            }
+
+            setComplaintBooking(fresh);
+        } catch (error) {
+            if (isActive()) {
+                Alert.alert(
+                    "Thông báo",
+                    errorMessage(error, "Không thể kiểm tra điều kiện khiếu nại."),
+                );
+            }
+        } finally {
+            complaintCheckLock.current = false;
+        }
     };
     // Rebook from fresh service, exact original package and current provider data.
     const handleRebook = async (b: any) => {
@@ -475,7 +602,7 @@ export default function BookingHistoryScreen({ navigation }: any) {
                 throw new Error("Gói dịch vụ này không còn khả dụng.");
             const original = Number(pkg.originalPrice ?? pkg.basePrice ?? 0), base = Number(pkg.basePrice ?? original), discounted = Number(pkg.discountedPrice ?? base);
             const endRaw = pkg.discountEndAt ?? pkg.discountEndsAt ?? pkg.discountEndDate ?? pkg.discountEndTime ?? pkg.promotionEndAt ?? pkg.endAt;
-            const end = timestamp(endRaw);
+            const end = businessTimestamp(endRaw);
             const expired = endRaw != null && (!Number.isFinite(end) || end <= Date.now());
             const hasDiscount = Boolean(pkg.hasDiscount) && original > discounted && discounted >= 0 && !expired;
             const finalPrice = hasDiscount ? discounted : base;
@@ -549,7 +676,6 @@ export default function BookingHistoryScreen({ navigation }: any) {
                 title="Lịch sử đặt dịch vụ"
                 showBack={false}
                 onFavoritePress={() => navigation.getParent()?.navigate("UserFavorites")}
-                onNotificationPress={() => setNotificationVisible(true)}
             />
             {/* Search and booking-type filter */}
             <View className="border-b border-[#DCE5F1] bg-white px-3 pt-2">
@@ -691,8 +817,9 @@ export default function BookingHistoryScreen({ navigation }: any) {
                     review={reviewResults[String(b.bookingId)]}
                     refund={refundResults[String(b.bookingId)]}
                     now={now}
+                    focused={focused}
                     reviewMode={reviewMode}
-                    showStatus={activeTab === "all"}
+                    showStatus={activeTab === "all" || activeTab === "arriving"}
                     rebookingId={rebookingId}
                     onOpen={() => openDetail(b)}
                     onOpenProvider={() => openProvider(b)}
@@ -702,7 +829,7 @@ export default function BookingHistoryScreen({ navigation }: any) {
                         if (canPay(b))
                             setPaymentBookingId(Number(b.bookingId));
                     }}
-                    onComplaint={() => openComplaint(b)}
+                    onComplaint={() => void openComplaint(b)}
                     onReview={() => openReview(b)}
                     onRebook={() => void handleRebook(b)}
                     onRetryReview={retryReviews}
@@ -757,22 +884,18 @@ export default function BookingHistoryScreen({ navigation }: any) {
             </Modal>
             <ComplaintModal
                 booking={complaintBooking}
-                onSuccess={() => {
-                    setComplaintBooking(null);
-                    void loadBookings(true);
-                }}
+                onSuccess={() => loadBookings(true)}
                 onClose={() => setComplaintBooking(null)}
             />
             <PaymentQrModal
                 open={paymentBookingId !== null}
                 bookingId={paymentBookingId}
-                onPaid={() => {
+                onClose={() => {
                     setPaymentBookingId(null);
                     void loadBookings(true);
                 }}
-                onClose={() => setPaymentBookingId(null)}
             />
-            {reviewBooking && <ReviewModal
+            {reviewBooking && <BookingReviewModal
                 key={reviewBooking.bookingId}
                 booking={reviewBooking}
                 eligible={reviewState(currentReview, now) === "unrated"}
@@ -789,11 +912,6 @@ export default function BookingHistoryScreen({ navigation }: any) {
                     setReviewTab("rated");
                 }}
             />}
-            <UserNotificationModal
-                visible={notificationVisible}
-                onClose={() => setNotificationVisible(false)}
-                sections={[]}
-            />
         </View>
     </UserLayout>);
 }
@@ -865,12 +983,61 @@ function ActionButton({ icon: Icon, label, onPress, variant = "outline", disable
         >{label}</Text>
     </Pressable>;
 }
-function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, rebookingId, onOpen, onOpenProvider, onCancel, onConfirm, onPayment, onReview, onComplaint, onRebook, onRetryReview, onRetryRefund }: any) {
-    const status = normalizeStatus(b.status), cfg = getStatusConfig(status), rState = reviewState(review, now);
+function BookingCard({ booking: b, review, refund, now, focused, reviewMode, showStatus, rebookingId, onOpen, onOpenProvider, onCancel, onConfirm, onPayment, onReview, onComplaint, onRebook, onRetryReview, onRetryRefund }: any) {
+    const status = normalizeStatus(b.status);
+    const cfg = getStatusConfig(status, b.status);
+    const rState = reviewState(review, now);
     const refundTag = refundDisplay(b, refund);
     const avatar = resolveImageUrl(b.providerAvatar || b.providerAvatarUrl), image = resolveImageUrl(b.serviceImage || b.serviceImageUrl || b.serviceImages?.[0]);
     const scheduled = upper(b.bookingType) === "SCHEDULED", TypeIcon = scheduled ? CalendarDays : Zap, typeColor = scheduled ? "#0F766E" : C.blue;
     const showCancel = canCancel(b), showPayment = canPay(b), showConfirm = status === "waiting_confirmation", showComplaint = canComplain(b, now), showReview = status === "completed" && rState === "unrated", showRebook = ["completed", "cancelled", "boom"].includes(status);
+    // Chỉ tải giao dịch cho thẻ đơn chờ thanh toán đang được hiển thị.
+    const [payment, setPayment] = useState<{
+        bookingId: number;
+        deadline: number;
+        pending: boolean;
+    } | null>(null);
+    const [paymentNow, setPaymentNow] = useState(Date.now);
+    const bookingId = Number(b.bookingId);
+
+    useEffect(() => {
+        setPayment(null);
+        if (!focused || !showPayment || !validId(bookingId)) return;
+
+        let active = true;
+        getPaymentByBookingId(bookingId).then(data => {
+            if (!active) return;
+            setPayment({
+                bookingId,
+                deadline: paymentTimestamp(data?.expiredAt),
+                pending: upper(data?.status) === "PENDING" &&
+                    upper(data?.paymentMethod) === "SEPAY",
+            });
+            setPaymentNow(Date.now());
+        }).catch(() => {
+            if (active) setPayment(null);
+        });
+
+        return () => { active = false; };
+    }, [focused, showPayment, bookingId, b]);
+
+    // Đồng hồ chạy cục bộ, không gọi API theo từng giây.
+    const paymentVerified = payment?.bookingId === bookingId &&
+        payment.pending && Number.isFinite(payment.deadline);
+    const paymentRemaining = paymentVerified && payment
+        ? Math.max(0, Math.ceil((payment.deadline - paymentNow) / 1000))
+        : null;
+    const paymentExpired = paymentRemaining === 0;
+    const paymentColor = paymentRemaining !== null && paymentRemaining <= 60
+        ? C.red : C.amber;
+
+    useEffect(() => {
+        if (!focused || !showPayment || !paymentVerified || paymentExpired) return;
+        setPaymentNow(Date.now());
+        const timer = setInterval(() => setPaymentNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [focused, showPayment, paymentVerified, paymentExpired, bookingId]);
+
     const hasActions = showCancel || showPayment || showConfirm || showComplaint || showReview || showRebook;
     const remaining = getReviewRemainingMs(review?.eligibility, now);
     return <View className="mb-2 overflow-hidden rounded-xl border border-[#DCE5F1] bg-white">
@@ -952,7 +1119,7 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
                         <Text
                             numberOfLines={1}
                             className="min-w-0 shrink text-[10px] text-[#8A98AC]"
-                        >· {formatDate(b.createdAt || b.scheduledTime)}</Text>
+                        >· {formatDate(b.createdAt || bookingDate(b.scheduledTime, b.bookingType))}</Text>
                     </View>
                     <Text
                         numberOfLines={2}
@@ -980,7 +1147,7 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
                                 numberOfLines={1}
                                 className="min-w-0 shrink text-[10px] text-[#71829E]"
                             >
-                                · {formatTime(b.scheduledTime)}, {formatDate(b.scheduledTime)}
+                                · {formatTime(bookingDate(b.scheduledTime, b.bookingType))}, {formatDate(bookingDate(b.scheduledTime, b.bookingType))}
                             </Text>
                         )}
                     </View>
@@ -988,12 +1155,13 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
                     <Text className="self-end text-[14px] font-semibold text-[#2F416D]">
                         {formatVND(getBookingTotal(b))}
                     </Text>
-                    {scheduled && <Text className="text-[10px] leading-[13px] text-[#71829E]">{formatTime(b.scheduledTime)} · {formatDate(b.scheduledTime)}</Text>}
                 </View>
             </Pressable>
         </View>
         {/* Review tab has its own footer, exactly one review state at a time. */}
-        {reviewMode ? rState === "rated" && review?.data ? <ReviewSummary data={review.data} /> : rState === "unrated" ? <View className="flex-row items-center gap-2 border-t border-[#EDF0F4] bg-[#FAFBFD] px-2.5 py-2">
+        {reviewMode ? rState === "rated" && review?.data ? <View className="border-t border-[#EDF0F4] bg-[#FAFBFD] p-3">
+            <BookingReviewContent key={review.data.reviewId} data={review.data} providerName={b.providerName} compact />
+        </View> : rState === "unrated" ? <View className="flex-row items-center gap-2 border-t border-[#EDF0F4] bg-[#FAFBFD] px-2.5 py-2">
             <Clock3
                 size={13}
                 color={remaining !== null && remaining <= 86400000 ? C.amber : C.teal}
@@ -1025,6 +1193,21 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
             {hasActions && <View
                 className="flex-row flex-wrap justify-end gap-1.5 border-t border-[#EDF0F4] bg-[#FAFBFD] px-2.5 py-1.5"
             >
+                {showPayment && (
+                    <View className="mr-auto shrink-0 flex-row items-center gap-1">
+                        <Clock3 size={13} color={paymentColor} />
+                        <Text
+                            className="text-[11px] font-semibold"
+                            style={{ color: paymentColor, fontVariant: ["tabular-nums"] }}
+                        >
+                            {paymentRemaining === null
+                                ? "--:--"
+                                : paymentExpired
+                                    ? "Hết hạn"
+                                    : `Còn ${String(Math.floor(paymentRemaining / 60)).padStart(2, "0")}:${String(paymentRemaining % 60).padStart(2, "0")}`}
+                        </Text>
+                    </View>
+                )}
                 {showCancel && <ActionButton
                     icon={X}
                     label="Hủy đơn"
@@ -1035,7 +1218,12 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
                     icon={CreditCard}
                     label="Thanh toán ngay"
                     variant="primary"
-                    onPress={onPayment}
+                    disabled={!paymentVerified || paymentExpired}
+                    onPress={() => {
+                        if (payment && payment.pending && payment.deadline > Date.now()) {
+                            onPayment();
+                        }
+                    }}
                 />}
                 {showConfirm && <ActionButton
                     icon={CheckCircle2}
@@ -1065,349 +1253,4 @@ function BookingCard({ booking: b, review, refund, now, reviewMode, showStatus, 
             </View>}
         </>}
     </View>;
-}
-function ReviewSummary({ data }: {
-    data: ReviewResponse;
-}) {
-    const [expanded, setExpanded] = useState(false);
-    const [hasMore, setHasMore] = useState(false);
-    const [replyOpen, setReplyOpen] = useState(false);
-    const [imagesOpen, setImagesOpen] = useState(false);
-    const [index, setIndex] = useState<number | null>(null);
-    const images = (Array.isArray(data.imageUrls) ? data.imageUrls : []).map(resolveImageUrl).filter((url): url is string => !!url);
-    const comment = data.comment || "Không có nội dung đánh giá";
-    return <View className="gap-1.5 border-t border-[#EDF0F4] bg-[#FAFBFD] px-2.5 py-2">
-        <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-row items-center gap-0.5">
-                {[1, 2, 3, 4, 5].map(n => <Star
-                    key={n}
-                    size={13}
-                    color={n <= Number(data.rating) ? "#F59E0B" : "#CBD5E1"}
-                    fill={n <= Number(data.rating) ? "#F59E0B" : "transparent"}
-                />)}
-            </View>
-            <Text className="text-[10px] text-[#94A3B8]">{formatDate(data.createdAt)}</Text>
-        </View>
-        <View className="relative">
-            {/* Measure full text without occupying visible layout. */}
-            {!expanded && <Text
-                accessible={false}
-                importantForAccessibility="no-hide-descendants"
-                className="absolute left-0 right-0 top-0 text-[11px] leading-[17px] opacity-0"
-                onTextLayout={event => setHasMore(event.nativeEvent.lines.length > 2)}
-            >{comment}</Text>}
-            <Text
-                numberOfLines={expanded ? undefined : 2}
-                className="text-[11px] leading-[17px] text-[#475569]"
-            >{comment}</Text>
-        </View>
-        {(hasMore || expanded) && <Pressable
-            onPress={() => setExpanded(v => !v)}
-            accessibilityState={{ expanded }}
-        >
-            <Text className="text-[10px] font-semibold text-[#2F416D]">{expanded ? "Thu gọn" : "Xem thêm"}</Text>
-        </Pressable>}
-        {images.length > 0 && <View>
-            <Pressable
-                onPress={() => setImagesOpen(v => !v)}
-                accessibilityState={{ expanded: imagesOpen }}
-                className="min-h-[24px] flex-row items-center gap-1.5"
-            >
-                <Images
-                    size={13}
-                    color={C.muted}
-                />
-                <Text className="flex-1 text-[11px] text-[#64748B]">{images.length} ảnh đính kèm</Text>
-                <Text className="text-[10px] font-semibold text-[#2F416D]">{imagesOpen ? "Ẩn ảnh" : "Xem ảnh"}</Text>
-                <ChevronDown
-                    size={13}
-                    color={C.teal}
-                    style={{ transform: [{ rotate: imagesOpen ? "180deg" : "0deg" }] }}
-                />
-            </Pressable>
-            {imagesOpen && <View className="mt-1 flex-row flex-wrap gap-1.5 border-t border-slate-100 pt-1.5">
-                {images.map((url, i) => <Pressable
-                    key={`${url}-${i}`}
-                    onPress={() => setIndex(i)}
-                    accessibilityLabel={`Xem ảnh đánh giá ${i + 1}`}
-                >
-                    <Image
-                        source={{ uri: url }}
-                        className="h-10 w-10 rounded-md border border-[#DCE5F1]"
-                        resizeMode="cover"
-                    />
-                </Pressable>)}
-            </View>}
-        </View>}
-        {!!data.reply && <View>
-            <Pressable
-                onPress={() => setReplyOpen(v => !v)}
-                accessibilityState={{ expanded: replyOpen }}
-                className="min-h-[24px] flex-row items-center gap-1.5"
-            >
-                <MessageSquare
-                    size={13}
-                    color={C.muted}
-                />
-                <Text className="flex-1 text-[11px] font-medium text-[#64748B]">Phản hồi nhà cung cấp</Text>
-                <ChevronDown
-                    size={13}
-                    color={C.teal}
-                    style={{ transform: [{ rotate: replyOpen ? "180deg" : "0deg" }] }}
-                />
-            </Pressable>
-            {replyOpen && <View className="mt-1 rounded-r-md border-l-2 border-[#CBD5E1] bg-white px-2.5 py-2">
-                <Text className="text-[11px] leading-[17px] text-[#475569]">{data.reply}</Text>
-                {!!data.replyAt && <Text className="mt-1 text-[10px] text-[#94A3B8]">{formatDate(data.replyAt)}</Text>}
-            </View>}
-        </View>}
-        <Modal
-            visible={index !== null && index < images.length}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setIndex(null)}
-        >
-            <SafeAreaView
-                edges={["top", "bottom"]}
-                className="flex-1 bg-black/95"
-            >
-                <View className="flex-row items-center justify-between px-4 py-3">
-                    <Text className="text-[13px] font-semibold text-white">Ảnh đánh giá dịch vụ</Text>
-                    <Pressable
-                        onPress={() => setIndex(null)}
-                        hitSlop={8}
-                        accessibilityLabel="Đóng ảnh"
-                    >
-                        <X
-                            size={23}
-                            color="white"
-                        />
-                    </Pressable>
-                </View>
-                {index !== null && images[index] && <>
-                    <View className="min-h-0 flex-1 items-center justify-center">
-                        <Image
-                            source={{ uri: images[index] }}
-                            className="h-full w-full"
-                            resizeMode="contain"
-                        />
-                    </View>
-                    <View className="flex-row items-center justify-center gap-5 py-3">
-                        <Pressable
-                            disabled={index === 0}
-                            onPress={() => setIndex(v => Math.max(0, (v ?? 0) - 1))}
-                            className={`p-2 ${index === 0 ? "opacity-30" : ""}`}
-                        >
-                            <Text className="text-white">Trước</Text>
-                        </Pressable>
-                        <Text className="text-white">{index + 1}/{images.length}</Text>
-                        <Pressable
-                            disabled={index === images.length - 1}
-                            onPress={() => setIndex(v => Math.min(images.length - 1, (v ?? 0) + 1))}
-                            className={`p-2 ${index === images.length - 1 ? "opacity-30" : ""}`}
-                        >
-                            <Text className="text-white">Sau</Text>
-                        </Pressable>
-                    </View>
-                </>}
-            </SafeAreaView>
-        </Modal>
-    </View>;
-}
-type ReviewFile = {
-    uri: string;
-    name: string;
-    type: string;
-};
-function ReviewModal({ booking, eligible, remainingLabel, onClose, onSuccess, onConflict }: any) {
-    const { user } = useAuth();
-    const [rating, setRating] = useState(5);
-    const [comment, setComment] = useState("");
-    const [files, setFiles] = useState<ReviewFile[]>([]);
-    const [busy, setBusy] = useState(false);
-    const [picking, setPicking] = useState(false);
-    const [error, setError] = useState("");
-    const lock = useRef(false);
-    const choose = async () => {
-        if (lock.current)
-            return;
-        lock.current = true;
-        setPicking(true);
-        try {
-            const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (!permission.granted) {
-                setError("Vui lòng cho phép truy cập thư viện ảnh.");
-                return;
-            }
-            const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, allowsMultipleSelection: true, quality: 0.85 });
-            if (!result.canceled)
-                setFiles(prev => {
-                    const map = new Map(prev.map(f => [f.uri, f]));
-                    result.assets.forEach((a, i) => map.set(a.uri, {
-                        uri: a.uri,
-                        name: a.fileName ?? `review-${Date.now()}-${i}.jpg`,
-                        type: a.mimeType ?? "image/jpeg"
-                    }));
-                    return Array.from(map.values());
-                });
-        }
-        catch {
-            setError("Không thể chọn ảnh.");
-        }
-        finally {
-            lock.current = false;
-            setPicking(false);
-        }
-    };
-    const submit = async () => {
-        if (lock.current)
-            return;
-        if (!eligible || normalizeStatus(booking.status) !== "completed") {
-            setError("Đơn chưa đủ điều kiện đánh giá hoặc trạng thái chưa được xác minh.");
-            return;
-        }
-        lock.current = true;
-        setBusy(true);
-        setError("");
-        try {
-            const id = Number(booking.bookingId);
-            const fresh = await loadBookingDetail(id);
-            if (!user?.authId || Number(fresh.customerId) !== Number(user.authId) || upper(fresh.status) !== "COMPLETED") {
-                onConflict();
-                throw new Error("Đơn không đủ điều kiện đánh giá.");
-            }
-            const eligibility = await getReviewEligibility(id);
-            if (!eligibility.canReview || eligibility.reviewed || eligibility.reviewExpired) {
-                onConflict();
-                throw new Error(eligibility.reviewExpired ? "Đã hết thời hạn đánh giá." : "Đơn không còn đủ điều kiện đánh giá.");
-            }
-            const data = await createReview({ bookingId: Number(booking.bookingId), rating, comment: comment.trim(), images: files });
-            onSuccess(data);
-        }
-        catch (err: any) {
-            setError(err?.response?.data?.message || err?.message || "Không thể gửi đánh giá. Vui lòng thử lại.");
-            if (err?.response?.status === 409)
-                onConflict();
-        }
-        finally {
-            lock.current = false;
-            setBusy(false);
-        }
-    };
-    return <Modal
-        visible
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-            if (!lock.current)
-                onClose();
-        }}
-    >
-        <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-            <SafeAreaView
-                edges={["top", "bottom"]}
-                className="flex-1 justify-end bg-black/40"
-            >
-                <View
-                    className="max-h-[90%] rounded-t-[24px] bg-white p-4"
-                    style={{ flexShrink: 1 }}
-                >
-                    <View className="flex-row items-center justify-between border-b border-slate-100 pb-3">
-                        <Text className="text-[17px] font-semibold text-[#2F416D]">Đánh giá dịch vụ</Text>
-                        <Pressable
-                            disabled={busy || picking}
-                            onPress={onClose}
-                        >
-                            <X
-                                size={20}
-                                color="#64748B"
-                            />
-                        </Pressable>
-                    </View>
-                    <ScrollView
-                        keyboardShouldPersistTaps="handled"
-                        style={{ flexShrink: 1, flexGrow: 0 }}
-                    >
-                        <Text className="mt-3 text-[12px] font-normal text-[#172033]">{booking.serviceName} • #{booking.bookingId}</Text>
-                        <Text className="mt-1 text-[11px] text-slate-500">{booking.packageName}</Text>
-                        {!!remainingLabel && <Text className="mt-2 text-[11px] text-[#587C8D]">{remainingLabel}</Text>}
-                        <Text className="mt-3 text-center text-[13px] font-medium text-[#2F416D]">Bạn hài lòng với dịch vụ như thế nào?</Text>
-                        <View className="mt-2 flex-row justify-center">
-                            {[1, 2, 3, 4, 5].map(n => <Pressable
-                                key={n}
-                                disabled={busy}
-                                onPress={() => setRating(n)}
-                                accessibilityLabel={`${n} sao`}
-                                className="p-2"
-                            >
-                                <Star
-                                    size={30}
-                                    color="#F59E0B"
-                                    fill={n <= rating ? "#F59E0B" : "transparent"}
-                                />
-                            </Pressable>)}
-                        </View>
-                        <Text className="mb-3 text-center text-[12px] font-medium text-amber-700">
-                            {["", "Rất không hài lòng", "Không hài lòng", "Bình thường", "Hài lòng", "Rất hài lòng"][rating]}
-                        </Text>
-                        <Text className="mb-1 text-[12px] font-medium text-[#2F416D]">Nội dung đánh giá (không bắt buộc)</Text>
-                        <TextInput
-                            editable={!busy}
-                            value={comment}
-                            onChangeText={setComment}
-                            placeholder="Chia sẻ trải nghiệm của bạn..."
-                            placeholderTextColor="#94A3B8"
-                            multiline
-                            textAlignVertical="top"
-                            className="min-h-[100px] rounded-xl border border-slate-200 p-3 text-[12px] text-[#172033]"
-                        />
-                        <Text className="mb-2 mt-3 text-[11px] font-normal text-slate-500">Ảnh đánh giá ({files.length})</Text>
-                        <View className="flex-row flex-wrap">
-                            {files.map(f => <View
-                                key={f.uri}
-                                className="mb-2 mr-2 h-16 w-16"
-                            >
-                                <Image
-                                    source={{ uri: f.uri }}
-                                    className="h-full w-full rounded-lg"
-                                />
-                                <Pressable
-                                    disabled={busy || picking}
-                                    onPress={() => setFiles(prev => prev.filter(x => x.uri !== f.uri))}
-                                    className="absolute right-0 top-0 rounded-full bg-black/60 p-1"
-                                >
-                                    <X
-                                        size={12}
-                                        color="white"
-                                    />
-                                </Pressable>
-                            </View>)}
-                            <Pressable
-                                disabled={busy || picking}
-                                onPress={() => void choose()}
-                                className="h-16 w-16 items-center justify-center rounded-lg border border-dashed border-slate-300"
-                            >
-                                <Text className="text-xl text-slate-500">+</Text>
-                                <Text className="text-[10px] text-slate-500">Thêm ảnh</Text>
-                            </Pressable>
-                        </View>
-                        {!!error && <Text className="mt-2 text-[11px] text-rose-600">{error}</Text>}
-                        {!eligible && <Text className="mt-2 text-[11px] text-amber-700">Trạng thái đánh giá chưa được xác minh. Vui lòng đóng và kiểm tra lại.</Text>}
-                    </ScrollView>
-                    <Pressable
-                        disabled={busy || picking || !eligible}
-                        onPress={() => void submit()}
-                        className={`mt-3 h-[48px] items-center justify-center rounded-xl ${busy || picking || !eligible ? "bg-slate-400" : "bg-[#2F416D]"}`}
-                    >
-                        <Text className="text-[13px] font-semibold text-white">
-                            {busy ? "Đang gửi..." : "Gửi đánh giá"}
-                        </Text>
-                    </Pressable>
-                </View>
-            </SafeAreaView>
-        </KeyboardAvoidingView>
-    </Modal>;
 }

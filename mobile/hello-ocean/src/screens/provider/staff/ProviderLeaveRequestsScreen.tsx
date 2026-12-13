@@ -1,3 +1,9 @@
+import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+    BUSINESS_TIMESTAMP_OFFSET,
+} from "../../../utils/dateTime";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
@@ -76,13 +82,13 @@ const STATUS_CONFIG = {
 const formatDate = (value?: string | null) => {
     if (!value) return "--";
 
-    const date = new Date(value);
+    const date = apiDate(value);
 
     if (Number.isNaN(date.getTime())) {
         return "--";
     }
 
-    return date.toLocaleDateString("vi-VN", {
+    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -92,13 +98,13 @@ const formatDate = (value?: string | null) => {
 const formatDateTime = (value?: string | null) => {
     if (!value) return "--";
 
-    const date = new Date(value);
+    const date = apiDate(value);
 
     if (Number.isNaN(date.getTime())) {
         return "--";
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",
@@ -115,7 +121,7 @@ const getLeaveDateText = (
     }
 
     const start =
-        new Date(item.startDateTime);
+        apiDate(item.startDateTime, BUSINESS_TIMESTAMP_OFFSET);
 
     if (
         Number.isNaN(
@@ -130,8 +136,8 @@ const getLeaveDateText = (
         "FULL_DAY"
     ) {
         const end =
-            new Date(
-                item.endDateTime,
+            apiDate(
+                item.endDateTime, BUSINESS_TIMESTAMP_OFFSET
             );
 
         end.setMilliseconds(
@@ -171,13 +177,13 @@ const getLeaveTimeText = (
     }
 
     const start =
-        new Date(
-            item.startDateTime,
+        apiDate(
+            item.startDateTime, BUSINESS_TIMESTAMP_OFFSET
         );
 
     const end =
-        new Date(
-            item.endDateTime,
+        apiDate(
+            item.endDateTime, BUSINESS_TIMESTAMP_OFFSET
         );
 
     if (
@@ -194,7 +200,7 @@ const getLeaveTimeText = (
     const startText =
         start.toLocaleTimeString(
             "vi-VN",
-            {
+            { timeZone: DISPLAY_TIME_ZONE, 
                 hour: "2-digit",
                 minute: "2-digit",
             },
@@ -203,7 +209,7 @@ const getLeaveTimeText = (
     const endText =
         end.toLocaleTimeString(
             "vi-VN",
-            {
+            { timeZone: DISPLAY_TIME_ZONE, 
                 hour: "2-digit",
                 minute: "2-digit",
             },

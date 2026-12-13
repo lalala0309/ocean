@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
+import {
     AlertCircle,
     Calendar,
     CheckCircle2,
@@ -223,7 +228,7 @@ const formatDate = (
         return "—";
     }
 
-    const date = new Date(
+    const date = apiDate(
         String(value).replace(" ", "T"),
     );
 
@@ -233,7 +238,7 @@ const formatDate = (
         return "—";
     }
 
-    return date.toLocaleString("vi-VN");
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE });
 };
 
 const getErrorMessage = (

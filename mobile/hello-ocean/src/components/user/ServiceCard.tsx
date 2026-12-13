@@ -1,8 +1,31 @@
-import { CalendarCheck, Clock3, Heart, ImageOff, MapPin, Star, Store, ChevronRight } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
+import {
+    CalendarCheck,
+    Clock3,
+    Heart,
+    ImageOff,
+    MapPin,
+    Star,
+    Store,
+    ChevronRight,
+} from "lucide-react-native";
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
+import {
+    ActivityIndicator,
+    Image,
+    Pressable,
+    Text,
+    View,
+} from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
+import {
+    addFavoriteService,
+    getFavoriteServices,
+    removeFavoriteService,
+} from "../../api/FavoriteApi";
 import { getProviderServiceAreas } from "../../api/BookingApi";
 
 type Props = {
@@ -14,6 +37,7 @@ type Props = {
     onToggleFavorite?: (serviceId: number, liked: boolean) => void | Promise<void>;
     managedFavorite?: boolean;
     fullWidth?: boolean;
+    showMapDetails?: boolean;
 };
 type Area = { provinceName: string; communeName: string };
 const cache = new Map<number, { promise: Promise<Area[]>; expiresAt: number }>();
@@ -56,6 +80,7 @@ function parseEnd(value: unknown) {
 export default function ServiceCard({
     item,
     fullWidth = false,
+    showMapDetails = false,
     onPress,
     onBookNow,
     onProviderPress,
@@ -197,6 +222,8 @@ export default function ServiceCard({
     const areaText = !validProvider || mock ? "Chưa có khu vực hoạt động" : areaState.id !== profileId || areaState.status === "loading" ? "Đang tải khu vực..." : areaState.status === "error" ? "Không thể tải khu vực" : first ? [first.communeName, first.provinceName].filter(Boolean).join(", ") : "Chưa có khu vực hoạt động";
     const remaining = Math.max(0, Math.ceil((end - now) / 1000) || 0);
     const countdown = [Math.floor(remaining / 86400), Math.floor(remaining % 86400 / 3600), Math.floor(remaining % 3600 / 60), remaining % 60].map(pad).join(":");
+    const routeDistance = validNumber(item?.routeDistanceKm);
+    const duration = validNumber(item?.durationMinutes);
     const category = item?.categoryName || item?.badge;
     const basePrice = validNumber(item?.basePrice);
     const price = typeof item?.price === "number"
@@ -207,11 +234,10 @@ export default function ServiceCard({
         <Pressable
             onPress={openService}
             disabled={mock || !validService}
-            className={`h-[230px] overflow-hidden rounded-xl border border-slate-200 bg-white active:opacity-90 ${
-                fullWidth
+            className={`${showMapDetails ? "h-[260px]" : "h-[230px]"} overflow-hidden rounded-xl border border-slate-200 bg-white active:opacity-90 ${fullWidth
                     ? "w-full"
                     : "mr-2.5 w-[168px]"
-            }`}
+                }`}
         >
             {/* IMAGE */}
             <View className="relative h-[84px] overflow-hidden bg-slate-100">
@@ -258,8 +284,12 @@ export default function ServiceCard({
             </View>
 
             <View className="flex-1 px-2 py-1">
-                {/* TITLE */}
-                <Text numberOfLines={2} className="min-h-[28px] text-[10px] font-semibold leading-[14px] text-[#172033]">
+                {/* Tên dịch vụ */}
+                <Text
+                    numberOfLines={2}
+                    ellipsizeMode="tail"
+                    className="w-full h-[32px] text-[13px] font-semibold leading-[16px] text-[#172033]"
+                >
                     {name}
                 </Text>
 
@@ -277,23 +307,41 @@ export default function ServiceCard({
                                 <Store size={11} color="#587C8D" />
                             )}
                         </View>
-                        <Text numberOfLines={1} className="ml-1.5 flex-1 text-[8px] font-medium text-[#587C8D]">
+                        <Text
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            className="ml-1.5 flex-1 text-[10px] font-medium text-[#587C8D]"
+                        >
                             {providerName}
                         </Text>
                     </Pressable>
                 )}
 
-                {/* RATING AND BOOKINGS */}
-                <View className="mt-0.5 h-[12px] flex-row items-center gap-x-1">
-                    <Star size={9} color="#F59E0B" fill="#F59E0B" />
-                    <Text className="text-[8px] font-medium text-slate-700">
-                        {rating === null ? "Chưa đánh giá" : rating.toFixed(1)}
+                {/* Đánh giá và lượt đặt */}
+                <View className="mt-1 h-[15px] flex-row items-center gap-x-1">
+                    <Star
+                        size={11}
+                        color="#F59E0B"
+                        fill="#F59E0B"
+                    />
+
+                    <Text className="text-[10px] font-medium text-slate-700">
+                        {rating === null ? "—" : rating.toFixed(1)}
                     </Text>
+
                     {rating !== null && reviews !== null && (
-                        <Text className="text-[7px] text-slate-400">({reviews.toLocaleString("vi-VN")})</Text>
+                        <Text className="text-[9px] text-slate-400">
+                            ({reviews.toLocaleString("vi-VN")})
+                        </Text>
                     )}
-                    <Text numberOfLines={1} className="min-w-0 flex-1 text-[8px] text-slate-500">
-                        {bookings === null ? "· Chưa rõ lượt đặt" : `· Đã đặt ${bookings.toLocaleString("vi-VN")}`}
+
+                    <Text
+                        numberOfLines={1}
+                        className="min-w-0 flex-1 text-[10px] text-slate-500"
+                    >
+                        {bookings === null
+                            ? "· — lượt đặt"
+                            : `· Đã đặt ${bookings.toLocaleString("vi-VN")}`}
                     </Text>
                 </View>
 
@@ -331,6 +379,22 @@ export default function ServiceCard({
                     )}
                 </View>
 
+                {/* Khoảng cách đường đi và thời lượng chỉ dành cho bản đồ. */}
+                {showMapDetails && (
+                    <View className="mt-1 gap-0.5">
+                        <Text className="text-[9px] text-[#587C8D]">
+                            {routeDistance === null
+                                ? "Chưa rõ khoảng cách đường đi"
+                                : `${routeDistance.toFixed(2)} km đường đi`}
+                        </Text>
+                        {duration !== null && duration > 0 && (
+                            <Text className="text-[9px] text-slate-500">
+                                {duration} phút
+                            </Text>
+                        )}
+                    </View>
+                )}
+
                 {/* PRICE AND ACTIONS */}
                 <View className="mt-auto pt-0.5">
                     <View className="h-[15px] flex-row items-center gap-x-1">
@@ -358,7 +422,7 @@ export default function ServiceCard({
                             className={`h-7 flex-1 flex-row items-center justify-center rounded-lg ${unavailable ? "bg-slate-300" : "bg-[#587C8D]"}`}
                         >
                             <CalendarCheck size={10} color="#FFFFFF" />
-                            <Text className="ml-1 text-[8px] font-medium text-white">
+                            <Text className="ml-1 text-[10px] font-medium text-white">
                                 {suspended ? "Tạm ngừng" : open === false ? "Đã đóng" : "Đặt ngay"}
                             </Text>
                         </Pressable>

@@ -1,4 +1,11 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../utils/dateTime";
+
+import { useIsFocused } from "@react-navigation/native";
+
+import {
     Clock3,
     Phone,
     PhoneCall,
@@ -94,7 +101,7 @@ const formatDateTime = (
     }
 
     const date =
-        new Date(
+        apiDate(
             value,
         );
 
@@ -108,7 +115,7 @@ const formatDateTime = (
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             day:
                 "2-digit",
 
@@ -131,13 +138,13 @@ const formatDuration = (
     value?: number,
 ) => {
     const totalSeconds =
-        Math.max(
+        Math.floor(Math.max(
             0,
             Number(
                 value,
             ) ||
                 0,
-        );
+        ));
 
     const hours =
         Math.floor(
@@ -194,7 +201,7 @@ const sortNewestFirst = (
             second,
         ) => {
             const firstTime =
-                new Date(
+                apiDate(
                     first
                         ?.startedAt ||
                         first
@@ -203,7 +210,7 @@ const sortNewestFirst = (
                 ).getTime();
 
             const secondTime =
-                new Date(
+                apiDate(
                     second
                         ?.startedAt ||
                         second
@@ -258,6 +265,7 @@ const getStatusInfo = (
                     "#059669",
             };
 
+        case "COMPLETED":
         case "ENDED":
             return {
                 label:
@@ -342,7 +350,13 @@ export default function BookingCallHistory({
 }: Props) {
     const {
         user,
+        accessToken,
     } = useAuth();
+    const focused = useIsFocused();
+    const requestKey = `${bookingId}:${user?.authId}:${accessToken ?? ""}:${focused}`;
+    const scopeRef = useRef(requestKey);
+    scopeRef.current = requestKey;
+    const generationRef = useRef(0);
 
     const [
         calls,
@@ -393,6 +407,11 @@ export default function BookingCallHistory({
                 } =
                     options;
 
+                if (!focused || !accessToken || AppState.currentState !== "active") return;
+
+                const generation = generationRef.current;
+                const isCurrent = () => generationRef.current === generation && scopeRef.current === requestKey;
+
                 if (
                     !bookingId
                 ) {
@@ -438,6 +457,8 @@ export default function BookingCallHistory({
                             bookingId,
                         );
 
+                    if (!isCurrent()) return;
+
                     setCalls(
                         sortNewestFirst(
                             data,
@@ -451,78 +472,55 @@ export default function BookingCallHistory({
                     requestError:
                         any
                 ) {
-                    console.error(
-                        "LOAD CALL HISTORY ERROR",
-                        requestError,
-                    );
+                    if (!isCurrent()) return;
 
-                    setCalls(
-                        (
-                            currentCalls,
-                        ) => {
-                            if (
-                                currentCalls.length ===
-                                0
-                            ) {
-                                setError(
-                                    requestError
-                                        ?.response
-                                        ?.data
-                                        ?.message ||
-                                        requestError
-                                            ?.response
-                                            ?.data
-                                            ?.error ||
-                                        requestError
-                                            ?.message ||
-                                        "Không thể tải lịch sử cuộc gọi.",
-                                );
-                            }
-
-                            return currentCalls;
-                        },
+                    setError(
+                        requestError?.response?.data?.message ||
+                        requestError?.response?.data?.error ||
+                        "Không thể tải lịch sử cuộc gọi.",
                     );
                 } finally {
-                    requestRunningRef.current =
-                        false;
-
-                    if (
-                        showLoading
-                    ) {
-                        setLoading(
-                            false,
-                        );
-                    }
-
-                    if (
-                        showRefreshing
-                    ) {
-                        setRefreshing(
-                            false,
-                        );
+                    if (isCurrent()) {
+                        requestRunningRef.current = false;
+                        if (showLoading) setLoading(false);
+                        if (showRefreshing) setRefreshing(false);
                     }
                 }
             },
             [
                 bookingId,
+                focused,
+                accessToken,
+                requestKey,
             ],
         );
 
     useEffect(() => {
+        generationRef.current += 1;
+        requestRunningRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+        setCalls([]);
+        setError("");
+        if (!focused || !accessToken) return;
         void loadHistory(
             {
                 showLoading:
                     true,
             },
         );
+        return () => {
+            generationRef.current += 1;
+            requestRunningRef.current = false;
+        };
     }, [
         loadHistory,
+        focused,
+        accessToken,
     ]);
 
     useEffect(() => {
-        if (
-            !bookingId
-        ) {
+        if (!bookingId || !focused || !accessToken) {
             return;
         }
 
@@ -546,13 +544,13 @@ export default function BookingCallHistory({
         };
     }, [
         bookingId,
+        focused,
+        accessToken,
         loadHistory,
     ]);
 
     useEffect(() => {
-        if (
-            !bookingId
-        ) {
+        if (!bookingId || !focused || !accessToken) {
             return;
         }
 
@@ -576,6 +574,8 @@ export default function BookingCallHistory({
         };
     }, [
         bookingId,
+        focused,
+        accessToken,
         loadHistory,
     ]);
 
@@ -813,7 +813,7 @@ export default function BookingCallHistory({
 
                                                 <Text className="ml-1 text-[9px] text-slate-500">
                                                     {formatDateTime(
-                                                        call.startedAt,
+                                                        call.startedAt || call.createdAt,
                                                     )}
                                                 </Text>
                                             </View>

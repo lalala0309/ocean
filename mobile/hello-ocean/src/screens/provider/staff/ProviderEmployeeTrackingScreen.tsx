@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     useEffect,
     useMemo,
     useRef,
@@ -172,7 +177,7 @@ function formatUpdatedTime(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -184,7 +189,7 @@ function formatUpdatedTime(
 
     return date.toLocaleTimeString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
         },
@@ -684,7 +689,7 @@ export default function ProviderEmployeeTrackingScreen() {
                                 }
 
                                 const updatedTime =
-                                    new Date(
+                                    apiDate(
                                         employee.updatedAt,
                                     ).getTime();
 
@@ -697,7 +702,7 @@ export default function ProviderEmployeeTrackingScreen() {
                                 }
 
                                 const isLive =
-                                    now - updatedTime <=
+                                    now - updatedTime >= 0 && now - updatedTime <=
                                     LIVE_THRESHOLD_MS;
 
                                 if (

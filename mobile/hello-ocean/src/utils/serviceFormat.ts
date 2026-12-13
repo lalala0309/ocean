@@ -1,3 +1,7 @@
+﻿import {
+    businessTimestamp,
+} from "./dateTime";
+
 import {
     API_BASE_URL,
 } from "../constants/env";
@@ -207,15 +211,9 @@ export function getDiscountStatus(
     const now =
         Date.now();
 
-    const start =
-        parseLocalDateTime(
-            discount.startAt,
-        )?.getTime() ?? 0;
+    const start = businessTimestamp(discount.startAt);
 
-    const end =
-        parseLocalDateTime(
-            discount.endAt,
-        )?.getTime() ?? 0;
+    const end = businessTimestamp(discount.endAt);
 
     if (now < start) {
         return {
@@ -253,3 +251,4 @@ export function formatDiscountValue(
             discount.value,
         );
 }
+

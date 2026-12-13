@@ -5,6 +5,17 @@ import apiClient, {
     authHeaders,
 } from "./apiClient";
 
+import { getAuthSession } from "../storage/authStorage";
+
+// Xác thực tài khoản đang đăng nhập trước khi sửa hồ sơ.
+const ownProfileHeaders = async (authId: number) => {
+    const session = await getAuthSession();
+    if (!session?.accessToken || Number(session.user.authId) !== Number(authId)) {
+        throw new Error("Phiên đăng nhập hoặc tài khoản không hợp lệ.");
+    }
+    return authHeaders(session.accessToken);
+};
+
 const AUTH_BASE = "/api/auth";
 
 export type LoginRequest = {
@@ -106,9 +117,10 @@ export async function updateOwnerInfo(
 ) {
     const response =
         await apiClient.put(
-            `/api/users/internal/${authId}`,
+            "/api/users/profile",
             payload,
-        );
+                { headers: await ownProfileHeaders(authId) },
+            );
 
     return response.data;
 }

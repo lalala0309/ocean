@@ -1,4 +1,10 @@
 import {
+    formatBookingDateTime,
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     ActivityIndicator,
     Alert,
     Image,
@@ -694,9 +700,7 @@ export default function ProviderComplaintDetailScreen({
                                             label="Lịch hẹn"
                                             value={
                                                 booking.scheduledTime
-                                                    ? formatDateTimeVN(
-                                                          booking.scheduledTime,
-                                                      )
+                                                    ? formatBookingDateTime(booking.scheduledTime, booking.bookingType)
                                                     : "Chưa có"
                                             }
                                         />
@@ -1840,7 +1844,7 @@ function formatDateTime(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -1852,7 +1856,7 @@ function formatDateTime(
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

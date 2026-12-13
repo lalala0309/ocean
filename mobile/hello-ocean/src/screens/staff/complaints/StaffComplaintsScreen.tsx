@@ -1,4 +1,9 @@
 import {
+    apiDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
+
+import {
     ActivityIndicator,
     FlatList,
     Pressable,
@@ -954,7 +959,7 @@ function formatDateTime(
     }
 
     const date =
-        new Date(value);
+        apiDate(value);
 
     if (
         Number.isNaN(
@@ -966,7 +971,7 @@ function formatDateTime(
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

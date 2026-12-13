@@ -1,4 +1,4 @@
-import {
+﻿import {
     AlertCircle,
     CalendarClock,
     CheckCircle2,
@@ -6,6 +6,10 @@ import {
     Star,
     Wallet,
 } from "lucide-react-native";
+import {
+    apiDate,
+    businessCalendarDate,
+} from "./dateTime";
 
 import {
     getNotificationBookingId,
@@ -107,14 +111,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function formatNotiTime(value?: string) {
     if (!value) return "";
-    const d = new Date(value);
+    const d = businessCalendarDate(apiDate(value));
     if (Number.isNaN(d.getTime())) return "";
     return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 function formatNotiDate(value?: string) {
     if (!value) return "Thông báo khác";
-    const d = new Date(value);
+    const d = businessCalendarDate(apiDate(value));
     if (Number.isNaN(d.getTime())) return "Thông báo khác";
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
@@ -128,3 +132,4 @@ export function groupNotiByDate<T extends CustomerNotification>(items: T[]) {
     });
     return [...groups.entries()].map(([title, data]) => ({ title, data }));
 }
+

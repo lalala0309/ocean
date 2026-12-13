@@ -12,7 +12,7 @@ import {
 import {
     useAuth,
 } from "../hooks/useAuth";
-import AdminNavigator from "./AdminNavigator";
+import { Pressable } from "react-native";
 import ProviderNavigator from "./ProviderNavigator";
 import PublicNavigator from "./PublicNavigator";
 import StaffNavigator from "./StaffNavigator";
@@ -23,6 +23,7 @@ export default function RootNavigator() {
         user,
         isAuthenticated,
         isInitializing,
+        logout,
     } = useAuth();
 
     if (isInitializing) {
@@ -47,7 +48,15 @@ export default function RootNavigator() {
     if (
         user.role === USER_ROLES.ADMIN
     ) {
-        return <AdminNavigator />;
+        return (
+            <View className="flex-1 items-center justify-center bg-white px-6">
+                <Text className="text-lg font-bold text-[#2F416D]">Quản trị trên Ocean Web</Text>
+                <Text className="mt-3 text-center text-slate-500">Ứng dụng Mobile dành cho khách hàng, nhà cung cấp và nhân viên.</Text>
+                <Pressable onPress={() => void logout()} className="mt-6 rounded-xl bg-[#2F416D] px-6 py-3">
+                    <Text className="font-semibold text-white">Đăng xuất</Text>
+                </Pressable>
+            </View>
+        );
     }
 
     if (

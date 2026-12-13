@@ -1,4 +1,8 @@
 import {
+    apiDate,
+} from "../../utils/dateTime";
+
+import {
     Phone,
     PhoneOff,
     UserRound,
@@ -96,7 +100,7 @@ export default function IncomingCallModal({
         const updateRemaining =
             () => {
                 const expiresAt =
-                    new Date(
+                    apiDate(
                         incomingCall
                             .ringExpiresAt,
                     ).getTime();

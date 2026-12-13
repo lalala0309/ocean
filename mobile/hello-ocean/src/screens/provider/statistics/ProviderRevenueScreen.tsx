@@ -1,3 +1,10 @@
+import {
+    bookingDate,
+    bookingTimestamp,
+    parseApiTimestamp,
+    businessCalendarDate,
+    DISPLAY_TIME_ZONE,
+} from "../../../utils/dateTime";
 
 import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
@@ -58,6 +65,7 @@ type BookingItem = {
     packageName?: string;
     completedAt?: string;
     scheduledTime?: string;
+    bookingType?: string;
 };
 
 type DateRange = {
@@ -142,16 +150,16 @@ function formatPeriod(
     return `${parts[2]}/${parts[1]}`;
 }
 
-function formatBookingDate(value?: string) {
+function formatBookingDate(value?: string, bookingType?: string) {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = bookingDate(value, bookingType);
 
     if (Number.isNaN(date.getTime())) {
         return "—";
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -170,7 +178,7 @@ function resolveRange(
     customFrom: Date,
     customTo: Date,
 ): DateRange {
-    const today = startOfDay(new Date());
+    const today = startOfDay(businessCalendarDate());
 
     if (filter === "WEEK") {
         const monday = addDays(
@@ -394,11 +402,11 @@ export default function ProviderRevenueScreen() {
     const [offset, setOffset] = useState(0);
 
     const [customFrom, setCustomFrom] = useState(
-        addDays(new Date(), -29),
+        addDays(businessCalendarDate(), -29),
     );
 
     const [customTo, setCustomTo] = useState(
-        new Date(),
+        businessCalendarDate(),
     );
 
     const [dateTarget, setDateTarget] =
@@ -693,16 +701,8 @@ export default function ProviderRevenueScreen() {
             [...completedBookings]
                 .sort(
                     (a, b) =>
-                        new Date(
-                            b.completedAt ||
-                            b.scheduledTime ||
-                            0,
-                        ).getTime() -
-                        new Date(
-                            a.completedAt ||
-                            a.scheduledTime ||
-                            0,
-                        ).getTime(),
+                        (parseApiTimestamp(b.completedAt) || bookingTimestamp(b.scheduledTime, b.bookingType) || 0) -
+                        (parseApiTimestamp(a.completedAt) || bookingTimestamp(a.scheduledTime, a.bookingType) || 0),
                 )
                 .slice(0, 5),
         [completedBookings],
@@ -1259,6 +1259,7 @@ export default function ProviderRevenueScreen() {
                                                             {formatBookingDate(
                                                                 booking.completedAt ||
                                                                 booking.scheduledTime,
+                                                                booking.completedAt ? "INSTANT" : booking.bookingType,
                                                             )}
                                                         </Text>
                                                     </View>

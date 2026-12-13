@@ -1,4 +1,15 @@
-import apiClient from "./apiClient";
+import apiClient, { authHeaders } from "./apiClient";
+
+import { getAuthSession } from "../storage/authStorage";
+
+// Xác thực tài khoản đang đăng nhập trước khi sửa hồ sơ.
+const ownProfileHeaders = async (authId: number) => {
+    const session = await getAuthSession();
+    if (!session?.accessToken || Number(session.user.authId) !== Number(authId)) {
+        throw new Error("Phiên đăng nhập hoặc tài khoản không hợp lệ.");
+    }
+    return authHeaders(session.accessToken);
+};
 
 const PROVIDER_BASE =
     "/api/providers";
@@ -342,8 +353,9 @@ export const updateOwnerInfo =
     ) => {
         const response =
             await apiClient.put(
-                `/api/users/internal/${authId}`,
+                "/api/users/profile",
                 payload,
+                { headers: await ownProfileHeaders(authId) },
             );
 
         return response.data;
@@ -543,7 +555,8 @@ export const getStaffProfileByAuthId =
     ) => {
         const response =
             await apiClient.get(
-                `/api/users/internal/${authId}`,
+                "/api/users/profile",
+                { headers: await ownProfileHeaders(authId) },
             );
 
         return response.data;
@@ -562,8 +575,9 @@ export const updateStaffProfileByAuthId =
     ) => {
         const response =
             await apiClient.put(
-                `/api/users/internal/${authId}`,
+                "/api/users/profile",
                 payload,
+                { headers: await ownProfileHeaders(authId) },
             );
 
         return response.data;
@@ -608,10 +622,11 @@ export const uploadStaffAvatarByAuthId =
 
         const response =
             await apiClient.post(
-                `/api/users/internal/${authId}/avatar`,
+                "/api/users/profile/avatar",
                 formData,
                 {
                     headers: {
+                        ...await ownProfileHeaders(authId),
                         "Content-Type":
                             "multipart/form-data",
                     },
@@ -648,10 +663,11 @@ export const uploadStaffCoverByAuthId =
 
         const response =
             await apiClient.post(
-                `/api/users/internal/${authId}/cover`,
+                "/api/users/profile/cover",
                 formData,
                 {
                     headers: {
+                        ...await ownProfileHeaders(authId),
                         "Content-Type":
                             "multipart/form-data",
                     },
@@ -671,8 +687,9 @@ export const changeStaffPasswordByAuthId =
     ) => {
         const response =
             await apiClient.put(
-                `/api/users/internal/${authId}/password`,
+                "/api/users/me/password",
                 payload,
+                { headers: await ownProfileHeaders(authId) },
             );
 
         return response.data;
@@ -856,7 +873,7 @@ export const updateProviderAvailability =
      return response.data;
  };
 
- 
+
  // =====================================================
  // PROVIDER EMPLOYEE STATISTICS
  // =====================================================
