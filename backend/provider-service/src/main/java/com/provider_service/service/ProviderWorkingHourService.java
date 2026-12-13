@@ -1,33 +1,32 @@
 package com.provider_service.service;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
-
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.LocalDateTime;
-import java.time.LocalDate;
-
-import com.provider_service.dto.ProviderWorkingHourRequestDTO;
-import com.provider_service.dto.UpdateWorkingHoursRequestDTO;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.provider_service.config.BusinessTime;
+import com.provider_service.dto.AvailableSlotsResponseDTO;
+import com.provider_service.dto.ProviderWorkingHourRequestDTO;
 import com.provider_service.dto.ProviderWorkingHourResponseDTO;
+import com.provider_service.dto.UpdateWorkingHoursRequestDTO;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.entity.ProviderWorkingHour;
 import com.provider_service.repository.ProviderProfileRepository;
 import com.provider_service.repository.ProviderWorkingHourRepository;
-import com.provider_service.dto.AvailableSlotsResponseDTO;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -36,6 +35,7 @@ public class ProviderWorkingHourService {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderWorkingHourRepository providerWorkingHourRepository;
+    private final BusinessTime businessTime;
 
     private static final LocalTime DEFAULT_OPEN_TIME = LocalTime.of(8, 0);
     private static final LocalTime DEFAULT_CLOSE_TIME = LocalTime.of(20, 0);
@@ -55,8 +55,7 @@ public class ProviderWorkingHourService {
 
         return providerWorkingHourRepository
                 .findByProvider_ProfileIdOrderByDayOfWeekAsc(
-                        provider.getProfileId()
-                )
+                        provider.getProfileId())
                 .stream()
                 .map(this::toResponseDTO)
                 .toList();
@@ -65,25 +64,21 @@ public class ProviderWorkingHourService {
     @Transactional
     public List<ProviderWorkingHourResponseDTO> updateWorkingHours(
             Long userId,
-            UpdateWorkingHoursRequestDTO request
-    ) {
+            UpdateWorkingHoursRequestDTO request) {
 
         ProviderProfile provider = getOrganizationProvider(userId);
 
         if (request == null || request.getWorkingHours() == null) {
             throw new IllegalArgumentException(
-                    "Lịch hoạt động không được để trống"
-            );
+                    "Lịch hoạt động không được để trống");
         }
 
-        List<ProviderWorkingHourRequestDTO> requestHours =
-                request.getWorkingHours();
+        List<ProviderWorkingHourRequestDTO> requestHours = request.getWorkingHours();
 
         // Phải gửi đủ lịch của 7 ngày
         if (requestHours.size() != 7) {
             throw new IllegalArgumentException(
-                    "Lịch hoạt động phải có đủ 7 ngày trong tuần"
-            );
+                    "Lịch hoạt động phải có đủ 7 ngày trong tuần");
         }
 
         Set<Integer> daySet = new HashSet<>();
@@ -95,33 +90,25 @@ public class ProviderWorkingHourService {
             // Không cho phép gửi trùng ngày
             if (!daySet.add(item.getDayOfWeek())) {
                 throw new IllegalArgumentException(
-                        "Ngày trong tuần không được trùng nhau"
-                );
+                        "Ngày trong tuần không được trùng nhau");
             }
         }
 
         // Nếu provider chưa có đủ 7 ngày thì tạo bổ sung mặc định
         ensureDefaultWorkingHours(provider);
 
-        List<ProviderWorkingHour> existingHours =
-                providerWorkingHourRepository
-                        .findByProvider_ProfileIdOrderByDayOfWeekAsc(
-                                provider.getProfileId()
-                        );
+        List<ProviderWorkingHour> existingHours = providerWorkingHourRepository
+                .findByProvider_ProfileIdOrderByDayOfWeekAsc(
+                        provider.getProfileId());
 
         for (ProviderWorkingHourRequestDTO item : requestHours) {
 
             ProviderWorkingHour workingHour = existingHours.stream()
-                    .filter(hour ->
-                            hour.getDayOfWeek().equals(item.getDayOfWeek())
-                    )
+                    .filter(hour -> hour.getDayOfWeek().equals(item.getDayOfWeek()))
                     .findFirst()
-                    .orElseThrow(() ->
-                            new RuntimeException(
-                                    "Không tìm thấy lịch của ngày "
-                                            + item.getDayOfWeek()
-                            )
-                    );
+                    .orElseThrow(() -> new RuntimeException(
+                            "Không tìm thấy lịch của ngày "
+                                    + item.getDayOfWeek()));
 
             workingHour.setIsClosed(item.getIsClosed());
 
@@ -143,8 +130,7 @@ public class ProviderWorkingHourService {
 
         return providerWorkingHourRepository
                 .findByProvider_ProfileIdOrderByDayOfWeekAsc(
-                        provider.getProfileId()
-                )
+                        provider.getProfileId())
                 .stream()
                 .map(this::toResponseDTO)
                 .toList();
@@ -158,10 +144,7 @@ public class ProviderWorkingHourService {
         // Đảm bảo luôn có đủ lịch 7 ngày
         ensureDefaultWorkingHours(provider);
 
-        ZonedDateTime now =
-                ZonedDateTime.now(
-                        ZoneId.of("Asia/Ho_Chi_Minh")
-                );
+        ZonedDateTime now = businessTime.zonedNow();
 
         // Java trả:
         // Monday = 1
@@ -172,22 +155,16 @@ public class ProviderWorkingHourService {
 
         LocalTime currentTime = now.toLocalTime();
 
-        ProviderWorkingHour workingHour =
-                providerWorkingHourRepository
-                        .findByProvider_ProfileIdAndDayOfWeek(
-                                provider.getProfileId(),
-                                currentDay
-                        )
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Không tìm thấy lịch hoạt động hôm nay"
-                                )
-                        );
+        ProviderWorkingHour workingHour = providerWorkingHourRepository
+                .findByProvider_ProfileIdAndDayOfWeek(
+                        provider.getProfileId(),
+                        currentDay)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy lịch hoạt động hôm nay"));
 
         // Hôm nay là ngày nghỉ
         if (Boolean.TRUE.equals(
-                workingHour.getIsClosed()
-        )) {
+                workingHour.getIsClosed())) {
             return false;
         }
 
@@ -223,7 +200,8 @@ public class ProviderWorkingHourService {
     }
 
     // PERFORMANCE OPTIMIZATION - BATCH QUERY
-    // Tính currentOpen cho nhiều provider bằng 1 query lịch thay vì ~5 query mỗi provider.
+    // Tính currentOpen cho nhiều provider bằng 1 query lịch thay vì ~5 query mỗi
+    // provider.
     // Provider không phải ORGANIZATION: không có trong kết quả (tương đương null).
     @Transactional
     public Map<Long, Boolean> getCurrentOpenByProfiles(
@@ -250,24 +228,22 @@ public class ProviderWorkingHourService {
             return result;
         }
 
-        Map<Long, List<ProviderWorkingHour>> hoursByProvider =
-                providerWorkingHourRepository
-                        .findAllByProviderProfileIds(
-                                candidates.stream()
-                                        .map(ProviderProfile::getProfileId)
-                                        .toList())
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                hour -> hour.getProvider().getProfileId()));
+        Map<Long, List<ProviderWorkingHour>> hoursByProvider = providerWorkingHourRepository
+                .findAllByProviderProfileIds(
+                        candidates.stream()
+                                .map(ProviderProfile::getProfileId)
+                                .toList())
+                .stream()
+                .collect(Collectors.groupingBy(
+                        hour -> hour.getProvider().getProfileId()));
 
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        ZonedDateTime now = businessTime.zonedNow();
         int currentDay = now.getDayOfWeek().getValue();
         LocalTime currentTime = now.toLocalTime();
 
         for (ProviderProfile profile : candidates) {
 
-            List<ProviderWorkingHour> hours =
-                    hoursByProvider.getOrDefault(profile.getProfileId(), List.of());
+            List<ProviderWorkingHour> hours = hoursByProvider.getOrDefault(profile.getProfileId(), List.of());
 
             long dayCount = hours.stream()
                     .map(ProviderWorkingHour::getDayOfWeek)
@@ -313,134 +289,118 @@ public class ProviderWorkingHourService {
                 && currentTime.isBefore(closeTime);
     }
 
-
-        @Transactional
-        public boolean isAvailableForScheduledBooking(
-                Long userId,
-                LocalDateTime scheduledTime,
-                Integer durationMinutes) {
+    @Transactional
+    public boolean isAvailableForScheduledBooking(
+            Long userId,
+            LocalDateTime scheduledTime,
+            Integer durationMinutes) {
 
         ProviderProfile provider = getOrganizationProvider(userId);
 
-        // 1. Provider phải đang hoạt động trên hệ thống.
+        // Provider phải đang hoạt động trên hệ thống.
         if (!"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
-                return false;
+            return false;
         }
 
         // KHÔNG kiểm tra provider.getIsOpen() ở đây.
         // isOpen chỉ dùng để chặn đặt ngay.
 
-        // 2. Kiểm tra thời gian và thời lượng.
+        // Kiểm tra thời gian và thời lượng.
         if (scheduledTime == null
                 || durationMinutes == null
                 || durationMinutes <= 0) {
-                return false;
+            return false;
         }
 
-        // 3. Thời gian đặt phải ở tương lai.
-        LocalDateTime now = LocalDateTime.now(
-                ZoneId.of("Asia/Ho_Chi_Minh")
-        );
+        // Thời gian đặt phải ở tương lai.
+        LocalDateTime now = businessTime.now();
 
         if (!scheduledTime.isAfter(now)) {
-                return false;
+            return false;
         }
 
-        // 4. Tính thời gian kết thúc dịch vụ.
-        LocalDateTime endTime =
-                scheduledTime.plusMinutes(durationMinutes);
+        // Tính thời gian kết thúc dịch vụ.
+        LocalDateTime endTime = scheduledTime.plusMinutes(durationMinutes);
 
         // Không cho phép lịch kéo dài sang ngày khác.
         if (!scheduledTime.toLocalDate()
                 .equals(endTime.toLocalDate())) {
-                return false;
+            return false;
         }
 
-        // 5. Đảm bảo có lịch làm việc cho 7 ngày.
+        // Đảm bảo có lịch làm việc cho 7 ngày.
         ensureDefaultWorkingHours(provider);
 
         int dayOfWeek = scheduledTime.getDayOfWeek().getValue();
 
-        ProviderWorkingHour workingHour =
-                providerWorkingHourRepository
-                        .findByProvider_ProfileIdAndDayOfWeek(
-                                provider.getProfileId(),
-                                dayOfWeek
-                        )
-                        .orElse(null);
+        ProviderWorkingHour workingHour = providerWorkingHourRepository
+                .findByProvider_ProfileIdAndDayOfWeek(
+                        provider.getProfileId(),
+                        dayOfWeek)
+                .orElse(null);
 
         if (workingHour == null) {
-                return false;
+            return false;
         }
 
-        // 6. Không nhận lịch vào ngày nghỉ.
+        // Không nhận lịch vào ngày nghỉ.
         if (Boolean.TRUE.equals(workingHour.getIsClosed())) {
-                return false;
+            return false;
         }
 
         LocalTime openTime = workingHour.getOpenTime();
         LocalTime closeTime = workingHour.getCloseTime();
 
         if (openTime == null || closeTime == null) {
-                return false;
+            return false;
         }
 
-        // 7. Toàn bộ thời lượng dịch vụ phải nằm trong giờ làm việc.
+        // Toàn bộ thời lượng dịch vụ phải nằm trong giờ làm việc.
         LocalTime start = scheduledTime.toLocalTime();
         LocalTime end = endTime.toLocalTime();
 
         return !start.isBefore(openTime)
                 && !end.isAfter(closeTime);
-        }
+    }
 
-
-    
-        @Transactional
-        public AvailableSlotsResponseDTO getAvailableSlots(
-                Long userId,
-                LocalDate date,
-                Integer durationMinutes
-        ) {
+    @Transactional
+    public AvailableSlotsResponseDTO getAvailableSlots(
+            Long userId,
+            LocalDate date,
+            Integer durationMinutes) {
         if (date == null || durationMinutes == null || durationMinutes <= 0) {
-                throw new IllegalArgumentException(
-                        "Ngày hoặc thời lượng không hợp lệ"
-                );
+            throw new IllegalArgumentException(
+                    "Ngày hoặc thời lượng không hợp lệ");
         }
 
         ProviderProfile provider = getOrganizationProvider(userId);
 
         List<String> availableSlots = new ArrayList<>();
 
-        LocalDateTime now = LocalDateTime.now(
-                ZoneId.of("Asia/Ho_Chi_Minh")
-        );
+        LocalDateTime now = businessTime.now();
 
         if (date.isBefore(now.toLocalDate())
                 || !"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
 
-                return new AvailableSlotsResponseDTO(
-                        date, durationMinutes, availableSlots
-                );
+            return new AvailableSlotsResponseDTO(
+                    date, durationMinutes, availableSlots);
         }
 
         ensureDefaultWorkingHours(provider);
 
-        ProviderWorkingHour workingHour =
-                providerWorkingHourRepository
-                        .findByProvider_ProfileIdAndDayOfWeek(
-                                provider.getProfileId(),
-                                date.getDayOfWeek().getValue()
-                        )
-                        .orElse(null);
+        ProviderWorkingHour workingHour = providerWorkingHourRepository
+                .findByProvider_ProfileIdAndDayOfWeek(
+                        provider.getProfileId(),
+                        date.getDayOfWeek().getValue())
+                .orElse(null);
 
         if (workingHour == null
                 || Boolean.TRUE.equals(workingHour.getIsClosed())
                 || workingHour.getOpenTime() == null
                 || workingHour.getCloseTime() == null) {
 
-                return new AvailableSlotsResponseDTO(
-                        date, durationMinutes, availableSlots
-                );
+            return new AvailableSlotsResponseDTO(
+                    date, durationMinutes, availableSlots);
         }
 
         LocalTime openTime = workingHour.getOpenTime();
@@ -448,31 +408,28 @@ public class ProviderWorkingHourService {
 
         for (int minute = 8 * 60; minute <= 23 * 60; minute += 30) {
 
-                LocalTime startTime = LocalTime.of(
-                        minute / 60,
-                        minute % 60
-                );
+            LocalTime startTime = LocalTime.of(
+                    minute / 60,
+                    minute % 60);
 
-                LocalDateTime start = date.atTime(startTime);
-                LocalDateTime end = start.plusMinutes(durationMinutes);
+            LocalDateTime start = date.atTime(startTime);
+            LocalDateTime end = start.plusMinutes(durationMinutes);
 
-                if (!start.isAfter(now)
-                        || !end.toLocalDate().equals(date)
-                        || startTime.isBefore(openTime)
-                        || end.toLocalTime().isAfter(closeTime)) {
+            if (!start.isAfter(now)
+                    || !end.toLocalDate().equals(date)
+                    || startTime.isBefore(openTime)
+                    || end.toLocalTime().isAfter(closeTime)) {
                 continue;
-                }
+            }
 
-                availableSlots.add(startTime.toString());
+            availableSlots.add(startTime.toString());
         }
 
         return new AvailableSlotsResponseDTO(
                 date,
                 durationMinutes,
-                availableSlots
-        );
-        }
-
+                availableSlots);
+    }
 
     /**
      * Đảm bảo provider luôn có đủ lịch 7 ngày.
@@ -481,11 +438,9 @@ public class ProviderWorkingHourService {
      */
     private void ensureDefaultWorkingHours(ProviderProfile provider) {
 
-        List<ProviderWorkingHour> existingHours =
-                providerWorkingHourRepository
-                        .findByProvider_ProfileIdOrderByDayOfWeekAsc(
-                                provider.getProfileId()
-                        );
+        List<ProviderWorkingHour> existingHours = providerWorkingHourRepository
+                .findByProvider_ProfileIdOrderByDayOfWeekAsc(
+                        provider.getProfileId());
 
         List<ProviderWorkingHour> newHours = new ArrayList<>();
 
@@ -494,21 +449,18 @@ public class ProviderWorkingHourService {
             int currentDay = day;
 
             boolean exists = existingHours.stream()
-                    .anyMatch(hour ->
-                            hour.getDayOfWeek() != null
-                                    && hour.getDayOfWeek() == currentDay
-                    );
+                    .anyMatch(hour -> hour.getDayOfWeek() != null
+                            && hour.getDayOfWeek() == currentDay);
 
             if (!exists) {
 
-                ProviderWorkingHour workingHour =
-                        ProviderWorkingHour.builder()
-                                .provider(provider)
-                                .dayOfWeek(day)
-                                .openTime(DEFAULT_OPEN_TIME)
-                                .closeTime(DEFAULT_CLOSE_TIME)
-                                .isClosed(false)
-                                .build();
+                ProviderWorkingHour workingHour = ProviderWorkingHour.builder()
+                        .provider(provider)
+                        .dayOfWeek(day)
+                        .openTime(DEFAULT_OPEN_TIME)
+                        .closeTime(DEFAULT_CLOSE_TIME)
+                        .isClosed(false)
+                        .build();
 
                 newHours.add(workingHour);
             }
@@ -526,31 +478,24 @@ public class ProviderWorkingHourService {
 
         ProviderProfile provider = providerProfileRepository
                 .findByUserId(userId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Không tìm thấy hồ sơ nhà cung cấp"
-                        )
-                );
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy hồ sơ nhà cung cấp"));
 
         if (!"ORGANIZATION".equalsIgnoreCase(
-                provider.getProviderType()
-        )) {
+                provider.getProviderType())) {
             throw new IllegalStateException(
-                    "Lịch hoạt động chỉ áp dụng cho nhà cung cấp tập thể"
-            );
+                    "Lịch hoạt động chỉ áp dụng cho nhà cung cấp tập thể");
         }
 
         return provider;
     }
 
     private void validateWorkingHour(
-            ProviderWorkingHourRequestDTO item
-    ) {
+            ProviderWorkingHourRequestDTO item) {
 
         if (item == null) {
             throw new IllegalArgumentException(
-                    "Thông tin lịch hoạt động không hợp lệ"
-            );
+                    "Thông tin lịch hoạt động không hợp lệ");
         }
 
         if (item.getDayOfWeek() == null
@@ -558,14 +503,12 @@ public class ProviderWorkingHourService {
                 || item.getDayOfWeek() > 7) {
 
             throw new IllegalArgumentException(
-                    "Ngày trong tuần phải từ 1 đến 7"
-            );
+                    "Ngày trong tuần phải từ 1 đến 7");
         }
 
         if (item.getIsClosed() == null) {
             throw new IllegalArgumentException(
-                    "Trạng thái ngày hoạt động không được để trống"
-            );
+                    "Trạng thái ngày hoạt động không được để trống");
         }
 
         // Ngày nghỉ thì không cần openTime / closeTime
@@ -577,14 +520,12 @@ public class ProviderWorkingHourService {
                 || item.getCloseTime() == null) {
 
             throw new IllegalArgumentException(
-                    "Ngày hoạt động phải có giờ mở cửa và giờ đóng cửa"
-            );
+                    "Ngày hoạt động phải có giờ mở cửa và giờ đóng cửa");
         }
 
         if (!item.getOpenTime().isBefore(item.getCloseTime())) {
             throw new IllegalArgumentException(
-                    "Giờ mở cửa phải trước giờ đóng cửa"
-            );
+                    "Giờ mở cửa phải trước giờ đóng cửa");
         }
     }
 
@@ -592,8 +533,7 @@ public class ProviderWorkingHourService {
      * Chuyển Entity -> DTO.
      */
     private ProviderWorkingHourResponseDTO toResponseDTO(
-            ProviderWorkingHour workingHour
-    ) {
+            ProviderWorkingHour workingHour) {
 
         return ProviderWorkingHourResponseDTO.builder()
                 .workingHourId(workingHour.getWorkingHourId())

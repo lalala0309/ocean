@@ -1,3 +1,4 @@
+import { formatBookingScheduledTime } from "../../../utils/dateTime";
 import {
     AlertCircle,
     Ban,
@@ -424,18 +425,7 @@ const ComplaintDetail = ({
 
                                 <div className="font-bold text-navy">
                                     {booking?.scheduledTime
-                                        ? new Date(
-                                            booking.scheduledTime
-                                        ).toLocaleString(
-                                            "vi-VN",
-                                            {
-                                                day: "2-digit",
-                                                month: "2-digit",
-                                                year: "numeric",
-                                                hour: "2-digit",
-                                                minute: "2-digit",
-                                            }
-                                        )
+                                        ? formatBookingScheduledTime(booking.scheduledTime, booking.bookingType)
                                         : "-"}
                                 </div>
                             </div>

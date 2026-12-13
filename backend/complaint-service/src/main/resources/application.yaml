@@ -1,29 +1,29 @@
 server:
-  port: 8088
-  address: 0.0.0.0
+  port: ${SERVER_PORT:8088}
+  address: ${SERVER_ADDRESS:0.0.0.0}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: COMPLAINT-SERVICE
+    name: ${SPRING_APPLICATION_NAME:COMPLAINT-SERVICE}
 
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:10MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:10MB}
 
   web:
     resources:
       static-locations:
         - classpath:/static/
-        - file:./
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+
     hikari:
       pool-name: ComplaintServicePool
       minimum-idle: ${DB_POOL_MIN_IDLE:2}
@@ -42,12 +42,14 @@ spring:
         connection-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}
         time-to-live: ${FEIGN_CONNECTION_TTL:300}
         time-to-live-unit: seconds
+
         hc5:
           enabled: true
           connection-request-timeout: ${FEIGN_POOL_WAIT_TIMEOUT:3}
           connection-request-timeout-unit: seconds
           socket-timeout: ${FEIGN_SOCKET_TIMEOUT:30}
           socket-timeout-unit: seconds
+
       client:
         config:
           default:
@@ -57,8 +59,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate
-    show-sql: false
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: ${JPA_SHOW_SQL:false}
 
   devtools:
     restart:
@@ -66,18 +68,7 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration-ms: 86400000
-
-# eureka:
-#   client:
-#     register-with-eureka: true
-#     fetch-registry: true
-#     service-url:
-#       defaultZone: ${EUREKA_URL}
-
-#   instance:
-#     prefer-ip-address: true
-#     instance-id: ${spring.application.name}:${server.port}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 eureka:
   client:
@@ -100,7 +91,6 @@ app:
     internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
     outbox-delay-ms: ${NOTIFICATION_OUTBOX_DELAY_MS:5000}
 
-
 ocean:
   deletion:
     internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}
@@ -110,6 +100,7 @@ management:
     web:
       exposure:
         include: health
+
   endpoint:
     health:
       probes:

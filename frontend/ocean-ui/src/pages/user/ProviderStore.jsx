@@ -1,3 +1,4 @@
+import { parseApiTimestamp } from "../../utils/dateTime";
 
 import {
     ArrowLeft,
@@ -1303,18 +1304,14 @@ export default function ProviderStore() {
         if (sort === "newest") {
             sorted.sort((a, b) => {
                 const dateA =
-                    new Date(
-                        a.createdAt ??
+                    parseApiTimestamp(a.createdAt ??
                         a.createdDate ??
-                        0
-                    ).getTime() || 0;
+                        0) || 0;
 
                 const dateB =
-                    new Date(
-                        b.createdAt ??
+                    parseApiTimestamp(b.createdAt ??
                         b.createdDate ??
-                        0
-                    ).getTime() || 0;
+                        0) || 0;
 
                 return (
                     dateB - dateA ||
@@ -1387,18 +1384,14 @@ export default function ProviderStore() {
         if (sort === "newest") {
             items.sort((a, b) => {
                 const dateA =
-                    new Date(
-                        a.createdAt ??
+                    parseApiTimestamp(a.createdAt ??
                         a.createdDate ??
-                        0
-                    ).getTime() || 0;
+                        0) || 0;
 
                 const dateB =
-                    new Date(
-                        b.createdAt ??
+                    parseApiTimestamp(b.createdAt ??
                         b.createdDate ??
-                        0
-                    ).getTime() || 0;
+                        0) || 0;
 
                 return (
                     dateB - dateA ||

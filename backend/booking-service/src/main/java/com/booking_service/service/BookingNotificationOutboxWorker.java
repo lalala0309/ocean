@@ -5,151 +5,105 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
-
 import org.springframework.scheduling.annotation.Scheduled;
-
 import org.springframework.stereotype.Service;
 
 import com.booking_service.client.NotificationClient;
-
+import com.booking_service.config.BusinessTime;
 import com.booking_service.dto.notification.NotificationActionUpdateRequestDTO;
 import com.booking_service.dto.notification.NotificationEventRequestDTO;
-
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingNotificationOutbox;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.BookingType;
-
 import com.booking_service.repository.BookingRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookingNotificationOutboxWorker {
 
-    private static final String
-            NOTIFICATION_ACTION_COMPLETED =
-                    "NOTIFICATION_ACTION_COMPLETED";
+    // Nguồn thời gian nghiệp vụ và chuyển đổi thời điểm lưu trữ.
+    private final BusinessTime businessTime;
 
+    private static final String NOTIFICATION_ACTION_COMPLETED = "NOTIFICATION_ACTION_COMPLETED";
 
-    private final BookingOutboxClaimService
-            claimService;
+    private final BookingOutboxClaimService claimService;
 
-    private final BookingOutboxStateService
-            stateService;
+    private final BookingOutboxStateService stateService;
 
-    private final NotificationClient
-            notificationClient;
+    private final NotificationClient notificationClient;
 
-    private final BookingRepository
-            bookingRepository;
+    private final BookingRepository bookingRepository;
 
-
-    @Value(
-            "${notification.internal-service-key}"
-    )
+    @Value("${notification.internal-service-key}")
     private String internalServiceKey;
 
-
-    @Value(
-            "${notification.outbox.batch-size:30}"
-    )
+    @Value("${notification.outbox.batch-size:30}")
     private int batchSize;
 
-
-    @Value(
-            "${notification.outbox.max-attempts:8}"
-    )
+    @Value("${notification.outbox.max-attempts:8}")
     private int maxAttempts;
 
-
-    @Value(
-            "${notification.outbox.stale-seconds:120}"
-    )
+    @Value("${notification.outbox.stale-seconds:120}")
     private long staleSeconds;
-
 
     // =========================================================
     // POLLING
     // =========================================================
 
-    @Scheduled(
-            fixedDelayString =
-                    "${notification.outbox.poll-delay-ms:2000}"
-    )
+    @Scheduled(fixedDelayString = "${notification.outbox.poll-delay-ms:2000}")
     public void process() {
 
         recoverStaleEvents();
 
+        List<BookingNotificationOutbox> events = claimService.claimBatch(
+                batchSize);
 
-        List<BookingNotificationOutbox> events =
-                claimService.claimBatch(
-                        batchSize
-                );
-
-
-        for (
-                BookingNotificationOutbox event
-                : events
-        ) {
+        for (BookingNotificationOutbox event : events) {
 
             processOne(
-                    event
-            );
+                    event);
         }
     }
-
 
     // =========================================================
     // PROCESS ONE
     // =========================================================
 
     private void processOne(
-            BookingNotificationOutbox event
-    ) {
+            BookingNotificationOutbox event) {
 
         // =====================================================
         // 1. CHECK REMINDER
         // =====================================================
 
-        if (
-                isReminder(
-                        event
-                )
+        if (isReminder(
+                event)
                 &&
                 !isReminderStillValid(
-                        event
-                )
-        ) {
+                        event)) {
 
             try {
 
                 stateService.markCancelled(
                         event.getOutboxId(),
-                        "Reminder không còn hợp lệ"
-                );
+                        "Reminder không còn hợp lệ");
 
-
-            } catch (
-                    Exception exception
-            ) {
+            } catch (Exception exception) {
 
                 log.error(
                         "Không thể CANCEL notification outbox"
                                 + " | outboxId={}",
                         event.getOutboxId(),
-                        exception
-                );
+                        exception);
             }
-
 
             return;
         }
-
 
         // =====================================================
         // 2. ACTION LIFECYCLE COMMAND
@@ -162,63 +116,48 @@ public class BookingNotificationOutboxWorker {
         // PENDING -> COMPLETED
         // =====================================================
 
-        if (
-                NOTIFICATION_ACTION_COMPLETED
-                        .equals(
-                                event.getEventType()
-                        )
-        ) {
+        if (NOTIFICATION_ACTION_COMPLETED
+                .equals(
+                        event.getEventType())) {
 
             processActionCompletion(
-                    event
-            );
+                    event);
 
             return;
         }
-
 
         // =====================================================
         // 3. NORMAL NOTIFICATION EVENT
         // =====================================================
 
-        NotificationEventRequestDTO request =
-                NotificationEventRequestDTO
-                        .builder()
+        NotificationEventRequestDTO request = NotificationEventRequestDTO
+                .builder()
 
-                        .eventId(
-                                event.getEventId()
-                        )
+                .eventId(
+                        event.getEventId())
 
-                        .sourceService(
-                                "BOOKING_SERVICE"
-                        )
+                .sourceService(
+                        "BOOKING_SERVICE")
 
-                        .recipientUserId(
-                                event.getRecipientUserId()
-                        )
+                .recipientUserId(
+                        event.getRecipientUserId())
 
-                        .eventType(
-                                event.getEventType()
-                        )
+                .eventType(
+                        event.getEventType())
 
-                        .referenceType(
-                                "BOOKING"
-                        )
+                .referenceType(
+                        "BOOKING")
 
-                        .referenceId(
-                                event.getBookingId()
-                        )
+                .referenceId(
+                        event.getBookingId())
 
-                        .occurredAt(
-                                event.getOccurredAt()
-                        )
+                .occurredAt(
+                        event.getOccurredAt())
 
-                        .data(
-                                event.getPayload()
-                        )
+                .data(
+                        event.getPayload())
 
-                        .build();
-
+                .build();
 
         // =====================================================
         // 4. SEND TO NOTIFICATION SERVICE
@@ -228,35 +167,25 @@ public class BookingNotificationOutboxWorker {
 
             notificationClient.sendEvent(
                     internalServiceKey,
-                    request
-            );
+                    request);
 
-
-        } catch (
-                Exception exception
-        ) {
+        } catch (Exception exception) {
 
             try {
 
                 stateService.markFailed(
                         event.getOutboxId(),
                         exception.getMessage(),
-                        maxAttempts
-                );
+                        maxAttempts);
 
-
-            } catch (
-                    Exception stateException
-            ) {
+            } catch (Exception stateException) {
 
                 log.error(
                         "Không thể cập nhật trạng thái FAILED"
                                 + " | outboxId={}",
                         event.getOutboxId(),
-                        stateException
-                );
+                        stateException);
             }
-
 
             log.warn(
                     "Notification FAILED"
@@ -271,13 +200,10 @@ public class BookingNotificationOutboxWorker {
 
                     event.getEventType(),
 
-                    exception.getMessage()
-            );
-
+                    exception.getMessage());
 
             return;
         }
-
 
         // =====================================================
         // 5. MARK NORMAL EVENT SENT
@@ -298,9 +224,7 @@ public class BookingNotificationOutboxWorker {
         try {
 
             stateService.markSent(
-                    event.getOutboxId()
-            );
-
+                    event.getOutboxId());
 
             log.info(
                     "Notification SENT"
@@ -312,13 +236,9 @@ public class BookingNotificationOutboxWorker {
 
                     event.getBookingId(),
 
-                    event.getEventType()
-            );
+                    event.getEventType());
 
-
-        } catch (
-                Exception exception
-        ) {
+        } catch (Exception exception) {
 
             log.error(
                     "Notification đã gửi nhưng "
@@ -330,69 +250,50 @@ public class BookingNotificationOutboxWorker {
 
                     event.getEventId(),
 
-                    exception
-            );
+                    exception);
         }
     }
-
 
     // =========================================================
     // PROCESS ACTION COMPLETION
     // =========================================================
 
     private void processActionCompletion(
-            BookingNotificationOutbox event
-    ) {
+            BookingNotificationOutbox event) {
 
-        Map<String, Object> payload =
-                event.getPayload();
+        Map<String, Object> payload = event.getPayload();
 
+        String notificationType = getPayloadString(
+                payload,
+                "notificationType");
 
-        String notificationType =
-                getPayloadString(
-                        payload,
-                        "notificationType"
-                );
-
-
-        String actionType =
-                getPayloadString(
-                        payload,
-                        "actionType"
-                );
-
+        String actionType = getPayloadString(
+                payload,
+                "actionType");
 
         // =====================================================
         // VALIDATE PAYLOAD
         // =====================================================
 
-        if (
-                notificationType == null
+        if (notificationType == null
                 ||
-                actionType == null
-        ) {
+                actionType == null) {
 
             try {
 
                 stateService.markFailed(
                         event.getOutboxId(),
                         "Action outbox thiếu notificationType hoặc actionType",
-                        maxAttempts
-                );
+                        maxAttempts);
 
-
-            } catch (
-                    Exception stateException
-            ) {
+            } catch (Exception stateException) {
 
                 log.error(
                         "Không thể mark FAILED action outbox"
                                 + " | outboxId={}",
                         event.getOutboxId(),
-                        stateException
-                );
+                        stateException);
             }
-
 
             log.warn(
                     "Action outbox payload không hợp lệ"
@@ -401,44 +302,34 @@ public class BookingNotificationOutboxWorker {
 
                     event.getOutboxId(),
 
-                    event.getBookingId()
-            );
-
+                    event.getBookingId());
 
             return;
         }
-
 
         // =====================================================
         // BUILD REQUEST
         // =====================================================
 
-        NotificationActionUpdateRequestDTO request =
-                NotificationActionUpdateRequestDTO
-                        .builder()
+        NotificationActionUpdateRequestDTO request = NotificationActionUpdateRequestDTO
+                .builder()
 
-                        .recipientUserId(
-                                event.getRecipientUserId()
-                        )
+                .recipientUserId(
+                        event.getRecipientUserId())
 
-                        .notificationType(
-                                notificationType
-                        )
+                .notificationType(
+                        notificationType)
 
-                        .referenceType(
-                                "BOOKING"
-                        )
+                .referenceType(
+                        "BOOKING")
 
-                        .referenceId(
-                                event.getBookingId()
-                        )
+                .referenceId(
+                        event.getBookingId())
 
-                        .actionType(
-                                actionType
-                        )
+                .actionType(
+                        actionType)
 
-                        .build();
-
+                .build();
 
         // =====================================================
         // SEND ACTION COMMAND
@@ -449,13 +340,9 @@ public class BookingNotificationOutboxWorker {
             notificationClient
                     .completeAction(
                             internalServiceKey,
-                            request
-                    );
+                            request);
 
-
-        } catch (
-                Exception exception
-        ) {
+        } catch (Exception exception) {
 
             try {
 
@@ -470,22 +357,16 @@ public class BookingNotificationOutboxWorker {
                 stateService.markFailed(
                         event.getOutboxId(),
                         exception.getMessage(),
-                        maxAttempts
-                );
+                        maxAttempts);
 
-
-            } catch (
-                    Exception stateException
-            ) {
+            } catch (Exception stateException) {
 
                 log.error(
                         "Không thể cập nhật FAILED action outbox"
                                 + " | outboxId={}",
                         event.getOutboxId(),
-                        stateException
-                );
+                        stateException);
             }
-
 
             log.warn(
                     "Notification action update FAILED"
@@ -503,13 +384,10 @@ public class BookingNotificationOutboxWorker {
 
                     actionType,
 
-                    exception.getMessage()
-            );
-
+                    exception.getMessage());
 
             return;
         }
-
 
         // =====================================================
         // MARK ACTION OUTBOX SENT
@@ -518,9 +396,7 @@ public class BookingNotificationOutboxWorker {
         try {
 
             stateService.markSent(
-                    event.getOutboxId()
-            );
-
+                    event.getOutboxId());
 
             log.info(
                     "Notification action COMPLETED sent"
@@ -535,13 +411,9 @@ public class BookingNotificationOutboxWorker {
 
                     notificationType,
 
-                    actionType
-            );
+                    actionType);
 
-
-        } catch (
-                Exception exception
-        ) {
+        } catch (Exception exception) {
 
             /*
              * Notification Service đã update thành công
@@ -568,11 +440,9 @@ public class BookingNotificationOutboxWorker {
 
                     event.getEventId(),
 
-                    exception
-            );
+                    exception);
         }
     }
-
 
     // =========================================================
     // PAYLOAD HELPER
@@ -580,55 +450,40 @@ public class BookingNotificationOutboxWorker {
 
     private String getPayloadString(
             Map<String, Object> payload,
-            String key
-    ) {
+            String key) {
 
-        if (
-                payload == null
+        if (payload == null
                 ||
-                key == null
-        ) {
+                key == null) {
 
             return null;
         }
 
+        Object value = payload.get(
+                key);
 
-        Object value =
-                payload.get(
-                        key
-                );
-
-
-        if (
-                value == null
-        ) {
+        if (value == null) {
 
             return null;
         }
 
-
-        String text =
-                value
-                        .toString()
-                        .trim();
-
+        String text = value
+                .toString()
+                .trim();
 
         return text.isBlank()
                 ? null
                 : text;
     }
 
-
     // =========================================================
     // IS REMINDER
     // =========================================================
 
-
-        private boolean isReminder(
-                BookingNotificationOutbox event
-        ) {
+    private boolean isReminder(
+            BookingNotificationOutbox event) {
         if (event == null || event.getEventType() == null) {
-                return false;
+            return false;
         }
 
         String eventType = event.getEventType();
@@ -638,50 +493,36 @@ public class BookingNotificationOutboxWorker {
                 || "BOOKING_REMINDER_SOON".equals(eventType)
                 || "PROVIDER_BOOKING_REMINDER_SOON".equals(eventType)
                 || "PROVIDER_STAFF_REMINDER_SOON".equals(eventType)
-                
+
                 // Tương thích các bản ghi cũ chưa xử lý.
                 || "BOOKING_REMINDER_TOMORROW".equals(eventType);
-        }
-
-
+    }
 
     // =========================================================
     // VALIDATE REMINDER
     // =========================================================
 
     private boolean isReminderStillValid(
-            BookingNotificationOutbox event
-    ) {
+            BookingNotificationOutbox event) {
 
-        Booking booking =
-                bookingRepository
-                        .findById(
-                                event.getBookingId()
-                        )
-                        .orElse(
-                                null
-                        );
+        Booking booking = bookingRepository
+                .findById(
+                        event.getBookingId())
+                .orElse(
+                        null);
 
-
-        if (
-                booking == null
-        ) {
+        if (booking == null) {
 
             return false;
         }
-
 
         /*
          * Chỉ Scheduled mới có reminder.
          */
-        if (
-                booking.getBookingType()
-                != BookingType.SCHEDULED
-        ) {
+        if (booking.getBookingType() != BookingType.SCHEDULED) {
 
             return false;
         }
-
 
         /*
          * Reminder chỉ gửi khi booking
@@ -699,72 +540,49 @@ public class BookingNotificationOutboxWorker {
          * REJECTED
          * BOOM
          */
-        if (
-                booking.getStatus()
-                != BookingStatus.CONFIRMED
-        ) {
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
 
             return false;
         }
 
-
-        if (
-                booking.getScheduledTime()
-                == null
-        ) {
+        if (booking.getScheduledTime() == null) {
 
             return false;
         }
 
-
-        if (
-                event.getPayload()
-                == null
-        ) {
+        if (event.getPayload() == null) {
 
             return false;
         }
 
+        Object expectedScheduledTime = event.getPayload()
+                .get(
+                        "scheduledTime");
 
-        Object expectedScheduledTime =
-                event.getPayload()
-                        .get(
-                                "scheduledTime"
-                        );
-
-
-        if (
-                expectedScheduledTime
-                == null
-        ) {
+        if (expectedScheduledTime == null) {
 
             return false;
         }
-
 
         /*
          * Booking đã đổi lịch.
          *
          * Reminder cũ không được gửi.
          */
-        if (
-                !booking.getScheduledTime()
-                        .toString()
-                        .equals(
-                                expectedScheduledTime
-                                        .toString()
-                        )
-        ) {
+        if (!booking.getScheduledTime()
+                .toString()
+                .equals(
+                        expectedScheduledTime
+                                .toString())) {
 
             return false;
         }
 
-
         LocalDateTime now = LocalDateTime.now();
 
         // Không gửi khi lịch hẹn đã bắt đầu hoặc đã qua.
-        if (!now.isBefore(booking.getScheduledTime())) {
-                return false;
+        if (!now.isBefore(businessTime.toStorageTime(booking.getScheduledTime()))) {
+            return false;
         }
 
         // Không gửi lời nhắc quá muộn.
@@ -780,15 +598,13 @@ public class BookingNotificationOutboxWorker {
         LocalDateTime reminderTime = event.getAvailableAt();
 
         if (reminderTime == null) {
-                return false;
+            return false;
         }
 
-        LocalDateTime latestAllowedTime =
-                reminderTime.plusMinutes(10);
+        LocalDateTime latestAllowedTime = reminderTime.plusMinutes(10);
 
         return !now.isAfter(latestAllowedTime);
     }
-
 
     // =========================================================
     // RECOVER STALE
@@ -796,28 +612,19 @@ public class BookingNotificationOutboxWorker {
 
     private void recoverStaleEvents() {
 
-        LocalDateTime cutoff =
-                LocalDateTime.now()
-                        .minusSeconds(
-                                staleSeconds
-                        );
+        LocalDateTime cutoff = LocalDateTime.now()
+                .minusSeconds(
+                        staleSeconds);
 
+        int recovered = claimService
+                .recoverStale(
+                        cutoff);
 
-        int recovered =
-                claimService
-                        .recoverStale(
-                                cutoff
-                        );
-
-
-        if (
-                recovered > 0
-        ) {
+        if (recovered > 0) {
 
             log.warn(
                     "Recovered {} stale outbox events",
-                    recovered
-            );
+                    recovered);
         }
     }
 }

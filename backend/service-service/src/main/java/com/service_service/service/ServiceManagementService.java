@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.service_service.config.BusinessTime;
 import com.service_service.dto.ServiceDiscountSummaryDTO;
 import com.service_service.dto.ServiceImageDTO;
 import com.service_service.dto.ServiceRecommendationDTO;
@@ -32,6 +33,9 @@ import lombok.RequiredArgsConstructor;
 public class ServiceManagementService {
 
     private final ServiceRepository serviceRepository;
+
+    // Đồng hồ nghiệp vụ giảm giá.
+    private final BusinessTime businessTime;
     private final ServiceCategoryRepository serviceCategoryRepository;
     private final ServiceImageRepository serviceImageRepository;
     private final FileUploadService fileUploadService;
@@ -154,8 +158,7 @@ public class ServiceManagementService {
                         + ", hasDiscount="
                         + discountSummary.getHasDiscount()
                         + ", discountEndAt="
-                        + discountSummary.getDiscountEndAt()
-        );
+                        + discountSummary.getDiscountEndAt());
 
         System.out.println(
                 "DISCOUNT SUMMARY => serviceId="
@@ -287,7 +290,7 @@ public class ServiceManagementService {
 
                 .discountedMinPrice(
                         discountSummary.getDiscountedMinPrice())
-                .discountEndAt( discountSummary.getDiscountEndAt())
+                .discountEndAt(discountSummary.getDiscountEndAt())
                 .isActive(s.getIsActive())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())
@@ -538,7 +541,8 @@ public class ServiceManagementService {
          */
         Map<Long, com.service_service.entity.Service> uniqueServices = new LinkedHashMap<>();
 
-        for (com.service_service.entity.Service service : serviceRepository.findServicesHavingEffectiveDiscount()) {
+        for (com.service_service.entity.Service service : serviceRepository
+                .findServicesHavingEffectiveDiscount(businessTime.now())) {
 
             if (service == null
                     || service.getServiceId() == null

@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.search_service.client.ProviderClient;
 import com.search_service.client.RecommendationClient;
 import com.search_service.client.ServiceClient;
+import com.search_service.config.BusinessTime;
 import com.search_service.dto.InteractionSignalRequestDTO;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.SearchHistoryResponseDTO;
@@ -47,11 +49,11 @@ import com.search_service.dto.external.ServiceSearchSuggestionDTO;
 import com.search_service.entity.PopularSearch;
 import com.search_service.entity.SearchHistory;
 import com.search_service.entity.SearchHistoryFilter;
+import com.search_service.event.SearchHistoryEvent;
 import com.search_service.repository.PopularSearchRepository;
 import com.search_service.repository.SearchHistoryFilterRepository;
 import com.search_service.repository.SearchHistoryRepository;
-import org.springframework.context.ApplicationEventPublisher;
-import com.search_service.event.SearchHistoryEvent;
+
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,6 +74,7 @@ public class SearchService {
     private final SearchHistoryFilterRepository searchHistoryFilterRepository;
     private final PopularSearchRepository popularSearchRepository;
     private final SearchSuggestionCache searchSuggestionCache;
+    private final BusinessTime businessTime;
     private final ApplicationEventPublisher eventPublisher;
     @Value("${app.search.optimized-search-enabled:true}")
     private boolean optimizedSearchEnabled;
@@ -205,7 +208,6 @@ public class SearchService {
             }
         }
 
-
         // =====================================================
         // 4. LẤY DANH SÁCH DỊCH VỤ
         // =====================================================
@@ -214,69 +216,59 @@ public class SearchService {
         // nhà cung cấp phù hợp.
         if (hasProviderFilter
                 && (targetProviderIds == null
-                || targetProviderIds.isEmpty())) {
+                        || targetProviderIds.isEmpty())) {
 
-        services = Collections.emptyList();
+            services = Collections.emptyList();
 
         } else if (optimizedSearchEnabled
                 && hasKeyword
                 && !hasCategory) {
 
-        // Tận dụng cache tìm kiếm hiện có.
-        // Hỗ trợ cả từ khóa kết hợp khu vực.
-        services = loadOptimizedSearchServices(
-                request.getKeyword(),
-                targetProviderIds
-        );
+            // Tận dụng cache tìm kiếm hiện có.
+            // Hỗ trợ cả từ khóa kết hợp khu vực.
+            services = loadOptimizedSearchServices(
+                    request.getKeyword(),
+                    targetProviderIds);
 
         } else if (hasProviderFilter) {
 
-        // Giữ nguyên luồng cũ cho các trường hợp
-        // lọc danh mục hoặc không có từ khóa.
+            // Giữ nguyên luồng cũ cho các trường hợp
+            // lọc danh mục hoặc không có từ khóa.
 
-        List<ServiceCategoryProviderDTO> providerCategories =
-                serviceClient.getCategoriesByProviderIds(
-                        new ArrayList<>(targetProviderIds)
-                );
+            List<ServiceCategoryProviderDTO> providerCategories = serviceClient.getCategoriesByProviderIds(
+                    new ArrayList<>(targetProviderIds));
 
-        List<Long> categoryIds = providerCategories.stream()
-                .map(ServiceCategoryProviderDTO::getCategoryId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
+            List<Long> categoryIds = providerCategories.stream()
+                    .map(ServiceCategoryProviderDTO::getCategoryId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
 
-        if (categoryIds.isEmpty()) {
+            if (categoryIds.isEmpty()) {
 
                 services = Collections.emptyList();
 
-        } else {
+            } else {
 
-                List<ServiceResponseDTO> candidateServices =
-                        serviceClient.getServicesByCategoryIds(
-                                categoryIds
-                        );
+                List<ServiceResponseDTO> candidateServices = serviceClient.getServicesByCategoryIds(
+                        categoryIds);
 
                 Set<Long> allowedProviderIds = targetProviderIds;
 
                 services = candidateServices.stream()
                         .filter(Objects::nonNull)
-                        .filter(service ->
-                                service.getProviderId() != null
+                        .filter(service -> service.getProviderId() != null
                                 && allowedProviderIds.contains(
-                                        service.getProviderId()
-                                )
-                        )
+                                        service.getProviderId()))
                         .collect(Collectors.toList());
-        }
+            }
 
         } else {
 
-        services = serviceClient.searchServices(
-                new ServiceClient.SearchKeywordRequest(
-                        null,
-                        null
-                )
-        );
+            services = serviceClient.searchServices(
+                    new ServiceClient.SearchKeywordRequest(
+                            null,
+                            null));
         }
 
         services = services.stream()
@@ -561,27 +553,24 @@ public class SearchService {
                 shouldSaveHistory);
         if (shouldSaveHistory) {
 
-        try {
+            try {
 
                 eventPublisher.publishEvent(
 
                         new SearchHistoryEvent(
                                 request,
                                 userId,
-                                results.size()
-                        )
-                );
+                                results.size()));
 
-        } catch (Exception exception) {
+            } catch (Exception exception) {
 
                 log.warn(
                         "Cannot enqueue search history. userId={}",
                         userId,
-                        exception
-                );
-        }
+                        exception);
+            }
 
-        sendSearchInteraction();
+            sendSearchInteraction();
         }
 
         int page = request.getPage();
@@ -1046,7 +1035,7 @@ public class SearchService {
     }
 
     private void updatePopularSearch(String keyword, String category) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = businessTime.today();
         Optional<PopularSearch> existing = popularSearchRepository
                 .findByKeywordIgnoreCaseAndCategoryAndDateRecorded(keyword, category, today);
 
@@ -1346,243 +1335,194 @@ public class SearchService {
     // LỌC ỨNG VIÊN TRƯỚC KHI TẢI THÔNG TIN CHI TIẾT
     // =========================================================
 
+    private List<ServiceResponseDTO> loadOptimizedSearchServices(
+            String keyword,
+            Set<Long> allowedProviderIds) {
 
-private List<ServiceResponseDTO> loadOptimizedSearchServices(
-        String keyword,
-        Set<Long> allowedProviderIds
-) {
+        long startedAt = System.nanoTime();
 
-    long startedAt = System.nanoTime();
+        String normalizedKeyword = normalizeSearchText(keyword);
 
-    String normalizedKeyword =
-            normalizeSearchText(keyword);
+        // =====================================================
+        // 1. TÁI SỬ DỤNG NGUỒN DỮ LIỆU ĐÃ CACHE
+        // =====================================================
 
-    // =====================================================
-    // 1. TÁI SỬ DỤNG NGUỒN DỮ LIỆU ĐÃ CACHE
-    // =====================================================
+        SearchSuggestionCache.SearchSourceSnapshot snapshot = searchSuggestionCache.getSnapshot();
 
-    SearchSuggestionCache.SearchSourceSnapshot snapshot =
-            searchSuggestionCache.getSnapshot();
+        List<ServiceSearchSuggestionDTO> candidates = snapshot.services();
 
-    List<ServiceSearchSuggestionDTO> candidates =
-            snapshot.services();
+        Map<Long, ProviderSearchSuggestionDTO> providerMap = snapshot.providers();
 
-    Map<Long, ProviderSearchSuggestionDTO> providerMap =
-            snapshot.providers();
-
-    if (candidates.isEmpty()) {
-        return Collections.emptyList();
-    }
-
-    // =====================================================
-    // 2. CHUẨN HÓA TỪ KHÓA
-    // =====================================================
-
-    String[] keywordTokens =
-            normalizedKeyword.isEmpty()
-                    ? new String[0]
-                    : normalizedKeyword.split(" ");
-
-    Map<Long, String> normalizedProviderNames =
-            new HashMap<>();
-
-    Map<String, String> normalizedCategoryNames =
-            new HashMap<>();
-
-    Map<String, String> normalizedServiceNames =
-            new HashMap<>();
-
-    // =====================================================
-    // 3. LỌC DANH SÁCH DỊCH VỤ NHẸ
-    // =====================================================
-
-    List<Long> matchedServiceIds =
-            candidates.stream()
-
-                    .filter(Objects::nonNull)
-
-                    .filter(candidate ->
-                            candidate.serviceId() != null
-                                    && candidate.providerId() != null
-                    )
-
-                                    // Lọc khu vực trước khi xử lý từ khóa.
-                .filter(candidate ->
-                        allowedProviderIds == null
-                        || allowedProviderIds.contains(
-                                candidate.providerId()
-                        )
-                )
-
-                    .filter(candidate -> {
-
-                        String serviceName =
-                                normalizedServiceNames.computeIfAbsent(
-                                        candidate.name(),
-                                        this::normalizeSearchText
-                                );
-
-                        if (matchesSearchTokens(
-                                serviceName,
-                                keywordTokens
-                        )) {
-                            return true;
-                        }
-
-                        String categoryName =
-                                normalizedCategoryNames.computeIfAbsent(
-                                        candidate.categoryName(),
-                                        this::normalizeSearchText
-                                );
-
-                        if (matchesSearchTokens(
-                                categoryName,
-                                keywordTokens
-                        )) {
-                            return true;
-                        }
-
-                        String providerName =
-                                normalizedProviderNames.computeIfAbsent(
-
-                                        candidate.providerId(),
-
-                                        providerId -> {
-
-                                            ProviderSearchSuggestionDTO provider =
-                                                    providerMap.get(providerId);
-
-                                            return normalizeSearchText(
-                                                    provider != null
-                                                            ? provider.shopName()
-                                                            : null
-                                            );
-                                        }
-                                );
-
-                        return matchesSearchTokens(
-                                providerName,
-                                keywordTokens
-                        );
-                    })
-
-                    .map(ServiceSearchSuggestionDTO::serviceId)
-
-                    .distinct()
-
-                    .toList();
-
-    long filteredAt = System.nanoTime();
-
-    if (matchedServiceIds.isEmpty()) {
-        return Collections.emptyList();
-    }
-
-    // =====================================================
-    // 4. LẤY CHI TIẾT DỊCH VỤ PHÙ HỢP
-    // =====================================================
-
-    List<ServiceResponseDTO> matchedServices =
-            new ArrayList<>();
-
-    int batchSize = Math.max(
-            1,
-            Math.min(searchDetailBatchSize, 500)
-    );
-
-    for (
-            int start = 0;
-            start < matchedServiceIds.size();
-            start += batchSize
-    ) {
-
-        int end = Math.min(
-                start + batchSize,
-                matchedServiceIds.size()
-        );
-
-        List<Long> batchIds =
-                matchedServiceIds.subList(start, end);
-
-        List<ServiceResponseDTO> batchServices =
-                serviceClient.getSearchDetailsByIds(batchIds);
-
-        if (batchServices != null) {
-
-            matchedServices.addAll(batchServices);
+        if (candidates.isEmpty()) {
+            return Collections.emptyList();
         }
+
+        // =====================================================
+        // 2. CHUẨN HÓA TỪ KHÓA
+        // =====================================================
+
+        String[] keywordTokens = normalizedKeyword.isEmpty()
+                ? new String[0]
+                : normalizedKeyword.split(" ");
+
+        Map<Long, String> normalizedProviderNames = new HashMap<>();
+
+        Map<String, String> normalizedCategoryNames = new HashMap<>();
+
+        Map<String, String> normalizedServiceNames = new HashMap<>();
+
+        // =====================================================
+        // 3. LỌC DANH SÁCH DỊCH VỤ NHẸ
+        // =====================================================
+
+        List<Long> matchedServiceIds = candidates.stream()
+
+                .filter(Objects::nonNull)
+
+                .filter(candidate -> candidate.serviceId() != null
+                        && candidate.providerId() != null)
+
+                // Lọc khu vực trước khi xử lý từ khóa.
+                .filter(candidate -> allowedProviderIds == null
+                        || allowedProviderIds.contains(
+                                candidate.providerId()))
+
+                .filter(candidate -> {
+
+                    String serviceName = normalizedServiceNames.computeIfAbsent(
+                            candidate.name(),
+                            this::normalizeSearchText);
+
+                    if (matchesSearchTokens(
+                            serviceName,
+                            keywordTokens)) {
+                        return true;
+                    }
+
+                    String categoryName = normalizedCategoryNames.computeIfAbsent(
+                            candidate.categoryName(),
+                            this::normalizeSearchText);
+
+                    if (matchesSearchTokens(
+                            categoryName,
+                            keywordTokens)) {
+                        return true;
+                    }
+
+                    String providerName = normalizedProviderNames.computeIfAbsent(
+
+                            candidate.providerId(),
+
+                            providerId -> {
+
+                                ProviderSearchSuggestionDTO provider = providerMap.get(providerId);
+
+                                return normalizeSearchText(
+                                        provider != null
+                                                ? provider.shopName()
+                                                : null);
+                            });
+
+                    return matchesSearchTokens(
+                            providerName,
+                            keywordTokens);
+                })
+
+                .map(ServiceSearchSuggestionDTO::serviceId)
+
+                .distinct()
+
+                .toList();
+
+        long filteredAt = System.nanoTime();
+
+        if (matchedServiceIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // =====================================================
+        // 4. LẤY CHI TIẾT DỊCH VỤ PHÙ HỢP
+        // =====================================================
+
+        List<ServiceResponseDTO> matchedServices = new ArrayList<>();
+
+        int batchSize = Math.max(
+                1,
+                Math.min(searchDetailBatchSize, 500));
+
+        for (int start = 0; start < matchedServiceIds.size(); start += batchSize) {
+
+            int end = Math.min(
+                    start + batchSize,
+                    matchedServiceIds.size());
+
+            List<Long> batchIds = matchedServiceIds.subList(start, end);
+
+            List<ServiceResponseDTO> batchServices = serviceClient.getSearchDetailsByIds(batchIds);
+
+            if (batchServices != null) {
+
+                matchedServices.addAll(batchServices);
+            }
+        }
+
+        long detailsLoadedAt = System.nanoTime();
+
+        // =====================================================
+        // 5. KHÔI PHỤC THỨ TỰ KẾT QUẢ
+        // =====================================================
+
+        Map<Long, ServiceResponseDTO> serviceMap = matchedServices.stream()
+
+                .filter(Objects::nonNull)
+
+                .filter(service -> service.getServiceId() != null)
+
+                .collect(Collectors.toMap(
+
+                        ServiceResponseDTO::getServiceId,
+
+                        Function.identity(),
+
+                        (first, second) -> first));
+
+        List<ServiceResponseDTO> result = matchedServiceIds.stream()
+
+                .map(serviceMap::get)
+
+                .filter(Objects::nonNull)
+
+                .filter(service -> Boolean.TRUE.equals(
+                        service.getIsActive()))
+
+                .filter(service -> allowedProviderIds == null
+                        || allowedProviderIds.contains(
+                                service.getProviderId()))
+
+                .collect(Collectors.toList());
+
+        // =====================================================
+        // 6. GHI LOG HIỆU NĂNG
+        // =====================================================
+
+        log.info(
+                "Optimized search: candidates={}, matched={}, "
+                        + "returned={}, filterMs={}, detailMs={}, totalMs={}",
+
+                candidates.size(),
+
+                matchedServiceIds.size(),
+
+                result.size(),
+
+                (filteredAt - startedAt) / 1_000_000,
+
+                (detailsLoadedAt - filteredAt) / 1_000_000,
+
+                (System.nanoTime() - startedAt) / 1_000_000);
+
+        return result;
     }
-
-    long detailsLoadedAt = System.nanoTime();
-
-    // =====================================================
-    // 5. KHÔI PHỤC THỨ TỰ KẾT QUẢ
-    // =====================================================
-
-    Map<Long, ServiceResponseDTO> serviceMap =
-            matchedServices.stream()
-
-                    .filter(Objects::nonNull)
-
-                    .filter(service ->
-                            service.getServiceId() != null
-                    )
-
-                    .collect(Collectors.toMap(
-
-                            ServiceResponseDTO::getServiceId,
-
-                            Function.identity(),
-
-                            (first, second) -> first
-                    ));
-
-        List<ServiceResponseDTO> result =
-                matchedServiceIds.stream()
-
-                        .map(serviceMap::get)
-
-                        .filter(Objects::nonNull)
-
-                        .filter(service ->
-                                Boolean.TRUE.equals(
-                                        service.getIsActive()
-                                )
-                        )
-
-                        .filter(service ->
-                                allowedProviderIds == null
-                                || allowedProviderIds.contains(
-                                        service.getProviderId()
-                                )
-                        )
-
-                        .collect(Collectors.toList());
-
-    // =====================================================
-    // 6. GHI LOG HIỆU NĂNG
-    // =====================================================
-
-    log.info(
-            "Optimized search: candidates={}, matched={}, "
-                    + "returned={}, filterMs={}, detailMs={}, totalMs={}",
-
-            candidates.size(),
-
-            matchedServiceIds.size(),
-
-            result.size(),
-
-            (filteredAt - startedAt) / 1_000_000,
-
-            (detailsLoadedAt - filteredAt) / 1_000_000,
-
-            (System.nanoTime() - startedAt) / 1_000_000
-    );
-
-    return result;
-}
-
 
     private boolean matchesSearchTokens(
             String normalizedText,

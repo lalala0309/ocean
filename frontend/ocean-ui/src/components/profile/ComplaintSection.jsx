@@ -1,3 +1,4 @@
+import { parseApiTimestamp, formatApiDate, formatApiDateTime } from "../../utils/dateTime";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -57,20 +58,17 @@ const extractList = (value) => {
 };
 const dateValue = (value) => {
   if (!value) return 0;
-  const result = new Date(String(value).replace(" ", "T")).getTime();
+  const result = parseApiTimestamp(String(value).replace(" ", "T"));
   return Number.isFinite(result) ? result : 0;
 };
 const formatDate = (value) => {
   const ms = dateValue(value);
-  return ms ? new Date(ms).toLocaleDateString("vi-VN") : "Chưa có ngày";
+  return ms ? formatApiDate(ms) : "Chưa có ngày";
 };
 const formatDateTime = (value) => {
   const ms = dateValue(value);
   return ms
-    ? new Date(ms).toLocaleString("vi-VN", {
-        day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit", hour12: false,
-      })
+    ? formatApiDateTime(ms)
     : "Chưa có thời gian";
 };
 const matchesStatus = (status, filter) => {

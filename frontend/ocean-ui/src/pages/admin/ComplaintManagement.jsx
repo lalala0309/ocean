@@ -1,3 +1,4 @@
+import { formatApiDate, formatApiDateTime } from "../../utils/dateTime";
 import {
     AlertCircle,
     AlertTriangle,
@@ -101,15 +102,11 @@ const ComplaintManagement = () => {
         title: item.title,
 
         date: item.createdAt
-            ? new Date(
-                item.createdAt
-            ).toLocaleDateString("vi-VN")
+            ? formatApiDate(item.createdAt)
             : "-",
 
         received: item.createdAt
-            ? new Date(
-                item.createdAt
-            ).toLocaleString("vi-VN")
+            ? formatApiDateTime(item.createdAt)
             : "-",
 
         status:
@@ -254,11 +251,7 @@ const ComplaintManagement = () => {
                             providerReply
                                 ? {
                                     date: providerReply.createdAt
-                                        ? new Date(
-                                            providerReply.createdAt
-                                        ).toLocaleString(
-                                            "vi-VN"
-                                        )
+                                        ? formatApiDateTime(providerReply.createdAt)
                                         : "-",
 
                                     content:
@@ -276,11 +269,7 @@ const ComplaintManagement = () => {
                             staffReply
                                 ? {
                                     date: staffReply.createdAt
-                                        ? new Date(
-                                            staffReply.createdAt
-                                        ).toLocaleString(
-                                            "vi-VN"
-                                        )
+                                        ? formatApiDateTime(staffReply.createdAt)
                                         : "-",
 
                                     content:

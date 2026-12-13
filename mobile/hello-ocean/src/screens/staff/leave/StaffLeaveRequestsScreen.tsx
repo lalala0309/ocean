@@ -1,12 +1,14 @@
 import {
     useCallback,
     useMemo,
+    useEffect,
     useState,
 } from "react";
 
 import {
     ActivityIndicator,
     Alert,
+    DeviceEventEmitter,
     FlatList,
     KeyboardAvoidingView,
     Modal,
@@ -47,11 +49,14 @@ import type {
     StaffStackParamList,
 } from "../../../navigation/types";
 
+import { LEAVE_NOTIFICATION_EVENT } from "../../../events/notificationEvents";
+
 import {
     useAuth,
 } from "../../../hooks/useAuth";
 
 import {
+    cancelEmployeeLeaveRequest,
     createEmployeeLeaveRequest,
     getMyEmployeeLeaveRequests,
     type EmployeeLeaveRequest,
@@ -75,7 +80,8 @@ type StatusFilter =
     | "ALL"
     | "PENDING"
     | "APPROVED"
-    | "REJECTED";
+    | "REJECTED"
+    | "CANCELLED";
 
 
 type PickerField =
@@ -115,7 +121,15 @@ const STATUS_CONFIG = {
         backgroundColor: "#FFF0F0",
         textColor: "#C05656",
     },
+
+    CANCELLED: {
+        label: "Đã hủy",
+        backgroundColor: "#EEF2F7",
+        textColor: "#64748B",
+    },
 };
+
+const PAGE_SIZE = 10;
 
 
 const createToday = () => {
@@ -417,6 +431,11 @@ export default function StaffLeaveRequestsScreen({
     const [selectedRequest, setSelectedRequest] =
         useState<EmployeeLeaveRequest | null>(null);
 
+    const [cancelling, setCancelling] =
+        useState(false);
+
+    const [visibleCount, setVisibleCount] =
+        useState(PAGE_SIZE);
 
     /* =====================================================
      * CREATE MODAL STATE
@@ -613,6 +632,83 @@ export default function StaffLeaveRequestsScreen({
         ]),
     );
 
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(
+            LEAVE_NOTIFICATION_EVENT,
+            () => {
+                void loadRequests();
+            },
+        );
+
+        return () => sub.remove();
+    }, [loadRequests]);
+
+    const doCancelRequest = async (
+        item: EmployeeLeaveRequest,
+    ) => {
+        if (!user?.authId) {
+            return;
+        }
+
+        try {
+            setCancelling(true);
+
+            await cancelEmployeeLeaveRequest(
+                user.authId,
+                item.leaveRequestId,
+            );
+
+            setSelectedRequest(null);
+
+            await loadRequests(true);
+
+            Alert.alert(
+                "Đã hủy",
+                "Yêu cầu nghỉ đã được hủy.",
+            );
+        } catch (error) {
+            console.error(
+                "CANCEL LEAVE REQUEST ERROR:",
+                error,
+            );
+
+            Alert.alert(
+                "Không thể hủy yêu cầu",
+                getErrorMessage(error),
+            );
+        } finally {
+            setCancelling(false);
+        }
+    };
+
+    const handleCancelRequest = (
+        item: EmployeeLeaveRequest,
+    ) => {
+        if (
+            item.status !== "PENDING" ||
+            cancelling
+        ) {
+            return;
+        }
+
+        Alert.alert(
+            "Hủy yêu cầu nghỉ",
+            "Bạn có chắc muốn hủy yêu cầu nghỉ này không?",
+            [
+                {
+                    text: "Không",
+                    style: "cancel",
+                },
+                {
+                    text: "Hủy yêu cầu",
+                    style: "destructive",
+                    onPress: () => {
+                        void doCancelRequest(item);
+                    },
+                },
+            ],
+        );
+    };
 
     /* =====================================================
      * FILTER
@@ -1095,16 +1191,16 @@ export default function StaffLeaveRequestsScreen({
                         value,
                     )
                 }
-                className={`mr-2 flex-row items-center rounded-xl border px-3 py-2 ${
+                className={`mr-2 flex-row items-center rounded-lg border px-3 py-2 ${
                     active
-                        ? "border-[#2F416D] bg-[#2F416D]"
+                        ? "border-[#B9CDE7] bg-[#EAF1FA]"
                         : "border-[#D9E6F2] bg-white"
                 }`}
             >
                 <Text
-                    className={`text-[10px] font-semibold ${
+                    className={`text-[11px] font-semibold ${
                         active
-                            ? "text-white"
+                            ? "text-[#2F416D]"
                             : "text-[#587C8D]"
                     }`}
                 >
@@ -1114,14 +1210,14 @@ export default function StaffLeaveRequestsScreen({
                 <View
                     className={`ml-1.5 min-w-[20px] items-center rounded-full px-1.5 py-0.5 ${
                         active
-                            ? "bg-white/20"
+                            ? "bg-[#D8E5F5]"
                             : "bg-[#EEF2F7]"
                     }`}
                 >
                     <Text
-                        className={`text-[9px] font-bold ${
+                        className={`text-[10px] font-bold ${
                             active
-                                ? "text-white"
+                                ? "text-[#2F416D]"
                                 : "text-[#2F416D]"
                         }`}
                     >
@@ -1152,7 +1248,7 @@ export default function StaffLeaveRequestsScreen({
             | "leaveDate";
     }) => (
         <View className="flex-1">
-            <Text className="mb-1.5 text-[10px] font-semibold text-[#2F416D]">
+            <Text className="mb-1.5 text-[11px] font-semibold text-[#2F416D]">
                 {label}
             </Text>
 
@@ -1164,14 +1260,14 @@ export default function StaffLeaveRequestsScreen({
                             "date",
                     })
                 }
-                className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3"
+                className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFE] px-3"
             >
                 <CalendarDays
                     size={15}
                     color="#587C8D"
                 />
 
-                <Text className="ml-2 text-[11px] font-medium text-[#2F416D]">
+                <Text className="ml-2 text-[12px] font-medium text-[#2F416D]">
                     {formatDateDisplay(
                         value,
                     )}
@@ -1195,7 +1291,7 @@ export default function StaffLeaveRequestsScreen({
             | "endTime";
     }) => (
         <View className="flex-1">
-            <Text className="mb-1.5 text-[10px] font-semibold text-[#2F416D]">
+            <Text className="mb-1.5 text-[11px] font-semibold text-[#2F416D]">
                 {label}
             </Text>
 
@@ -1207,14 +1303,14 @@ export default function StaffLeaveRequestsScreen({
                             "time",
                     })
                 }
-                className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3"
+                className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFE] px-3"
             >
                 <Clock3
                     size={15}
                     color="#587C8D"
                 />
 
-                <Text className="ml-2 text-[11px] font-medium text-[#2F416D]">
+                <Text className="ml-2 text-[12px] font-medium text-[#2F416D]">
                     {formatTimeDisplay(
                         value,
                     )}
@@ -1225,17 +1321,34 @@ export default function StaffLeaveRequestsScreen({
 
 
     return (
-        <SafeAreaView className="flex-1 bg-[#F5EFEB]">
+        <SafeAreaView className="flex-1" style={{ backgroundColor: "#F5EFEB" }}>
             <StaffHeader />
 
-            <View className="px-5 pt-5">
-                <Text className="text-[20px] font-bold text-[#2F416D]">
-                    Đơn xin nghỉ
-                </Text>
+            <View className="flex-row items-center px-4 pt-4">
+                <Pressable
+                    onPress={() => navigation.goBack()}
+                    className="mr-2.5 h-9 w-9 items-center justify-center rounded-xl border active:opacity-70"
+                    style={{
+                        backgroundColor: "#FFFFFF",
+                        borderColor: "#D9E6F2",
+                    }}
+                    accessibilityLabel="Quay lại"
+                >
+                    <ArrowLeft
+                        size={18}
+                        color="#2F416D"
+                    />
+                </Pressable>
 
-                <Text className="mt-1 text-[11px] text-[#587C8D]">
-                    Theo dõi và quản lý các yêu cầu nghỉ của bạn
-                </Text>
+                <View className="flex-1">
+                    <Text className="text-[19px] font-bold text-[#2F416D]">
+                        Đơn xin nghỉ
+                    </Text>
+
+                    <Text className="mt-1 text-[12px] text-[#587C8D]">
+                        Theo dõi và quản lý các yêu cầu nghỉ của bạn
+                    </Text>
+                </View>
             </View>
 
 
@@ -1243,7 +1356,7 @@ export default function StaffLeaveRequestsScreen({
              * ACTIONS
              * =================================================== */}
 
-            <View className="flex-row px-4 pt-4">
+            <View className="flex-row px-4 pt-3">
                 <Pressable
                     onPress={() =>
                         void loadRequests(
@@ -1268,7 +1381,7 @@ export default function StaffLeaveRequestsScreen({
                         />
                     )}
 
-                    <Text className="ml-2 text-[10px] font-semibold text-[#587C8D]">
+                    <Text className="ml-2 text-[11px] font-semibold text-[#587C8D]">
                         Làm mới
                     </Text>
                 </Pressable>
@@ -1284,7 +1397,7 @@ export default function StaffLeaveRequestsScreen({
                         color="#FFFFFF"
                     />
 
-                    <Text className="ml-1.5 text-[11px] font-bold text-white">
+                    <Text className="ml-1.5 text-[12px] font-bold text-white">
                         Tạo yêu cầu nghỉ
                     </Text>
                 </Pressable>
@@ -1352,12 +1465,13 @@ export default function StaffLeaveRequestsScreen({
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[11px] text-[#587C8D]">
+                    <Text className="mt-3 text-[12px] text-[#587C8D]">
                         Đang tải đơn xin nghỉ...
                     </Text>
                 </View>
             ) : (
                 <FlatList
+                    style={{ backgroundColor: "#F5EFEB" }}
                     data={
                         filteredRequests
                     }
@@ -1390,17 +1504,17 @@ export default function StaffLeaveRequestsScreen({
                     ListHeaderComponent={
                         <View className="mb-3 flex-row items-center justify-between">
                             <View>
-                                <Text className="text-[12px] font-bold text-[#2F416D]">
+                                <Text className="text-[13px] font-bold text-[#2F416D]">
                                     Lịch sử yêu cầu nghỉ
                                 </Text>
 
-                                <Text className="mt-0.5 text-[9px] text-[#587C8D]">
+                                <Text className="mt-0.5 text-[10px] text-[#587C8D]">
                                     Các yêu cầu nghỉ đã gửi
                                 </Text>
                             </View>
 
-                            <View className="rounded-lg bg-white px-2.5 py-1.5">
-                                <Text className="text-[9px] font-bold text-[#587C8D]">
+                            <View className="rounded-lg border border-[#D9E6F2] bg-white px-2.5 py-1.5">
+                                <Text className="text-[10px] font-bold text-[#587C8D]">
                                     {
                                         filteredRequests.length
                                     }{" "}
@@ -1420,11 +1534,11 @@ export default function StaffLeaveRequestsScreen({
                         return (
                             <Pressable
                                 onPress={() => setSelectedRequest(item)}
-                                className="mb-2.5 rounded-2xl border border-[#D9E6F2] bg-white px-4 py-3.5 active:opacity-80"
+                                className="mb-2.5 rounded-xl border border-[#D9E6F2] bg-[#FAFCFE] px-3 py-3 active:opacity-80"
                             >
                                 <View className="flex-row items-center">
                                     {/* ICON */}
-                                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#F5EFEB]">
+                                    <View className={`h-9 w-9 items-center justify-center rounded-lg ${item.leaveType === "FULL_DAY" ? "bg-[#EAF1FA]" : "bg-[#F1EDFA]"}`}>
                                         {item.leaveType === "FULL_DAY" ? (
                                             <CalendarDays
                                                 size={17}
@@ -1442,13 +1556,13 @@ export default function StaffLeaveRequestsScreen({
                                     <View className="ml-3 flex-1">
                                         <View className="flex-row items-center justify-between">
                                             <View className="flex-1 pr-2">
-                                                <Text className="text-[12px] font-bold text-[#2F416D]">
+                                                <Text className="text-[13px] font-bold text-[#2F416D]">
                                                     {item.leaveType === "FULL_DAY"
                                                         ? "Nghỉ cả ngày"
                                                         : "Nghỉ theo giờ"}
                                                 </Text>
 
-                                                <Text className="mt-0.5 text-[9px] text-slate-400">
+                                                <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                                     #NR{item.leaveRequestId}
                                                 </Text>
                                             </View>
@@ -1460,7 +1574,7 @@ export default function StaffLeaveRequestsScreen({
                                                 }}
                                             >
                                                 <Text
-                                                    className="text-[9px] font-bold"
+                                                    className="text-[10px] font-bold"
                                                     style={{
                                                         color: status.textColor,
                                                     }}
@@ -1470,21 +1584,21 @@ export default function StaffLeaveRequestsScreen({
                                             </View>
                                         </View>
 
-                                        <View className="mt-1.5 flex-row items-center">
-                                            <Text className="text-[10px] font-semibold text-[#587C8D]">
+                                        <View className="mt-1.5 flex-row flex-wrap items-center">
+                                            <Text className="text-[11px] font-semibold text-[#587C8D]">
                                                 {getLeaveDateText(item)}
                                             </Text>
 
                                             <View className="mx-2 h-1 w-1 rounded-full bg-slate-300" />
 
-                                            <Text className="text-[10px] text-slate-500">
+                                            <Text className="text-[11px] text-slate-500">
                                                 {getLeaveTimeText(item)}
                                             </Text>
                                         </View>
 
                                         <Text
                                             numberOfLines={1}
-                                            className="mt-1.5 text-[10px] text-slate-500"
+                                            className="mt-1.5 text-[11px] text-slate-500"
                                         >
                                             {item.reason || "--"}
                                         </Text>
@@ -1504,14 +1618,14 @@ export default function StaffLeaveRequestsScreen({
                                 />
                             </View>
 
-                            <Text className="mt-3 text-[13px] font-semibold text-[#2F416D]">
+                            <Text className="mt-3 text-[14px] font-semibold text-[#2F416D]">
                                 {requests.length ===
                                 0
                                     ? "Chưa có yêu cầu nghỉ"
                                     : "Không có yêu cầu phù hợp"}
                             </Text>
 
-                            <Text className="mt-2 text-center text-[10px] leading-5 text-[#587C8D]">
+                            <Text className="mt-2 text-center text-[11px] leading-5 text-[#587C8D]">
                                 {requests.length ===
                                 0
                                     ? "Bạn chưa tạo yêu cầu nghỉ nào."
@@ -1533,7 +1647,7 @@ export default function StaffLeaveRequestsScreen({
                 statusBarTranslucent
                 onRequestClose={() => setSelectedRequest(null)}
             >
-                <View className="flex-1 justify-end bg-black/40">
+                <View className="flex-1 justify-end bg-[#172A49]/40">
                     <View className="max-h-[80%] rounded-t-[26px] bg-white">
                         {/* THANH KÉO */}
                         <View className="items-center pt-2.5">
@@ -1543,11 +1657,11 @@ export default function StaffLeaveRequestsScreen({
                         {/* HEADER */}
                         <View className="flex-row items-center border-b border-[#EDF1F4] px-5 pb-4 pt-3">
                             <View className="flex-1">
-                                <Text className="text-[15px] font-bold text-[#2F416D]">
+                                <Text className="text-[16px] font-bold text-[#2F416D]">
                                     Chi tiết yêu cầu nghỉ
                                 </Text>
 
-                                <Text className="mt-0.5 text-[10px] text-[#587C8D]">
+                                <Text className="mt-0.5 text-[11px] text-[#587C8D]">
                                     Thông tin yêu cầu đã gửi
                                 </Text>
                             </View>
@@ -1600,13 +1714,13 @@ export default function StaffLeaveRequestsScreen({
                                                 </View>
 
                                                 <View className="ml-3 flex-1">
-                                                    <Text className="text-[13px] font-bold text-[#2F416D]">
+                                                    <Text className="text-[14px] font-bold text-[#2F416D]">
                                                         {selectedRequest.leaveType === "FULL_DAY"
                                                             ? "Nghỉ cả ngày"
                                                             : "Nghỉ theo giờ"}
                                                     </Text>
 
-                                                    <Text className="mt-0.5 text-[9px] text-slate-400">
+                                                    <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                                         #NR{selectedRequest.leaveRequestId}
                                                     </Text>
                                                 </View>
@@ -1618,7 +1732,7 @@ export default function StaffLeaveRequestsScreen({
                                                     }}
                                                 >
                                                     <Text
-                                                        className="text-[9px] font-bold"
+                                                        className="text-[10px] font-bold"
                                                         style={{
                                                             color: status.textColor,
                                                         }}
@@ -1629,13 +1743,13 @@ export default function StaffLeaveRequestsScreen({
                                             </View>
 
                                             {/* NGÀY / GIỜ */}
-                                            <View className="mt-4 flex-row rounded-xl bg-[#F8FAFC] px-3 py-3">
+                                            <View className="mt-4 flex-row rounded-xl border border-[#D9E6F2] bg-[#EEF5FC] px-3 py-3">
                                                 <View className="flex-1">
-                                                    <Text className="text-[9px] text-slate-400">
+                                                    <Text className="text-[10px] text-[#64748B]">
                                                         Ngày nghỉ
                                                     </Text>
 
-                                                    <Text className="mt-1 text-[11px] font-semibold text-[#2F416D]">
+                                                    <Text className="mt-1 text-[12px] font-semibold text-[#2F416D]">
                                                         {getLeaveDateText(selectedRequest)}
                                                     </Text>
                                                 </View>
@@ -1643,11 +1757,11 @@ export default function StaffLeaveRequestsScreen({
                                                 <View className="mx-3 w-px bg-[#D9E6F2]" />
 
                                                 <View className="flex-1">
-                                                    <Text className="text-[9px] text-slate-400">
+                                                    <Text className="text-[10px] text-[#64748B]">
                                                         Thời gian
                                                     </Text>
 
-                                                    <Text className="mt-1 text-[11px] font-semibold text-[#587C8D]">
+                                                    <Text className="mt-1 text-[12px] font-semibold text-[#587C8D]">
                                                         {getLeaveTimeText(selectedRequest)}
                                                     </Text>
                                                 </View>
@@ -1655,11 +1769,11 @@ export default function StaffLeaveRequestsScreen({
 
                                             {/* LÝ DO */}
                                             <View className="mt-4">
-                                                <Text className="text-[10px] font-semibold text-[#2F416D]">
+                                                <Text className="text-[11px] font-semibold text-[#2F416D]">
                                                     Lý do nghỉ
                                                 </Text>
 
-                                                <Text className="mt-1.5 text-[11px] leading-5 text-slate-600">
+                                                <Text className="mt-1.5 text-[12px] leading-5 text-slate-600">
                                                     {selectedRequest.reason || "--"}
                                                 </Text>
                                             </View>
@@ -1667,11 +1781,11 @@ export default function StaffLeaveRequestsScreen({
                                             {/* PHẢN HỒI */}
                                             {selectedRequest.reviewNote ? (
                                                 <View className="mt-4 rounded-xl border border-[#D9E6F2] bg-[#F7F9FC] p-3">
-                                                    <Text className="text-[10px] font-semibold text-[#587C8D]">
+                                                    <Text className="text-[11px] font-semibold text-[#587C8D]">
                                                         Phản hồi từ nhà cung cấp
                                                     </Text>
 
-                                                    <Text className="mt-1.5 text-[11px] leading-5 text-slate-600">
+                                                    <Text className="mt-1.5 text-[12px] leading-5 text-slate-600">
                                                         {selectedRequest.reviewNote}
                                                     </Text>
                                                 </View>
@@ -1679,11 +1793,38 @@ export default function StaffLeaveRequestsScreen({
 
                                             {/* NGÀY TẠO */}
                                             <View className="mt-4 border-t border-[#EDF1F4] pt-3">
-                                                <Text className="text-[9px] text-slate-400">
+                                                <Text className="text-[10px] text-[#64748B]">
                                                     Ngày tạo:{" "}
                                                     {formatDateTime(selectedRequest.createdAt)}
                                                 </Text>
                                             </View>
+
+                                            {selectedRequest.status === "PENDING" ? (
+                                                <Pressable
+                                                    onPress={() => handleCancelRequest(selectedRequest)}
+                                                    disabled={cancelling}
+                                                    className="mt-5 h-11 flex-row items-center justify-center rounded-xl border active:opacity-80"
+                                                    style={{
+                                                        backgroundColor: "#FFF1F2",
+                                                        borderColor: "#FECDD3",
+                                                        opacity: cancelling ? 0.6 : 1,
+                                                    }}
+                                                >
+                                                    {cancelling ? (
+                                                        <ActivityIndicator
+                                                            size="small"
+                                                            color="#E11D48"
+                                                        />
+                                                    ) : (
+                                                        <Text
+                                                            className="text-[13px] font-bold"
+                                                            style={{ color: "#E11D48" }}
+                                                        >
+                                                            Hủy yêu cầu
+                                                        </Text>
+                                                    )}
+                                                </Pressable>
+                                            ) : null}
                                         </>
                                     );
                                 })()}
@@ -1718,17 +1859,17 @@ export default function StaffLeaveRequestsScreen({
                     }
                     className="flex-1"
                 >
-                    <View className="flex-1 justify-end bg-black/40">
+                    <View className="flex-1 justify-end bg-[#172A49]/40">
                         <View className="max-h-[90%] overflow-hidden rounded-t-[24px] bg-white">
                             {/* MODAL HEADER */}
 
                             <View className="flex-row items-center border-b border-[#D9E6F2] bg-[#F7FAFC] px-5 py-4">
                                 <View className="flex-1">
-                                    <Text className="text-[15px] font-bold text-[#2F416D]">
+                                    <Text className="text-[16px] font-bold text-[#2F416D]">
                                         Tạo yêu cầu nghỉ
                                     </Text>
 
-                                    <Text className="mt-1 text-[10px] text-[#587C8D]">
+                                    <Text className="mt-1 text-[11px] text-[#587C8D]">
                                         Chọn loại nghỉ và thời gian phù hợp
                                     </Text>
                                 </View>
@@ -1766,29 +1907,29 @@ export default function StaffLeaveRequestsScreen({
                             >
                                 {/* LEAVE TYPE */}
 
-                                <Text className="mb-1.5 text-[10px] font-semibold text-[#2F416D]">
+                                <Text className="mb-1.5 text-[11px] font-semibold text-[#2F416D]">
                                     Loại nghỉ
                                 </Text>
 
-                                <View className="mb-4 flex-row rounded-xl bg-[#F5EFEB] p-1">
+                                <View className="mb-4 flex-row rounded-xl bg-[#F1F5F9] p-1">
                                     <Pressable
                                         onPress={() =>
                                             setLeaveType(
                                                 "FULL_DAY",
                                             )
                                         }
-                                        className={`h-10 flex-1 items-center justify-center rounded-lg ${
+                                        className={`h-10 flex-1 items-center justify-center rounded-lg border ${
                                             leaveType ===
                                             "FULL_DAY"
-                                                ? "bg-[#2F416D]"
-                                                : ""
+                                                ? "border-[#B9CDE7] bg-[#E4EDF9]"
+                                                : "border-transparent"
                                         }`}
                                     >
                                         <Text
-                                            className={`text-[11px] font-bold ${
+                                            className={`text-[12px] font-bold ${
                                                 leaveType ===
                                                 "FULL_DAY"
-                                                    ? "text-white"
+                                                    ? "text-[#2F416D]"
                                                     : "text-[#587C8D]"
                                             }`}
                                         >
@@ -1802,18 +1943,18 @@ export default function StaffLeaveRequestsScreen({
                                                 "HOURLY",
                                             )
                                         }
-                                        className={`h-10 flex-1 items-center justify-center rounded-lg ${
+                                        className={`h-10 flex-1 items-center justify-center rounded-lg border ${
                                             leaveType ===
                                             "HOURLY"
-                                                ? "bg-[#2F416D]"
-                                                : ""
+                                                ? "border-[#B9CDE7] bg-[#E4EDF9]"
+                                                : "border-transparent"
                                         }`}
                                     >
                                         <Text
-                                            className={`text-[11px] font-bold ${
+                                            className={`text-[12px] font-bold ${
                                                 leaveType ===
                                                 "HOURLY"
-                                                    ? "text-white"
+                                                    ? "text-[#2F416D]"
                                                     : "text-[#587C8D]"
                                             }`}
                                         >
@@ -1885,7 +2026,7 @@ export default function StaffLeaveRequestsScreen({
 
                                 {/* REASON */}
 
-                                <Text className="mb-1.5 text-[10px] font-semibold text-[#2F416D]">
+                                <Text className="mb-1.5 text-[11px] font-semibold text-[#2F416D]">
                                     Lý do nghỉ
                                 </Text>
 
@@ -1904,10 +2045,10 @@ export default function StaffLeaveRequestsScreen({
                                             1000
                                         }
                                         textAlignVertical="top"
-                                        className="min-h-[100px] px-3 py-3 text-[11px] leading-5 text-[#2F416D]"
+                                        className="min-h-[100px] px-3 py-3 text-[12px] leading-5 text-[#2F416D]"
                                     />
 
-                                    <Text className="pb-2 pr-3 text-right text-[9px] text-slate-400">
+                                    <Text className="pb-2 pr-3 text-right text-[10px] text-[#64748B]">
                                         {
                                             reason.length
                                         }
@@ -1928,7 +2069,7 @@ export default function StaffLeaveRequestsScreen({
                                         }
                                         className="mr-2 h-11 flex-1 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:opacity-70"
                                     >
-                                        <Text className="text-[11px] font-semibold text-[#587C8D]">
+                                        <Text className="text-[12px] font-semibold text-[#587C8D]">
                                             Hủy
                                         </Text>
                                     </Pressable>
@@ -1953,7 +2094,7 @@ export default function StaffLeaveRequestsScreen({
                                             />
                                         ) : null}
 
-                                        <Text className="ml-2 text-[11px] font-bold text-white">
+                                        <Text className="ml-2 text-[12px] font-bold text-white">
                                             {submitting
                                                 ? "Đang gửi..."
                                                 : "Gửi yêu cầu"}
@@ -1964,7 +2105,7 @@ export default function StaffLeaveRequestsScreen({
 
                             {/* PICKER NGÀY / GIỜ */}
                             {picker && (
-                                <View className="absolute inset-0 z-50 justify-end bg-black/30">
+                                <View className="absolute inset-0 z-50 justify-end bg-[#172A49]/30">
                                     <Pressable
                                         onPress={() => setPicker(null)}
                                         className="absolute inset-0"
@@ -1983,7 +2124,7 @@ export default function StaffLeaveRequestsScreen({
                                                         : "Chọn giờ"}
                                                 </Text>
 
-                                                <Text className="mt-0.5 text-[10px] text-[#587C8D]">
+                                                <Text className="mt-0.5 text-[11px] text-[#587C8D]">
                                                     {picker.mode === "date"
                                                         ? "Chọn ngày nghỉ phù hợp"
                                                         : "Chọn thời gian nghỉ"}
@@ -1994,7 +2135,7 @@ export default function StaffLeaveRequestsScreen({
                                                 onPress={() => setPicker(null)}
                                                 className="rounded-xl bg-[#2F416D] px-4 py-2.5 active:opacity-80"
                                             >
-                                                <Text className="text-[10px] font-bold text-white">
+                                                <Text className="text-[11px] font-bold text-white">
                                                     Xong
                                                 </Text>
                                             </Pressable>

@@ -1,3 +1,6 @@
+import { DISPLAY_TIME_ZONE } from "../../../utils/dateTime";
+import { parsePaymentDateTime } from "../../../utils/paymentTime";
+
 import {
     ArrowDownLeft,
     ArrowUpRight,
@@ -67,14 +70,10 @@ const formatDateTime = (
     }
 
     const date =
-        new Date(
-            value
-        );
+        parsePaymentDateTime(value);
 
     if (
-        Number.isNaN(
-            date.getTime()
-        )
+        !date
     ) {
         return "--";
     }
@@ -82,6 +81,7 @@ const formatDateTime = (
     return new Intl.DateTimeFormat(
         "vi-VN",
         {
+            timeZone: DISPLAY_TIME_ZONE,
             hour: "2-digit",
             minute: "2-digit",
             second: "2-digit",
@@ -181,7 +181,7 @@ export default function OceanPayTransactionDetailPage() {
                     );
 
                 } catch (
-                    err
+                err
                 ) {
 
                     setTransaction(
@@ -567,7 +567,7 @@ export default function OceanPayTransactionDetailPage() {
                                 valueClassName={
                                     transaction
                                         .status ===
-                                    "FAILED"
+                                        "FAILED"
                                         ? "text-red-500"
                                         : "text-[#587C8D]"
                                 }
@@ -577,17 +577,17 @@ export default function OceanPayTransactionDetailPage() {
                             {transaction
                                 .externalTransactionId && (
 
-                                <DetailRow
-                                    icon={
-                                        ReceiptText
-                                    }
-                                    label="Mã đối soát"
-                                    value={
-                                        transaction
-                                            .externalTransactionId
-                                    }
-                                />
-                            )}
+                                    <DetailRow
+                                        icon={
+                                            ReceiptText
+                                        }
+                                        label="Mã đối soát"
+                                        value={
+                                            transaction
+                                                .externalTransactionId
+                                        }
+                                    />
+                                )}
 
                         </div>
 
@@ -637,7 +637,7 @@ function getTransactionConfig(
 ) {
 
     switch (
-        type
+    type
     ) {
 
         case "TOP_UP":
@@ -791,7 +791,7 @@ function getSourceName(
 ) {
 
     switch (
-        source
+    source
     ) {
 
         case "QR_TRANSFER":
@@ -871,10 +871,9 @@ function DetailRow({
                     text-[9px]
                     font-bold
 
-                    ${
-                        strong
-                            ? "text-[#2F416D]"
-                            : "text-[#2F416D]/80"
+                    ${strong
+                        ? "text-[#2F416D]"
+                        : "text-[#2F416D]/80"
                     }
 
                     ${valueClassName}

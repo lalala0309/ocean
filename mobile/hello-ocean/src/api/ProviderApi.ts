@@ -886,3 +886,151 @@ export const updateProviderAvailability =
 
      return response.data;
  };
+
+ // =====================================================
+// PAYROLL (HOA HỒNG NHÂN VIÊN)
+// =====================================================
+
+export type PayrollItem = {
+    commissionId: number;
+    bookingId: number;
+    completedAt?: string | null;
+    baseAmount?: number | null;
+    commissionRate?: number | null;
+    commissionAmount?: number | null;
+    payStatus?: "PAID" | "UNPAID" | string | null;
+    paidAt?: string | null;
+};
+
+export type PayrollEmployeeDetail = {
+    employeeId: number;
+    employeeName?: string | null;
+    commissionRate?: number | null;
+    from?: string;
+    to?: string;
+    orderCount?: number | null;
+    totalBase?: number | null;
+    totalCommission?: number | null;
+    unpaidAmount?: number | null;
+    paidAmount?: number | null;
+    items?: PayrollItem[];
+};
+
+export type PayrollOverviewRow = {
+    employeeId: number;
+    employeeName?: string | null;
+    avatarUrl?: string | null;
+    commissionRate?: number | null;
+    orderCount?: number | null;
+    totalBase?: number | null;
+    totalCommission?: number | null;
+    unpaidAmount?: number | null;
+    paidAmount?: number | null;
+};
+
+export type PayrollOverview = {
+    from?: string;
+    to?: string;
+    totalOrders?: number | null;
+    totalCommission?: number | null;
+    totalUnpaid?: number | null;
+    totalPaid?: number | null;
+    rows?: PayrollOverviewRow[];
+};
+
+// Chủ cửa hàng: bảng lương cả cửa hàng trong kỳ.
+export const getProviderPayroll = async (
+    providerId: number,
+    from: string,
+    to: string,
+): Promise<PayrollOverview> => {
+    const response = await apiClient.get<PayrollOverview>(
+        `${PROVIDER_BASE}/${providerId}/payroll`,
+        { params: { from, to } },
+    );
+
+    return response.data;
+};
+
+// Chủ cửa hàng: chi tiết từng đơn của một nhân viên.
+export const getProviderPayrollEmployeeDetail = async (
+    providerId: number,
+    employeeId: number,
+    from: string,
+    to: string,
+): Promise<PayrollEmployeeDetail> => {
+    const response = await apiClient.get<PayrollEmployeeDetail>(
+        `${PROVIDER_BASE}/${providerId}/payroll/employees/${employeeId}`,
+        { params: { from, to } },
+    );
+
+    return response.data;
+};
+
+// Chủ cửa hàng: ghi nhận đã trả hết hoa hồng của nhân viên trong kỳ.
+export const payProviderEmployeeCommission = async (
+    providerId: number,
+    employeeId: number,
+    from: string,
+    to: string,
+) => {
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/${providerId}/payroll/employees/${employeeId}/pay`,
+        null,
+        { params: { from, to } },
+    );
+
+    return response.data as {
+        employeeId: number;
+        paidCount: number;
+        paidAmount: number;
+    };
+};
+
+// Nhân viên: xem hoa hồng của chính mình trong kỳ.
+export const getMyPayroll = async (
+    from: string,
+    to: string,
+): Promise<PayrollEmployeeDetail> => {
+    const response = await apiClient.get<PayrollEmployeeDetail>(
+        `${PROVIDER_BASE}/payroll/me`,
+        { params: { from, to } },
+    );
+
+    return response.data;
+};
+
+// =====================================================
+// KHU VỰC HOẠT ĐỘNG (SERVICE AREAS)
+// =====================================================
+
+export type ProviderServiceArea = {
+    id?: number;
+    providerId?: number;
+    provinceCode: string;
+    provinceName?: string | null;
+    communeCode: string;
+    communeName?: string | null;
+    isActive?: boolean;
+};
+
+// Khu vực hoạt động của provider đang đăng nhập.
+export const getMyProviderServiceAreas = async (): Promise<ProviderServiceArea[]> => {
+    const response = await apiClient.get<ProviderServiceArea[]>(
+        `${PROVIDER_BASE}/service-areas/me`,
+    );
+
+    return response.data;
+};
+
+// Ghi đè TOÀN BỘ khu vực hoạt động.
+export const updateMyProviderServiceAreas = async (
+    areas: { provinceCode: string; communeCode: string }[],
+): Promise<ProviderServiceArea[]> => {
+    const response = await apiClient.put<ProviderServiceArea[]>(
+        `${PROVIDER_BASE}/service-areas/me`,
+        { areas },
+    );
+
+    return response.data;
+};

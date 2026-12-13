@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../../../utils/dateTime";
 import {
     ArrowLeft,
     Clock3,
@@ -898,11 +899,7 @@ function Reviews({
 
                                     <span className="text-xs text-teal">
                                         {review.createdAt
-                                            ? new Date(
-                                                review.createdAt
-                                            ).toLocaleDateString(
-                                                "vi-VN"
-                                            )
+                                            ? formatApiDate(review.createdAt)
                                             : ""}
                                     </span>
                                 </div>

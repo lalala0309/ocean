@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE, parseApiTimestamp } from "../../utils/dateTime";
 import {
     AlertCircle,
     ArrowLeft,
@@ -126,13 +127,13 @@ const TABS = [
 function formatDateTime(value) {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) {
         return "—";
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -427,10 +428,10 @@ export default function StaffComplaints() {
             })
             .sort((a, b) => {
                 const aTime =
-                    new Date(a.createdAt || 0).getTime() || 0;
+                    parseApiTimestamp(a.createdAt || 0) || 0;
 
                 const bTime =
-                    new Date(b.createdAt || 0).getTime() || 0;
+                    parseApiTimestamp(b.createdAt || 0) || 0;
 
                 return bTime - aTime;
             });

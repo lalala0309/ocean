@@ -1,5 +1,6 @@
 import {
     ArrowLeft,
+    ChevronDown,
     Save,
     Store,
 } from "lucide-react-native";
@@ -30,6 +31,13 @@ import type {
 } from "@react-navigation/native-stack";
 
 import ProviderLayout from "../../layouts/ProviderLayout";
+import AreaSelectModal from "../../components/provider/AreaSelectModal";
+import type { AreaOption } from "../../components/provider/AreaSelectModal";
+
+import {
+    getAllProvinces,
+    getCommunesByProvince,
+} from "../../api/AreaApi";
 
 import {
     useAuth,
@@ -119,6 +127,61 @@ export default function ProviderProfileFormScreen({
         communeCode,
         setCommuneCode,
     ] = useState("");
+
+    // ===== Danh sách tỉnh / xã cho ô chọn =====
+    const [provinces, setProvinces] =
+        useState<AreaOption[]>([]);
+
+    const [communes, setCommunes] =
+        useState<AreaOption[]>([]);
+
+    const [loadingCommunes, setLoadingCommunes] =
+        useState(false);
+
+    const [areaPicker, setAreaPicker] =
+        useState<"province" | "commune" | null>(null);
+
+    useEffect(() => {
+        getAllProvinces()
+            .then((data) =>
+                setProvinces(Array.isArray(data) ? data : []),
+            )
+            .catch((caught) =>
+                console.log("LOAD PROVINCES ERROR:", caught),
+            );
+    }, []);
+
+    useEffect(() => {
+        if (!provinceCode) {
+            setCommunes([]);
+            return;
+        }
+
+        let cancelled = false;
+
+        setLoadingCommunes(true);
+
+        getCommunesByProvince(provinceCode)
+            .then((data) => {
+                if (!cancelled) setCommunes(data);
+            })
+            .catch((caught) =>
+                console.log("LOAD COMMUNES ERROR:", caught),
+            )
+            .finally(() => {
+                if (!cancelled) setLoadingCommunes(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [provinceCode]);
+
+    const provinceLabel =
+        provinces.find((item) => String(item.code) === provinceCode)?.name || "";
+
+    const communeLabel =
+        communes.find((item) => String(item.code) === communeCode)?.name || "";
 
     const [
         fullName,
@@ -641,6 +704,82 @@ export default function ProviderProfileFormScreen({
                                     setAddressDetail
                                 }
                                 placeholder="Số nhà, tên đường, khu vực..."
+                            />
+
+                             {/* TỈNH / THÀNH PHỐ */}
+                            <View className="mb-4">
+                                <Text className="mb-1.5 text-[10px] font-bold text-text">
+                                    Tỉnh / thành phố
+                                </Text>
+
+                                <Pressable
+                                    onPress={() => setAreaPicker("province")}
+                                    className="flex-row items-center rounded-xl border border-border bg-[#F8FAFC] px-3 py-3"
+                                >
+                                    <Text
+                                        className="flex-1 text-[12px]"
+                                        style={{ color: provinceLabel ? "#2F416D" : "#94A3B8" }}
+                                    >
+                                        {provinceLabel || "Chọn tỉnh / thành phố"}
+                                    </Text>
+
+                                    <ChevronDown size={16} color="#8196A0" />
+                                </Pressable>
+                            </View>
+
+                            {/* XÃ / PHƯỜNG */}
+                            <View className="mb-4">
+                                <Text className="mb-1.5 text-[10px] font-bold text-text">
+                                    Xã / phường
+                                </Text>
+
+                                <Pressable
+                                    onPress={() => setAreaPicker("commune")}
+                                    disabled={!provinceCode}
+                                    className="flex-row items-center rounded-xl border border-border bg-[#F8FAFC] px-3 py-3"
+                                    style={{ opacity: provinceCode ? 1 : 0.5 }}
+                                >
+                                    <Text
+                                        className="flex-1 text-[12px]"
+                                        style={{ color: communeLabel ? "#2F416D" : "#94A3B8" }}
+                                    >
+                                        {communeLabel ||
+                                            (provinceCode
+                                                ? "Chọn xã / phường"
+                                                : "Vui lòng chọn tỉnh trước")}
+                                    </Text>
+
+                                    <ChevronDown size={16} color="#8196A0" />
+                                </Pressable>
+                            </View>
+
+                            <AreaSelectModal
+                                visible={areaPicker === "province"}
+                                title="Chọn tỉnh / thành phố"
+                                options={provinces}
+                                selectedCodes={provinceCode ? [provinceCode] : []}
+                                onSelect={(code) => {
+                                    if (code !== provinceCode) {
+                                        setProvinceCode(code);
+                                        setCommuneCode("");
+                                    }
+
+                                    setAreaPicker(null);
+                                }}
+                                onClose={() => setAreaPicker(null)}
+                            />
+
+                            <AreaSelectModal
+                                visible={areaPicker === "commune"}
+                                title={`Chọn xã / phường · ${provinceLabel}`}
+                                options={communes}
+                                loading={loadingCommunes}
+                                selectedCodes={communeCode ? [communeCode] : []}
+                                onSelect={(code) => {
+                                    setCommuneCode(code);
+                                    setAreaPicker(null);
+                                }}
+                                onClose={() => setAreaPicker(null)}
                             />
 
                             <FormInput

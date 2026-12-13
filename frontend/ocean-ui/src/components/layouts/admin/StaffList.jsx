@@ -1,6 +1,7 @@
+import { formatApiDate } from "../../../utils/dateTime";
 import { Calendar, Users } from "lucide-react";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+import { resolveApiUrl } from "../../../utils/apiUrl";
 
 const StaffList = ({
     provider,
@@ -15,7 +16,7 @@ const StaffList = ({
 
     const getStaffAvatarUrl = (staff) => {
         if (staff.avatarUrl) {
-            return `${API_BASE_URL}${staff.avatarUrl}`;
+            return resolveApiUrl(staff.avatarUrl);
         }
 
         return `https://ui-avatars.com/api/?name=${encodeURIComponent(
@@ -117,9 +118,7 @@ const StaffList = ({
                                         />
 
                                         {staff.joinedAt
-                                            ? new Date(
-                                                staff.joinedAt
-                                            ).toLocaleDateString("vi-VN")
+                                            ? formatApiDate(staff.joinedAt)
                                             : "Chưa cập nhật"}
                                     </div>
                                 </td>

@@ -1,3 +1,4 @@
+import { formatApiDate, formatApiTime } from "../../utils/dateTime";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -25,15 +26,12 @@ const ProviderApproval = () => {
 
   const formatDateOnly = (value) => {
     if (!value) return "—";
-    return new Date(value).toLocaleDateString("vi-VN");
+    return formatApiDate(value);
   };
 
   const formatTimeOnly = (value) => {
     if (!value) return "";
-    return new Date(value).toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatApiTime(value);
   };
 
   const buildViewModel = (detail, categories) => {

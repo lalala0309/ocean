@@ -4,6 +4,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { parseApiTimestamp } from "../../utils/dateTime";
 
 import {
     CheckCircle2,
@@ -173,7 +174,7 @@ function parseLocationTimestamp(data) {
     }
 
     if (data.updatedAt) {
-        const parsed = Date.parse(
+        const parsed = parseApiTimestamp(
             data.updatedAt
         );
 
@@ -193,7 +194,8 @@ function parseLocationTimestamp(data) {
     const timestamp = Number(raw);
 
     if (!Number.isFinite(timestamp)) {
-        return 0;
+        const parsed = parseApiTimestamp(raw);
+        return Number.isFinite(parsed) ? parsed : 0;
     }
 
     return timestamp < 100000000000

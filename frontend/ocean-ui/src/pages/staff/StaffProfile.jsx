@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE } from "../../utils/dateTime";
 import {
     Briefcase,
     CalendarDays,
@@ -26,6 +27,8 @@ import {
     uploadEmployeeAvatar,
     uploadStaffCoverByAuthId,
 } from "../../api/ProviderApi";
+
+import { getStaffReviews } from "../../api/ReviewApi";
 
 const DEFAULT_AVATAR =
     "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=300&auto=format&fit=crop";
@@ -97,6 +100,32 @@ export default function StaffProfile() {
 
                 const data = await getMyEmployeeProfile(authId);
 
+                // Số sao lưu sẵn có thể thiếu (đánh giá cũ),
+                // nên tính lại từ danh sách đánh giá thật.
+                let ratingAvg = Number(data.ratingAvg ?? 0);
+                let ratingCount = Number(data.ratingCount ?? 0);
+
+                try {
+                    const reviews = await getStaffReviews(token, authId);
+
+                    const valid = (Array.isArray(reviews) ? reviews : [])
+                        .filter((review) => {
+                            const rating = Number(review?.rating);
+                            return rating >= 1 && rating <= 5;
+                        });
+
+                    if (valid.length > 0) {
+                        ratingCount = valid.length;
+                        ratingAvg =
+                            valid.reduce(
+                                (sum, review) => sum + Number(review.rating),
+                                0
+                            ) / valid.length;
+                    }
+                } catch (reviewError) {
+                    console.warn("Lỗi tải đánh giá nhân viên:", reviewError);
+                }
+
                 const updated = {
                     ...staff,
                     fullName: data.fullName || "Nhân viên",
@@ -114,8 +143,8 @@ export default function StaffProfile() {
                     employeeCode: data.employeeId
                         ? `NV${String(data.employeeId).padStart(3, "0")}`
                         : "NV001",
-                    ratingAvg: Number(data.ratingAvg ?? 0),
-                    ratingCount: Number(data.ratingCount ?? 0),
+                    ratingAvg,
+                    ratingCount,
                     bookingCount: Number(data.bookingCount ?? 0),
                 };
 
@@ -1196,7 +1225,7 @@ function formatDate(date) {
     }
 
     const d =
-        new Date(date);
+        (parseApiDateTime(date) ?? new Date(NaN));
 
     if (
         Number.isNaN(
@@ -1207,7 +1236,7 @@ function formatDate(date) {
     }
 
     return d.toLocaleDateString(
-        "vi-VN"
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 }
 
@@ -1217,7 +1246,7 @@ function formatDateTime(date) {
     }
 
     const d =
-        new Date(date);
+        (parseApiDateTime(date) ?? new Date(NaN));
 
     if (
         Number.isNaN(
@@ -1228,6 +1257,6 @@ function formatDateTime(date) {
     }
 
     return d.toLocaleString(
-        "vi-VN"
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 }

@@ -1,6 +1,11 @@
 .env
+
 .git
 .gitignore
+
 .idea
 .vscode
+
 *.log
+
+uploads/

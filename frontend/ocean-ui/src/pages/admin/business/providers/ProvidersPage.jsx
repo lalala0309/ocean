@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../../../utils/dateTime";
 import {
     useCallback,
     useEffect,
@@ -110,7 +111,7 @@ const toProviderRow = (user, profile) => ({
     providerType: profile?.providerType || null,
     isOpen: profile?.isOpen,
     joinDate: user.createdAt
-        ? new Date(user.createdAt).toLocaleDateString("vi-VN")
+        ? formatApiDate(user.createdAt)
         : "Chưa cập nhật",
     createdAt: user.createdAt || null,
     status: convertStatus(user.status),

@@ -20,17 +20,25 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import {
+    formatApiShortDate,
+    formatApiTime,
+    formatBusinessDayLabel,
+    isBusinessToday,
+    isSameBusinessDay,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
 import { createChatClient } from "../../websocket/chatSocket";
 
+import { createPortal } from "react-dom";
 import { revokeMessage, uploadChatImages } from "../../api/ChatApi";
+import { getPublicProviderProfile } from "../../api/ProviderApi";
 import ChatEmojiPicker from "../../components/chat/ChatEmojiPicker";
 import ChatSafeAvatar from "../../components/chat/ChatSafeAvatar";
 import ChatUnreadBadge from "../../components/chat/ChatUnreadBadge";
 import useChatPaneVisible from "../../hooks/useChatPaneVisible";
 import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
 import { resolveApiUrl } from "../../utils/apiUrl";
-import { getPublicProviderProfile } from "../../api/ProviderApi";
-import { createPortal } from "react-dom";
 import ChatProviderPanel from "./ChatProviderPanel";
 export default function ChatPage() {
     const navigate = useNavigate();
@@ -366,8 +374,8 @@ export default function ChatPage() {
     function roomUpdate(list, event) {
         return list.map(item => {
             if (!sameChatId(item.roomId, event.roomId)) return item;
-            const previousAt = Date.parse(item.lastMessageAt || "");
-            const eventAt = Date.parse(event.lastMessageAt || "");
+            const previousAt = parseApiTimestamp(item.lastMessageAt || "");
+            const eventAt = parseApiTimestamp(event.lastMessageAt || "");
             if (Number.isFinite(previousAt) && Number.isFinite(eventAt) && eventAt < previousAt) return item;
             // Room-update DTO chưa có messageId; tránh tăng lại cùng preview.
             // Đồng bộ lại số unread từ server sau reconnect.
@@ -380,7 +388,7 @@ export default function ChatPage() {
                 unreadCount: own ? 0 :
                     (item.unreadCount || 0) + (samePreview ? 0 : 1),
             };
-        }).sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+        }).sort((a, b) => (parseApiTimestamp(b.lastMessageAt) || 0) - (parseApiTimestamp(a.lastMessageAt) || 0));
     }
 
     useEffect(() => {
@@ -514,7 +522,7 @@ export default function ChatPage() {
             for (const event of request.presenceEvents || []) {
                 if (data.some(room => sameChatId(room.targetUserId, event.userId))) {
                     const current = initialPresence[event.userId];
-                    if (!current?.lastActiveAt || !event.lastActiveAt || Date.parse(event.lastActiveAt) >= Date.parse(current.lastActiveAt))
+                    if (!current?.lastActiveAt || !event.lastActiveAt || parseApiTimestamp(event.lastActiveAt) >= parseApiTimestamp(current.lastActiveAt))
                         initialPresence[event.userId] = { status: event.status, lastActiveAt: event.lastActiveAt };
                 }
             }
@@ -809,7 +817,7 @@ export default function ChatPage() {
             if (sameChatId(a.roomId, openedRoomId)) return -1;
             if (sameChatId(b.roomId, openedRoomId)) return 1;
 
-            return new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0);
+            return (parseApiTimestamp(b.lastMessageAt) || 0) - (parseApiTimestamp(a.lastMessageAt) || 0);
         });
     const filteredRooms = visibleRooms.filter((room) => {
         const name =
@@ -864,46 +872,24 @@ export default function ChatPage() {
         }
     };
 
-    const isSameDay = (a, b) => {
-        const dateA = new Date(a);
-        const dateB = new Date(b);
+    // So sánh ngày nghiệp vụ thay vì ngày trên thiết bị.
+    const isSameDay = (a, b) => isSameBusinessDay(a, b);
 
-        return (
-            dateA.getFullYear() === dateB.getFullYear() &&
-            dateA.getMonth() === dateB.getMonth() &&
-            dateA.getDate() === dateB.getDate()
-        );
-    };
-
+    // Hiển thị mốc giờ và nhãn ngày của nhóm tin nhắn.
     const formatTimeSection = (dateValue) => {
-        const date = new Date(dateValue);
-        const now = new Date();
-
-        const time = date.toLocaleTimeString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-
-        if (isSameDay(date, now)) {
-            return `${time} Hôm nay`;
+        if (!Number.isFinite(parseApiTimestamp(dateValue))) {
+            return "—";
         }
 
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-
-        if (isSameDay(date, yesterday)) {
-            return `${time} Hôm qua`;
-        }
-
-        return `${time} ${date.toLocaleDateString("vi-VN")}`;
+        return `${formatApiTime(dateValue)} ${formatBusinessDayLabel(dateValue)}`;
     };
 
     const shouldShowTimeSection = (currentMsg, previousMsg) => {
         if (!currentMsg?.createdAt) return false;
         if (!previousMsg?.createdAt) return true;
 
-        const currentTime = new Date(currentMsg.createdAt);
-        const previousTime = new Date(previousMsg.createdAt);
+        const currentTime = parseApiTimestamp(currentMsg.createdAt);
+        const previousTime = parseApiTimestamp(previousMsg.createdAt);
 
         const isNewDay = !isSameDay(currentTime, previousTime);
         const diffMinutes = (currentTime - previousTime) / 1000 / 60;
@@ -921,7 +907,7 @@ export default function ChatPage() {
         if (msg.senderId !== next.senderId) return true;
 
         const diff =
-            (new Date(next.createdAt) - new Date(msg.createdAt)) /
+            (parseApiTimestamp(next.createdAt) - parseApiTimestamp(msg.createdAt)) /
             1000 /
             60;
 
@@ -934,11 +920,9 @@ export default function ChatPage() {
         return false;
     };
 
+    // Hiển thị giờ gửi tin nhắn theo múi giờ Việt Nam.
     const formatMessageTime = (dateValue) => {
-        return new Date(dateValue).toLocaleTimeString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
+        return dateValue ? formatApiTime(dateValue) : "";
     };
 
 
@@ -1023,23 +1007,13 @@ export default function ChatPage() {
         }
     };
 
+    // Hiển thị giờ hội thoại theo ngày nghiệp vụ Việt Nam.
     const formatRoomTime = (dateValue) => {
         if (!dateValue) return "";
 
-        const date = new Date(dateValue);
-        const now = new Date();
-
-        if (isSameDay(date, now)) {
-            return date.toLocaleTimeString("vi-VN", {
-                hour: "2-digit",
-                minute: "2-digit",
-            });
-        }
-
-        return date.toLocaleDateString("vi-VN", {
-            day: "2-digit",
-            month: "2-digit",
-        });
+        return isBusinessToday(dateValue)
+            ? formatApiTime(dateValue)
+            : formatApiShortDate(dateValue);
     };
 
     const getRoomPreview = (room) => {
@@ -1070,9 +1044,15 @@ export default function ChatPage() {
     const formatLastActive = (time) => {
         if (!time) return "Đang ngoại tuyến";
 
-        const diff = Math.floor(
-            (Date.now() - new Date(time)) / 1000
-        );
+        const timestamp = parseApiTimestamp(time);
+
+        if (!Number.isFinite(timestamp)) {
+            return "Đang ngoại tuyến";
+        }
+
+        const diff = Math.max(0, Math.floor(
+            (Date.now() - timestamp) / 1000
+        ));
 
         if (diff < 60)
             return "Vừa hoạt động";
@@ -1171,7 +1151,9 @@ export default function ChatPage() {
         if (!room) return "Đoạn chat";
 
         if (room.roomType === "BOOKING_STAFF_CUSTOMER") {
-            return room.bookingCode || room.roomName || `#SO${room.bookingId}`;
+            return String(
+                room.bookingCode || room.roomName || `#${room.bookingId}`
+            ).replace(/#SO(?=\d)/gi, "#");
         }
 
         return (
@@ -1583,7 +1565,7 @@ export default function ChatPage() {
                                         isMine &&
                                         isLastMessage &&
                                         lastReadByOtherAt &&
-                                        new Date(lastReadByOtherAt) >= new Date(msg.createdAt) &&
+                                        parseApiTimestamp(lastReadByOtherAt) >= parseApiTimestamp(msg.createdAt) &&
                                         !isRevoked;
                                     const isLastInSection =
                                         nextMsg && shouldShowTimeSection(nextMsg, msg);

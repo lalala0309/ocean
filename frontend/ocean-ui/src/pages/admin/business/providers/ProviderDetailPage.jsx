@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE } from "../../../../utils/dateTime";
 import {
     AlertTriangle,
     ArrowLeft,
@@ -88,7 +89,7 @@ const formatJoinDate = (
     }
 
     const date =
-        new Date(value);
+        (parseApiDateTime(value) ?? new Date(NaN));
 
     if (
         Number.isNaN(
@@ -99,7 +100,7 @@ const formatJoinDate = (
     }
 
     return date.toLocaleDateString(
-        "vi-VN"
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 };
 

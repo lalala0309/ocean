@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../utils/dateTime";
 import {
     ArrowLeft,
     Ban,
@@ -212,11 +213,7 @@ const UserManagement = () => {
 
             joinDate:
                 user.createdAt
-                    ? new Date(
-                        user.createdAt
-                    ).toLocaleDateString(
-                        "vi-VN"
-                    )
+                    ? formatApiDate(user.createdAt)
                     : "Chưa cập nhật",
 
             completedOrders: 0,
@@ -296,11 +293,7 @@ const UserManagement = () => {
 
             joinDate:
                 user.createdAt
-                    ? new Date(
-                        user.createdAt
-                    ).toLocaleDateString(
-                        "vi-VN"
-                    )
+                    ? formatApiDate(user.createdAt)
                     : "Chưa cập nhật",
 
             completedOrders: 0,

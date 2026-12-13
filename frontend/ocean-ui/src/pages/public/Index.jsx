@@ -1,21 +1,21 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import AiChatWidget from "../../components/ai/AiChatWidget";
 
-import IndexImage from "../../assets/images/index/index.png"
-import ForCustomer from "../../assets/images/index/forCustomer.png"
-import ForProvider from "../../assets/images/index/forProvider.png"
+
 import {
+    ArrowRight,
+    Briefcase,
     Calendar,
+    Check,
     ShieldCheck,
     Smartphone,
-    ArrowRight,
     User,
-    Briefcase,
-    X,
-    Check
+    X
 } from "lucide-react";
+import ForCustomer from "../../assets/images/index/forCustomer.png";
+import ForProvider from "../../assets/images/index/forProvider.png";
+import IndexImage from "../../assets/images/index/index.png";
 
 
 
@@ -541,8 +541,7 @@ export default function App() {
                     </div>
                 )}
             </AnimatePresence>
-            
-             <AiChatWidget mode="guest" />
+
 
         </div>
     );

@@ -1,12 +1,19 @@
+import { formatApiDateTime, parseApiTimestamp } from "../../utils/dateTime";
+
+import {
+    ArrowLeft,
+    Building2,
+    ChevronDown,
+    ChevronLeft, ChevronRight, Download,
+    Images,
+    MapPin, Star,
+    X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import {
-    Building2, MapPin, Star, Images, ChevronDown, ArrowLeft,
-    ChevronLeft, ChevronRight, Download, X,
-} from "lucide-react";
-import { getMyChatRooms, getRoomMessagesPage } from "../../api/ChatApi";
 import { getBookingDetail } from "../../api/BookingApi";
+import { getMyChatRooms, getRoomMessagesPage } from "../../api/ChatApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 import { resolveApiUrl } from "../../utils/apiUrl";
 
@@ -212,7 +219,7 @@ export default function ChatProviderPanel({
 
                 const profile =
                     response?.ratingAvg != null ||
-                    response?.ratingCount != null
+                        response?.ratingCount != null
                         ? response
                         : response?.data ?? response;
 
@@ -403,7 +410,10 @@ export default function ChatProviderPanel({
 
     const photos = history
         .filter(m => m.messageType === "IMAGE" && !m.isDeleted)
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .sort((a, b) =>
+            (parseApiTimestamp(b.createdAt) || 0) -
+            (parseApiTimestamp(a.createdAt) || 0)
+        )
         .flatMap(m => (Array.isArray(m.attachments) ? m.attachments : []).filter(a => typeof a?.fileUrl === "string" && a.fileUrl.trim()).map((attachment, i) => ({
             key: `${m.messageId}-${attachment.attachmentId ?? i}`,
             attachment,
@@ -639,7 +649,7 @@ export default function ChatProviderPanel({
                     </div>
 
                     <div className="relative z-20 shrink-0 border-t border-white/20 p-3 text-center">
-                        <p className="text-sm">{photo.sender} · {new Date(photo.createdAt).toLocaleString("vi-VN")} · {activeIndex + 1}/{photos.length}</p>
+                        <p className="text-sm">{photo.sender} · {formatApiDateTime(photo.createdAt)} · {activeIndex + 1}/{photos.length}</p>
                         <div className="mt-3 flex flex-wrap justify-center gap-2">
                             <button type="button" onClick={() => onDownload?.(photo.attachment)} className="flex items-center gap-2 rounded-lg bg-white/15 px-3 py-2 text-sm"><Download size={16} /> Tải xuống</button>
                             <button type="button" onClick={() => { setViewer(null); onGoToMessage?.(photo.messageId); }} className="rounded-lg bg-white/15 px-3 py-2 text-sm">Đi đến tin nhắn</button>

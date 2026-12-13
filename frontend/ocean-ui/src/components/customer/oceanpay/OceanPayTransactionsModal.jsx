@@ -1,3 +1,6 @@
+import { DISPLAY_TIME_ZONE } from "../../../utils/dateTime";
+import { parsePaymentDateTime } from "../../../utils/paymentTime";
+
 import {
     ArrowDownLeft,
     ArrowLeft,
@@ -324,17 +327,17 @@ export default function OceanPayTransactionsModal({
                     ) => {
                         const typeMatched =
                             typeFilter ===
-                                "ALL" ||
+                            "ALL" ||
                             transaction
                                 ?.transactionType ===
-                                typeFilter;
+                            typeFilter;
 
                         const statusMatched =
                             statusFilter ===
-                                "ALL" ||
+                            "ALL" ||
                             transaction
                                 ?.status ===
-                                statusFilter;
+                            statusFilter;
 
                         return (
                             typeMatched &&
@@ -607,11 +610,10 @@ export default function OceanPayTransactionsModal({
                                     font-bold
                                     transition-all
 
-                                    ${
-                                        typeFilter ===
+                                    ${typeFilter ===
                                         item.value
-                                            ? "bg-[#2F416D] text-white shadow-sm"
-                                            : "border border-[#CBD9E6]/60 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/45 hover:text-[#2F416D]"
+                                        ? "bg-[#2F416D] text-white shadow-sm"
+                                        : "border border-[#CBD9E6]/60 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/45 hover:text-[#2F416D]"
                                     }
                                 `}
                             >
@@ -656,11 +658,10 @@ export default function OceanPayTransactionsModal({
                                     font-bold
                                     transition
 
-                                    ${
-                                        statusFilter ===
+                                    ${statusFilter ===
                                         item.value
-                                            ? "bg-[#587C8D]/12 text-[#2F416D]"
-                                            : "text-[#587C8D]/55 hover:bg-[#F5EFEB]/50 hover:text-[#2F416D]"
+                                        ? "bg-[#587C8D]/12 text-[#2F416D]"
+                                        : "text-[#587C8D]/55 hover:bg-[#F5EFEB]/50 hover:text-[#2F416D]"
                                     }
                                 `}
                             >
@@ -725,7 +726,7 @@ export default function OceanPayTransactionsModal({
                             }
                         />
                     ) : filteredTransactions.length >
-                      0 ? (
+                        0 ? (
                         filteredTransactions.map(
                             (
                                 transaction
@@ -817,10 +818,9 @@ function TransactionRow({
                     justify-center
                     rounded-xl
 
-                    ${
-                        failed
-                            ? "bg-red-50 text-red-500"
-                            : config.iconClass
+                    ${failed
+                        ? "bg-red-50 text-red-500"
+                        : config.iconClass
                     }
                 `}
             >
@@ -845,7 +845,7 @@ function TransactionRow({
                 >
                     {transaction?.transactionType ===
                         "ADJUSTMENT" &&
-                    transaction?.description
+                        transaction?.description
                         ? transaction.description
                         : config.name}
                 </p>
@@ -906,24 +906,23 @@ function TransactionRow({
                         text-[10px]
                         font-extrabold
 
-                        ${
-                            failed
-                                ? "text-red-500"
-                                : config.amountClass
+                        ${failed
+                            ? "text-red-500"
+                            : config.amountClass
                         }
                     `}
                 >
                     {!failed &&
                         (transaction?.transactionType ===
                             "ADJUSTMENT" &&
-                        transaction?.balanceBefore != null &&
-                        transaction?.balanceAfter != null
+                            transaction?.balanceBefore != null &&
+                            transaction?.balanceAfter != null
                             ? Number(
-                                  transaction.balanceAfter
-                              ) <
-                              Number(
-                                  transaction.balanceBefore
-                              )
+                                transaction.balanceAfter
+                            ) <
+                                Number(
+                                    transaction.balanceBefore
+                                )
                                 ? "-"
                                 : "+"
                             : config.sign)}
@@ -1054,24 +1053,23 @@ function TransactionDetail({
                         font-extrabold
                         tracking-tight
 
-                        ${
-                            failed
-                                ? "text-red-500"
-                                : info.amountClass
+                        ${failed
+                            ? "text-red-500"
+                            : info.amountClass
                         }
                     `}
                 >
                     {!failed &&
                         (transaction?.transactionType ===
                             "ADJUSTMENT" &&
-                        transaction?.balanceBefore != null &&
-                        transaction?.balanceAfter != null
+                            transaction?.balanceBefore != null &&
+                            transaction?.balanceAfter != null
                             ? Number(
-                                  transaction.balanceAfter
-                              ) <
-                              Number(
-                                  transaction.balanceBefore
-                              )
+                                transaction.balanceAfter
+                            ) <
+                                Number(
+                                    transaction.balanceBefore
+                                )
                                 ? "-"
                                 : "+"
                             : info.sign)}
@@ -1177,14 +1175,14 @@ function TransactionDetail({
 
                 {transaction
                     ?.externalTransactionId && (
-                    <DetailRow
-                        label="Mã đối soát"
-                        value={
-                            transaction
-                                .externalTransactionId
-                        }
-                    />
-                )}
+                        <DetailRow
+                            label="Mã đối soát"
+                            value={
+                                transaction
+                                    .externalTransactionId
+                            }
+                        />
+                    )}
             </div>
         </div>
     );
@@ -1233,10 +1231,9 @@ function DetailRow({
                     text-[8.5px]
                     font-bold
 
-                    ${
-                        strong
-                            ? "text-[#2F416D]"
-                            : "text-[#2F416D]/80"
+                    ${strong
+                        ? "text-[#2F416D]"
+                        : "text-[#2F416D]/80"
                     }
 
                     ${valueClassName}
@@ -1766,14 +1763,10 @@ function formatDateTime(
     }
 
     const date =
-        new Date(
-            value
-        );
+        parsePaymentDateTime(value);
 
     if (
-        Number.isNaN(
-            date.getTime()
-        )
+        !date
     ) {
         return "--";
     }
@@ -1781,6 +1774,7 @@ function formatDateTime(
     return new Intl.DateTimeFormat(
         "vi-VN",
         {
+            timeZone: DISPLAY_TIME_ZONE,
             hour:
                 "2-digit",
 

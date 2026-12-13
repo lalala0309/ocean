@@ -346,11 +346,11 @@ export default function ProviderServicePackageFormScreen({
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
                     <ActivityIndicator
-                        size="large"
+                        size="small"
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[11px] text-text-secondary">
+                    <Text className="mt-3 text-[11px] text-[#475569]">
                         Đang tải thông tin gói...
                     </Text>
                 </View>
@@ -391,31 +391,31 @@ export default function ProviderServicePackageFormScreen({
                     }}
                 >
                     {/* FORM CARD */}
-                    <View className="px-5 pt-5">
-                        <View className="overflow-hidden rounded-2xl border border-border bg-white">
+                    <View className="px-4 pt-4">
+                        <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                             {/* FORM HEADER */}
-                            <View className="flex-row items-center border-b border-border px-4 py-3.5">
-                                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                            <View className="flex-row items-center border-b border-[#EDF2F5] px-3.5 py-3">
+                                <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EDF3FB]">
                                     <Package
-                                        size={19}
+                                        size={17}
                                         color="#2F416D"
                                     />
                                 </View>
 
                                 <View className="ml-3 flex-1">
-                                    <Text className="text-[13px] font-bold text-text">
+                                    <Text className="text-[14px] font-semibold text-[#2F416D]">
                                         {isEditing
                                             ? "Cập nhật gói"
                                             : "Thêm gói mới"}
                                     </Text>
 
-                                    <Text className="mt-0.5 text-[9px] text-text-secondary">
+                                    <Text className="mt-0.5 text-[11px] leading-4 text-[#475569]">
                                         Thiết lập thông tin và giá của gói dịch vụ
                                     </Text>
                                 </View>
                             </View>
 
-                            <View className="p-4">
+                            <View className="p-3.5">
                                 {/* TÊN */}
                                 <FieldLabel
                                     label="Tên gói"
@@ -430,12 +430,12 @@ export default function ProviderServicePackageFormScreen({
                                         setName
                                     }
                                     placeholder="Gói cơ bản, Gói nâng cao..."
-                                    placeholderTextColor="#94A3B8"
-                                    className="h-11 rounded-xl border border-border bg-[#F8FAFC] px-3.5 text-[12px] text-text"
+                                    placeholderTextColor="#64748B"
+                                    className="h-11 rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3.5 text-[12px] text-[#2F416D]"
                                 />
 
                                 {/* GIÁ + ĐƠN VỊ */}
-                                <View className="mt-4 flex-row gap-3">
+                                <View className="mt-3 flex-row gap-2.5">
                                     <View className="flex-1">
                                         <FieldLabel
                                             label="Giá (đ)"
@@ -457,9 +457,9 @@ export default function ProviderServicePackageFormScreen({
                                                 )
                                             }
                                             placeholder="150000"
-                                            placeholderTextColor="#94A3B8"
+                                            placeholderTextColor="#64748B"
                                             keyboardType="numeric"
-                                            className="h-11 rounded-xl border border-border bg-[#F8FAFC] px-3.5 text-[12px] text-text"
+                                            className="h-11 rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3.5 text-[12px] text-[#2F416D]"
                                         />
                                     </View>
 
@@ -474,17 +474,17 @@ export default function ProviderServicePackageFormScreen({
                                                 setUnit
                                             }
                                             placeholder="lần, giờ, buổi..."
-                                            placeholderTextColor="#94A3B8"
-                                            className="h-11 rounded-xl border border-border bg-[#F8FAFC] px-3.5 text-[12px] text-text"
+                                            placeholderTextColor="#64748B"
+                                            className="h-11 rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3.5 text-[12px] text-[#2F416D]"
                                         />
                                     </View>
                                 </View>
 
                                 {/* THỜI LƯỢNG */}
-                                <View className="mt-4">
+                                <View className="mt-3">
                                     <FieldLabel label="Thời lượng" />
 
-                                    <View className="flex-row items-center rounded-xl border border-border bg-[#F8FAFC] px-3.5">
+                                    <View className="flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3.5">
                                         <Clock3
                                             size={16}
                                             color="#587C8D"
@@ -505,31 +505,31 @@ export default function ProviderServicePackageFormScreen({
                                                 )
                                             }
                                             placeholder="60"
-                                            placeholderTextColor="#94A3B8"
+                                            placeholderTextColor="#64748B"
                                             keyboardType="numeric"
-                                            className="ml-2 h-11 flex-1 text-[12px] text-text"
+                                            className="ml-2 h-11 flex-1 text-[12px] text-[#2F416D]"
                                         />
 
-                                        <Text className="text-[10px] font-semibold text-text-secondary">
+                                        <Text className="text-[11px] font-medium text-[#475569]">
                                             phút
                                         </Text>
                                     </View>
                                 </View>
 
                                 {/* TRẠNG THÁI */}
-                                <View className="mt-4">
+                                <View className="mt-3">
                                     <FieldLabel label="Trạng thái" />
 
-                                    <View className="flex-row items-center justify-between rounded-xl border border-border bg-[#F8FAFC] px-3.5 py-2.5">
+                                    <View className="flex-row items-center justify-between rounded-xl border border-[#D9E6F2] bg-white px-3.5 py-2">
                                         <View className="flex-1">
                                             <Text
                                                 className={`
                                                     text-[11px]
-                                                    font-bold
+                                                    font-semibold
                                                     ${
                                                         isActive
-                                                            ? "text-emerald-600"
-                                                            : "text-slate-500"
+                                                            ? "text-[#276749]"
+                                                            : "text-[#475569]"
                                                     }
                                                 `}
                                             >
@@ -538,7 +538,7 @@ export default function ProviderServicePackageFormScreen({
                                                     : "Tạm dừng"}
                                             </Text>
 
-                                            <Text className="mt-0.5 text-[9px] text-text-secondary">
+                                            <Text className="mt-0.5 text-[11px] leading-4 text-[#475569]">
                                                 {isActive
                                                     ? "Khách hàng có thể chọn gói này."
                                                     : "Gói tạm thời không được sử dụng."}
@@ -556,7 +556,7 @@ export default function ProviderServicePackageFormScreen({
                                                 false:
                                                     "#CBD5E1",
                                                 true:
-                                                    "#587C8D",
+                                                    "#2F416D",
                                             }}
                                             thumbColor="#FFFFFF"
                                         />
@@ -564,7 +564,7 @@ export default function ProviderServicePackageFormScreen({
                                 </View>
 
                                 {/* MÔ TẢ */}
-                                <View className="mt-4">
+                                <View className="mt-3">
                                     <FieldLabel label="Mô tả gói" />
 
                                     <TextInput
@@ -575,15 +575,15 @@ export default function ProviderServicePackageFormScreen({
                                             setDescription
                                         }
                                         placeholder="Quyền lợi, nội dung bao gồm..."
-                                        placeholderTextColor="#94A3B8"
+                                        placeholderTextColor="#64748B"
                                         multiline
                                         textAlignVertical="top"
-                                        className="min-h-[90px] rounded-xl border border-border bg-[#F8FAFC] px-3.5 py-3 text-[12px] leading-5 text-text"
+                                        className="min-h-[84px] rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3.5 py-3 text-[12px] leading-5 text-[#2F416D]"
                                     />
                                 </View>
 
                                 {/* ACTIONS */}
-                                <View className="mt-5 flex-row gap-3 border-t border-border pt-4">
+                                <View className="mt-4 flex-row gap-2.5 border-t border-[#EDF2F5] pt-3">
                                     <Pressable
                                         disabled={
                                             saving
@@ -591,7 +591,7 @@ export default function ProviderServicePackageFormScreen({
                                         onPress={
                                             resetForm
                                         }
-                                        className="h-11 flex-1 flex-row items-center justify-center rounded-xl border border-border bg-white active:bg-[#F5EFEB]"
+                                        className="h-11 flex-1 flex-row items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:bg-[#F5EFEB]"
                                     >
                                         {!isEditing && (
                                             <RotateCcw
@@ -600,7 +600,7 @@ export default function ProviderServicePackageFormScreen({
                                             />
                                         )}
 
-                                        <Text className="ml-1.5 text-[11px] font-semibold text-[#587C8D]">
+                                        <Text className="ml-1.5 text-[11px] font-semibold text-[#475569]">
                                             {isEditing
                                                 ? "Hủy bỏ"
                                                 : "Làm mới"}
@@ -623,7 +623,7 @@ export default function ProviderServicePackageFormScreen({
                                             ${
                                                 saving
                                                     ? "bg-slate-400"
-                                                    : "bg-primary active:opacity-85"
+                                                    : "bg-[#2F416D] active:opacity-85"
                                             }
                                         `}
                                     >
@@ -633,7 +633,7 @@ export default function ProviderServicePackageFormScreen({
                                                 color="#FFFFFF"
                                             />
                                         ) : (
-                                            <Text className="text-[11px] font-bold text-white">
+                                            <Text className="text-[12px] font-semibold text-white">
                                                 {isEditing
                                                     ? "Cập nhật gói"
                                                     : "Thêm gói"}
@@ -658,23 +658,23 @@ function Header({
     onBack: () => void;
 }) {
     return (
-        <View className="flex-row items-center bg-primary px-4 py-3">
+        <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
             <Pressable
                 onPress={onBack}
                 className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
             >
                 <ArrowLeft
-                    size={21}
+                    size={18}
                     color="#FFFFFF"
                 />
             </Pressable>
 
             <View className="ml-3 flex-1">
-                <Text className="text-[10px] font-semibold text-[#CBD9E6]">
+                <Text className="text-[10px] font-medium text-[#CBD9E6]">
                     Gói dịch vụ
                 </Text>
 
-                <Text className="mt-0.5 text-[17px] font-black text-white">
+                <Text className="mt-0.5 text-[19px] font-semibold text-white">
                     {title}
                 </Text>
             </View>
@@ -691,7 +691,7 @@ function FieldLabel({
 }) {
     return (
         <View className="mb-1.5 flex-row items-center">
-            <Text className="text-[11px] font-bold text-text">
+            <Text className="text-[11px] font-semibold text-[#2F416D]">
                 {label}
             </Text>
 

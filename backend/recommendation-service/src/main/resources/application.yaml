@@ -1,16 +1,17 @@
 server:
-  port: 8094
+  port: ${SERVER_PORT:8094}
+  address: ${SERVER_ADDRESS:0.0.0.0}
 
 jwt:
   secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: RECOMMENDATION-SERVICE
+    name: ${SPRING_APPLICATION_NAME:RECOMMENDATION-SERVICE}
 
   datasource:
     url: ${DB_URL}
@@ -20,25 +21,22 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${JPA_DDL_AUTO:update}
 
-    show-sql: false
+    show-sql: ${JPA_SHOW_SQL:false}
 
     properties:
       hibernate:
         format_sql: false
         dialect: org.hibernate.dialect.MySQLDialect
 
-# eureka:
-#   client:
-#     service-url:
-#       defaultZone: ${EUREKA_URL}
-#     register-with-eureka: true
-#     fetch-registry: true
+  devtools:
+    restart:
+      enabled: false
 
-#   instance:
-#     prefer-ip-address: true
-#     instance-id: ${spring.application.name}:${server.port}
+# ==================================================
+# EUREKA CONFIGURATION
+# ==================================================
 
 eureka:
   client:
@@ -53,17 +51,21 @@ eureka:
     ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
     instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
 
+# ==================================================
+# AI RECOMMENDATION
+# ==================================================
+
 ai:
   recommendation:
-    base-url: ${AI_RECOMMENDATION_URL:http://ai-recommendation:8001}
+    base-url: ${AI_RECOMMENDATION_URL:http://localhost:8001}
 
 # ==================================================
 # AI RECOMMENDATION - AUTOMATIC SYNCHRONIZATION
 # ==================================================
+
 recommendation:
   bootstrap:
     initial-delay-ms: ${RECOMMENDATION_INITIAL_DELAY_MS:10000}
-
     check-interval-ms: ${RECOMMENDATION_CHECK_INTERVAL_MS:300000}
 
 # ==================================================
@@ -74,7 +76,7 @@ logging:
   level:
     root: INFO
 
-    com.recommendation_service: INFO
+    com.recommendation_service: ${RECOMMENDATION_LOG_LEVEL:INFO}
 
     org.hibernate.SQL: WARN
 

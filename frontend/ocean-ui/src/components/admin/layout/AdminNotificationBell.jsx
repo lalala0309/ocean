@@ -1,4 +1,9 @@
 import {
+    formatApiDateTime,
+    parseApiTimestamp,
+} from "../../../utils/dateTime";
+
+import {
     AlertCircle,
     Bell,
     Clock,
@@ -106,7 +111,7 @@ export default function AdminNotificationBell() {
 
             if (
                 registrations.status ===
-                    "fulfilled" &&
+                "fulfilled" &&
                 Array.isArray(
                     registrations.value,
                 )
@@ -132,7 +137,7 @@ export default function AdminNotificationBell() {
 
             if (
                 complaints.status ===
-                    "fulfilled" &&
+                "fulfilled" &&
                 Array.isArray(
                     complaints.value
                         ?.content,
@@ -159,11 +164,14 @@ export default function AdminNotificationBell() {
                 );
             }
 
-            mapped.sort(
-                (a, b) =>
-                    new Date(b.time) -
-                    new Date(a.time),
-            );
+            // Sắp xếp theo timestamp thực tế, không phụ thuộc múi giờ trình duyệt.
+            mapped.sort((a, b) => {
+                const aTime = parseApiTimestamp(a.time);
+                const bTime = parseApiTimestamp(b.time);
+
+                return (Number.isFinite(bTime) ? bTime : 0) -
+                    (Number.isFinite(aTime) ? aTime : 0);
+            });
 
             setNotifications(
                 mapped,
@@ -212,26 +220,10 @@ export default function AdminNotificationBell() {
         };
     }, []);
 
-    const formatTime = (
-        value,
-    ) => {
-        if (!value) {
-            return "Không rõ thời gian";
-        }
-
-        const date =
-            new Date(value);
-
-        return date.toLocaleString(
-            "vi-VN",
-            {
-                hour: "2-digit",
-                minute: "2-digit",
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-            },
-        );
+    // Hiển thị timestamp hệ thống theo giờ Việt Nam.
+    const formatTime = (value) => {
+        const formatted = formatApiDateTime(value);
+        return formatted === "—" ? "Không rõ thời gian" : formatted;
     };
 
     const unreadCount =

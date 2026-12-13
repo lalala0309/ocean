@@ -6,16 +6,39 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
-# Tận dụng Docker Layer Cache.
-# Chỉ cài lại dependency khi package thay đổi.
+# ============================================================
+# DEPENDENCIES
+# ============================================================
+
 COPY package*.json ./
 
 RUN npm ci
 
-# Sao chép mã nguồn frontend.
+# ============================================================
+# TIMEZONE CONFIGURATION
+# ============================================================
+
+# Múi giờ dữ liệu Backend.
+ARG VITE_API_TIMESTAMP_OFFSET=Z
+
+ENV VITE_API_TIMESTAMP_OFFSET=${VITE_API_TIMESTAMP_OFFSET}
+
+# Múi giờ dữ liệu thanh toán.
+ARG VITE_PAYMENT_TIMESTAMP_OFFSET=Z
+
+ENV VITE_PAYMENT_TIMESTAMP_OFFSET=${VITE_PAYMENT_TIMESTAMP_OFFSET}
+
+# Múi giờ lịch đặt trước.
+ARG VITE_BOOKING_SCHEDULE_OFFSET=+07:00
+
+ENV VITE_BOOKING_SCHEDULE_OFFSET=${VITE_BOOKING_SCHEDULE_OFFSET}
+
+# ============================================================
+# BUILD APPLICATION
+# ============================================================
+
 COPY . .
 
-# Build production.
 RUN npm run build
 
 
@@ -25,25 +48,29 @@ RUN npm run build
 
 FROM nginx:alpine
 
-# Chỉ sao chép kết quả build.
-# Không mang node_modules vào production image.
+# Sao chép kết quả build.
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Template Nginx hỗ trợ biến môi trường Kubernetes.
+# Cấu hình Nginx.
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 
-# Chỉ thay thế biến API_GATEWAY_URL trong template.
-# Không thay thế nhầm các biến nội bộ của Nginx.
+# Cấu hình biến môi trường API Gateway.
 ENV NGINX_ENVSUBST_FILTER=^API_GATEWAY_URL$
 
-# Tạo runtime-config.js mỗi khi container khởi động.
+# ============================================================
+# RUNTIME CONFIGURATION
+# ============================================================
+
 COPY docker-entrypoint.sh /docker-entrypoint.d/30-runtime-config.sh
 
-# Cấp quyền thực thi và xử lý xuống dòng Windows CRLF.
+# Chuẩn hóa định dạng và cấp quyền thực thi.
 RUN sed -i 's/\r$//' /docker-entrypoint.d/30-runtime-config.sh \
     && chmod +x /docker-entrypoint.d/30-runtime-config.sh
 
+# ============================================================
+# START NGINX
+# ============================================================
+
 EXPOSE 80
 
-# Giữ entrypoint mặc định của Nginx.
 CMD ["nginx", "-g", "daemon off;"]

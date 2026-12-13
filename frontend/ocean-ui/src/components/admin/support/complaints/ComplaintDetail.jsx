@@ -1,3 +1,4 @@
+import { formatBookingScheduledTime } from "../../../../utils/dateTime";
 import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -238,7 +239,7 @@ export default function ComplaintDetail({
                                 label="Giờ hẹn"
                                 value={
                                     complaint.booking.scheduledTime
-                                        ? new Date(complaint.booking.scheduledTime).toLocaleString("vi-VN")
+                                        ? formatBookingScheduledTime(complaint.booking.scheduledTime, complaint.booking.bookingType)
                                         : null
                                 }
                             />

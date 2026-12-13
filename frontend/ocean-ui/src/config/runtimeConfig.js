@@ -8,7 +8,7 @@
 // DOCKER / KUBERNETES:
 // - Đọc cấu hình từ window.__OCEAN_CONFIG__.
 // - Runtime Config được tạo khi container khởi động.
-// - Nhận biến môi trường từ ConfigMap và Secret.
+// - Nhận biến môi trường từ ConfigMap.
 // - Không fallback về cấu hình Local.
 // ============================================================
 
@@ -78,20 +78,19 @@ export const API_BASE_URL = String(
 
 
 // ============================================================
-// GOOGLE LOGIN
+// CALL WEBSOCKET
+//
+// Để trống nếu muốn tự động xác định từ API Gateway
+// hoặc origin hiện tại của trình duyệt.
 // ============================================================
 
-export const GOOGLE_CLIENT_ID = getConfig(
-    "VITE_GOOGLE_CLIENT_ID"
-);
-
-export const GOOGLE_REDIRECT_URI = getConfig(
-    "VITE_GOOGLE_REDIRECT_URI"
-);
+export const CALL_WS_URL = String(
+    getConfig("VITE_CALL_WS_URL", "")
+).trim();
 
 
 // ============================================================
-// LEGACY CONFIGURATION
+// LEGACY OCEANPAY CONFIGURATION
 // Giữ tương thích với các component hiện tại.
 // ============================================================
 
@@ -105,4 +104,19 @@ export const OCEANPAY_RECEIVER_ACCOUNT = getConfig(
 
 export const OCEANPAY_RECEIVER_NAME = getConfig(
     "VITE_OCEANPAY_RECEIVER_NAME"
+);
+
+
+// ============================================================
+// OCEAN BANNER CONFIGURATION
+// ============================================================
+
+export const OCEAN_BANNER_FILE = getConfig(
+    "VITE_OCEAN_BANNER_FILE",
+    "ocean-service-banner.png"
+);
+
+export const OCEAN_MAP_BANNER_FILE = getConfig(
+    "VITE_OCEAN_MAP_BANNER_FILE",
+    "ocean-map-banner.png"
 );

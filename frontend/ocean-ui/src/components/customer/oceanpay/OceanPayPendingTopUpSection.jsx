@@ -2,6 +2,7 @@ import {
     Clock3,
     QrCode,
 } from "lucide-react";
+import { parsePaymentTimestamp } from "../../../utils/paymentTime";
 
 import {
     useEffect,
@@ -45,7 +46,7 @@ export default function OceanPayPendingTopUpSection({
 
                 if (
                     seconds <=
-                        0 &&
+                    0 &&
                     !expiredHandledRef
                         .current
                 ) {
@@ -164,11 +165,10 @@ export default function OceanPayPendingTopUpSection({
                             text-[11px]
                             font-black
 
-                            ${
-                                remainingSeconds <=
+                            ${remainingSeconds <=
                                 60
-                                    ? "text-red-500"
-                                    : "text-amber-600"
+                                ? "text-red-500"
+                                : "text-amber-600"
                             }
                         `}
                     >
@@ -221,10 +221,8 @@ function getRemainingSeconds(
         return 0;
     }
 
-    const target =
-        new Date(
-            expiresAt
-        ).getTime();
+    // Dùng cùng cách đọc thời hạn với popup nạp tiền.
+    const target = parsePaymentTimestamp(expiresAt);
 
     if (
         Number.isNaN(
@@ -241,7 +239,7 @@ function getRemainingSeconds(
                 target -
                 Date.now()
             ) /
-                1000
+            1000
         )
     );
 }
@@ -260,7 +258,7 @@ function formatCountdown(
     const minutes =
         Math.floor(
             safeSeconds /
-                60
+            60
         );
 
     const remainSeconds =

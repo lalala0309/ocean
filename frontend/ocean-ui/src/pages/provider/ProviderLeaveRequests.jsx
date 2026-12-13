@@ -1,3 +1,4 @@
+import { parseApiDateTime, BOOKING_SCHEDULE_OFFSET, DISPLAY_TIME_ZONE } from "../../utils/dateTime";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -65,11 +66,11 @@ const FILTERS = [
 const formatDate = (value) => {
     if (!value) return "--";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) return "--";
 
-    return date.toLocaleDateString("vi-VN", {
+    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -79,11 +80,11 @@ const formatDate = (value) => {
 const formatDateTime = (value) => {
     if (!value) return "--";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) return "--";
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",
@@ -95,14 +96,14 @@ const formatDateTime = (value) => {
 const getLeaveDateText = (item) => {
     if (!item?.startDateTime) return "--";
 
-    const start = new Date(item.startDateTime);
+    const start = parseApiDateTime(item.startDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!start) return "--";
 
     if (item.leaveType === "FULL_DAY") {
-        const end = new Date(item.endDateTime);
+        const end = parseApiDateTime(item.endDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!end) return "--";
 
-        end.setMilliseconds(
-            end.getMilliseconds() - 1
-        );
+        
 
         const startText = formatDate(start);
         const endText = formatDate(end);
@@ -124,11 +125,13 @@ const getLeaveTimeText = (item) => {
         return "--";
     }
 
-    const start = new Date(item.startDateTime);
-    const end = new Date(item.endDateTime);
+    const start = parseApiDateTime(item.startDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!start) return "--";
+    const end = parseApiDateTime(item.endDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!end) return "--";
 
     const formatTime = (date) =>
-        date.toLocaleTimeString("vi-VN", {
+        date.toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
             hour: "2-digit",
             minute: "2-digit",
         });

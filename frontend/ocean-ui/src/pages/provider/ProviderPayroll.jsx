@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    DISPLAY_TIME_ZONE,
+    getBusinessToday,
+    parseApiDateTime,
+} from "../../utils/dateTime";
+
 import {
     AlertCircle,
     Banknote,
@@ -13,6 +18,7 @@ import {
     Users,
     X,
 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
     getProviderPayroll,
@@ -30,20 +36,23 @@ import { useAuth } from "../../context/AuthContext";
 const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString("vi-VN")}đ`;
 
-const formatDateTime = (value) =>
-    value ? new Date(value).toLocaleString("vi-VN") : "—";
+// Hiển thị timestamp hệ thống theo giờ Việt Nam, giữ cả giây.
+const formatDateTime = (value) => {
+    const date = parseApiDateTime(value);
+    return date
+        ? date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE })
+        : "—";
+};
 
 const pad = (n) => String(n).padStart(2, "0");
 
-const currentMonth = () => {
-    const now = new Date();
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
-};
+// Xác định tháng hiện tại theo lịch nghiệp vụ.
+const currentMonth = () => getBusinessToday().slice(0, 7);
 
 const shiftMonth = (month, delta) => {
     const [year, mon] = month.split("-").map(Number);
-    const date = new Date(year, mon - 1 + delta, 1);
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+    const date = new Date(Date.UTC(year, mon - 1 + delta, 1));
+    return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}`;
 };
 
 const monthLabel = (month) => {
@@ -157,8 +166,8 @@ export default function ProviderPayroll() {
                 if (!cancelled) {
                     setError(
                         err.response?.data?.message ||
-                            err.message ||
-                            "Không thể tải hồ sơ nhà cung cấp."
+                        err.message ||
+                        "Không thể tải hồ sơ nhà cung cấp."
                     );
                     setLoading(false);
                 }
@@ -189,8 +198,8 @@ export default function ProviderPayroll() {
         } catch (err) {
             setError(
                 err.response?.data?.message ||
-                    err.message ||
-                    "Không thể tải bảng lương."
+                err.message ||
+                "Không thể tải bảng lương."
             );
         } finally {
             setLoading(false);
@@ -532,8 +541,8 @@ function PayrollDetailModal({
         } catch (err) {
             setError(
                 err.response?.data?.message ||
-                    err.message ||
-                    "Không thể tải chi tiết."
+                err.message ||
+                "Không thể tải chi tiết."
             );
         } finally {
             setLoading(false);
@@ -570,8 +579,8 @@ function PayrollDetailModal({
         } catch (err) {
             alert(
                 err.response?.data?.message ||
-                    err.message ||
-                    "Không thể ghi nhận đã trả."
+                err.message ||
+                "Không thể ghi nhận đã trả."
             );
         } finally {
             setPaying(false);
@@ -670,11 +679,10 @@ function PayrollDetailModal({
                                                 </td>
                                                 <td className="px-4 py-2.5 text-center">
                                                     <span
-                                                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                            item.payStatus === "PAID"
-                                                                ? "bg-emerald-50 text-emerald-700"
-                                                                : "bg-amber-50 text-amber-700"
-                                                        }`}
+                                                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.payStatus === "PAID"
+                                                            ? "bg-emerald-50 text-emerald-700"
+                                                            : "bg-amber-50 text-amber-700"
+                                                            }`}
                                                     >
                                                         {item.payStatus === "PAID"
                                                             ? "Đã trả"
@@ -726,8 +734,8 @@ function MiniStat({ label, value, tone }) {
         tone === "amber"
             ? "text-amber-700"
             : tone === "green"
-              ? "text-emerald-700"
-              : "text-[#2F416D]";
+                ? "text-emerald-700"
+                : "text-[#2F416D]";
 
     return (
         <div>

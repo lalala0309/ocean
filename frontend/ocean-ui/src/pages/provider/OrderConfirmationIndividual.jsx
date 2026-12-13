@@ -1,4 +1,10 @@
 import {
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
+
+import {
     AlertTriangle,
     CalendarDays,
     Check,
@@ -18,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { useCallback, useEffect, useState, } from "react";
+import { API_BASE_URL } from "../../api/apiClient";
 import {
     confirmArrival,
     confirmBooking,
@@ -29,7 +36,6 @@ import {
     resolveArrivalNoShow,
     startBooking,
 } from "../../api/BookingApi";
-import { API_BASE_URL } from "../../api/apiClient";
 import { getProviderProfile } from "../../api/ProviderApi";
 import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
 import BookingCallButton from "../../components/call/BookingCallButton";
@@ -120,17 +126,9 @@ const formatMoney = (value) => {
     ) + "đ";
 };
 
-const formatDateTime = (value) => {
-    if (!value) return "Chưa có lịch";
-
-    return new Date(value).toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
-};
+// Hiển thị timestamp hệ thống theo giờ Việt Nam.
+const formatDateTime = (value) =>
+    value ? formatApiDateTime(value) : "Chưa có lịch";
 
 const isArrivalWaitingExpired = (deadline) => {
     if (!deadline) {
@@ -138,7 +136,7 @@ const isArrivalWaitingExpired = (deadline) => {
     }
 
     const deadlineTime =
-        new Date(deadline).getTime();
+        parseApiTimestamp(deadline);
 
     return (
         Number.isFinite(deadlineTime)
@@ -319,9 +317,12 @@ const mapBookingToOrder = (booking) => {
             || "Chưa có SĐT",
 
         scheduled_at:
-            formatDateTime(
-                booking.scheduledTime
-            ),
+            booking.scheduledTime
+                ? formatBookingScheduledTime(
+                    booking.scheduledTime,
+                    booking.bookingType
+                )
+                : "Chưa có lịch",
 
         booked_at:
             formatDateTime(
@@ -885,7 +886,7 @@ export default function OrderConfirmation() {
 
     const getInitials = (name) =>
         name ? name.split(" ").pop().charAt(0).toUpperCase() : "?";
-    
+
     const getCount = (key) => {
         if (key === "ALL") return orders.length;
 
@@ -956,9 +957,7 @@ export default function OrderConfirmation() {
         }
 
         const deadlineTime =
-            new Date(
-                order.arrivalWaitingDeadline
-            ).getTime();
+            parseApiTimestamp(order.arrivalWaitingDeadline);
 
         if (!Number.isFinite(deadlineTime)) {
             showToast(
@@ -1278,15 +1277,14 @@ export default function OrderConfirmation() {
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <span className="font-bold text-navy whitespace-nowrap">
-                                                    #SO{order.booking_id}
+                                                    #{order.booking_id}
                                                 </span>
 
                                                 <span
-                                                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${
-                                                        order.bookingType === "SCHEDULED"
-                                                            ? "border-violet-200 bg-violet-50 text-violet-600"
-                                                            : "border-sky-200 bg-sky-50 text-sky-700"
-                                                    }`}
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${order.bookingType === "SCHEDULED"
+                                                        ? "border-violet-200 bg-violet-50 text-violet-600"
+                                                        : "border-sky-200 bg-sky-50 text-sky-700"
+                                                        }`}
                                                 >
                                                     {order.bookingType === "SCHEDULED"
                                                         ? "Đặt lịch trước"
@@ -1531,9 +1529,7 @@ function OrderDetailPane({
         }
 
         const deadlineTime =
-            new Date(
-                order.arrivalWaitingDeadline
-            ).getTime();
+            parseApiTimestamp(order.arrivalWaitingDeadline);
 
         return Number.isFinite(
             deadlineTime
@@ -1563,7 +1559,7 @@ function OrderDetailPane({
             <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                 <div>
                     <h2 className="text-[13px] font-bold text-navy">
-                        Chi tiết đơn #SO{order.booking_id}
+                        Chi tiết đơn #{order.booking_id}
                     </h2>
                     <p className="text-[10px] text-teal">
                         Đặt lúc: {order.booked_at}
@@ -1894,7 +1890,7 @@ function OrderDetailPane({
                                 compact
                             />
                         </div>
-                )}
+                    )}
 
                 {order.status === "PENDING" && (
                     <div className="grid grid-cols-2 gap-2">
@@ -2245,9 +2241,7 @@ function ArrivalCountdown({
             }
 
             const deadlineTime =
-                new Date(
-                    deadline
-                ).getTime();
+                parseApiTimestamp(deadline);
 
             if (
                 !Number.isFinite(

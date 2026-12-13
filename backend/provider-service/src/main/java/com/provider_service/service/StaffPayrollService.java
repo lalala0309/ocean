@@ -1,3 +1,4 @@
+
 package com.provider_service.service;
 
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.provider_service.config.BusinessTime;
 import com.provider_service.dto.PayrollEmployeeDetailResponseDTO;
 import com.provider_service.entity.EmployeeCommission;
 import com.provider_service.entity.ProviderEmployee;
@@ -21,9 +23,9 @@ import com.provider_service.security.jwt.JwtService;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Nhân viên xem hoa hồng của chính mình.
- * Nhân viên được xác định bằng token, không nhận mã từ địa chỉ.
- * Khoảng thời gian: from (bao gồm) đến to (không bao gồm).
+ * Cho phép nhân viên xem hoa hồng của chính mình.
+ * Nhân viên được xác định thông qua token đăng nhập.
+ * Khoảng thời gian đầu vào sử dụng múi giờ nghiệp vụ [from, to).
  */
 @Service
 @RequiredArgsConstructor
@@ -32,7 +34,13 @@ public class StaffPayrollService {
     private final JwtService jwtService;
     private final ProviderEmployeeRepository providerEmployeeRepository;
     private final EmployeeCommissionRepository commissionRepository;
+    private final BusinessTime businessTime;
 
+    // ============================================================
+    // BẢNG LƯƠNG CỦA NHÂN VIÊN
+    // ============================================================
+
+    // Lấy thông tin hoa hồng của nhân viên đang đăng nhập.
     @Transactional(readOnly = true)
     public PayrollEmployeeDetailResponseDTO getMyPayroll(
             LocalDateTime from,
@@ -41,12 +49,9 @@ public class StaffPayrollService {
 
         Long authId = extractAuthId(authorization);
 
-        if (from == null || to == null || !from.isBefore(to)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Khoảng thời gian không hợp lệ");
-        }
+        validateRange(from, to);
 
+        // Xác định nhân viên đang hoạt động từ tài khoản đăng nhập.
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(authId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -55,23 +60,38 @@ public class StaffPayrollService {
 
         Long providerId = employee.getProvider().getProfileId();
 
+        // Chuyển kỳ lương nghiệp vụ sang múi giờ lưu trữ.
+        LocalDateTime storageFrom = businessTime.toStorageTime(from);
+
+        LocalDateTime storageTo = businessTime.toStorageTime(to);
+
+        // Truy vấn cùng quy ước thời gian với bảng lương nhà cung cấp.
         List<EmployeeCommission> list = commissionRepository
                 .findByProviderIdAndEmployeeIdAndCompletedAtGreaterThanEqualAndCompletedAtLessThanOrderByCompletedAtDesc(
                         providerId,
                         employee.getEmployeeId(),
-                        from,
-                        to);
+                        storageFrom,
+                        storageTo);
 
+        // Giữ timestamp hệ thống để frontend chuyển đổi khi hiển thị.
         List<PayrollEmployeeDetailResponseDTO.Item> items = list.stream()
-                .map(c -> PayrollEmployeeDetailResponseDTO.Item.builder()
-                        .commissionId(c.getCommissionId())
-                        .bookingId(c.getBookingId())
-                        .completedAt(c.getCompletedAt())
-                        .baseAmount(c.getBaseAmount())
-                        .commissionRate(c.getCommissionRate())
-                        .commissionAmount(c.getCommissionAmount())
-                        .payStatus(c.getPayStatus().name())
-                        .paidAt(c.getPaidAt())
+                .map(commission -> PayrollEmployeeDetailResponseDTO.Item.builder()
+                        .commissionId(
+                                commission.getCommissionId())
+                        .bookingId(
+                                commission.getBookingId())
+                        .completedAt(
+                                commission.getCompletedAt())
+                        .baseAmount(
+                                commission.getBaseAmount())
+                        .commissionRate(
+                                commission.getCommissionRate())
+                        .commissionAmount(
+                                commission.getCommissionAmount())
+                        .payStatus(
+                                commission.getPayStatus().name())
+                        .paidAt(
+                                commission.getPaidAt())
                         .build())
                 .toList();
 
@@ -82,15 +102,33 @@ public class StaffPayrollService {
                 .from(from)
                 .to(to)
                 .orderCount((long) list.size())
-                .totalBase(sum(list, EmployeeCommission::getBaseAmount))
-                .totalCommission(sum(list, EmployeeCommission::getCommissionAmount))
-                .unpaidAmount(sumByStatus(list, CommissionPayStatus.UNPAID))
-                .paidAmount(sumByStatus(list, CommissionPayStatus.PAID))
+                .totalBase(
+                        sum(
+                                list,
+                                EmployeeCommission::getBaseAmount))
+                .totalCommission(
+                        sum(
+                                list,
+                                EmployeeCommission::getCommissionAmount))
+                .unpaidAmount(
+                        sumByStatus(
+                                list,
+                                CommissionPayStatus.UNPAID))
+                .paidAmount(
+                        sumByStatus(
+                                list,
+                                CommissionPayStatus.PAID))
                 .items(items)
                 .build();
     }
 
-    private Long extractAuthId(String authorization) {
+    // ============================================================
+    // XÁC THỰC TÀI KHOẢN
+    // ============================================================
+
+    // Xác định mã tài khoản nhân viên từ Bearer Token.
+    private Long extractAuthId(
+            String authorization) {
 
         if (authorization == null
                 || !authorization.startsWith("Bearer ")) {
@@ -103,14 +141,19 @@ public class StaffPayrollService {
         Long authId;
 
         try {
-            authId = jwtService.extractAuthId(authorization.substring(7));
+
+            authId = jwtService.extractAuthId(
+                    authorization.substring(7));
+
         } catch (Exception exception) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Token không hợp lệ hoặc đã hết hạn");
         }
 
         if (authId == null) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Không xác định được tài khoản");
@@ -119,22 +162,47 @@ public class StaffPayrollService {
         return authId;
     }
 
+    // ============================================================
+    // KIỂM TRA VÀ TỔNG HỢP DỮ LIỆU
+    // ============================================================
+
+    // Kiểm tra khoảng thời gian của kỳ lương.
+    private void validateRange(
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        if (from == null
+                || to == null
+                || !from.isBefore(to)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Khoảng thời gian không hợp lệ");
+        }
+    }
+
+    // Tính tổng giá trị theo thuộc tính hoa hồng.
     private BigDecimal sum(
             List<EmployeeCommission> list,
             Function<EmployeeCommission, BigDecimal> getter) {
 
         return list.stream()
                 .map(getter)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(
+                        BigDecimal.ZERO,
+                        BigDecimal::add);
     }
 
+    // Tính tổng hoa hồng theo trạng thái thanh toán.
     private BigDecimal sumByStatus(
             List<EmployeeCommission> list,
             CommissionPayStatus status) {
 
         return list.stream()
-                .filter(c -> c.getPayStatus() == status)
+                .filter(commission -> commission.getPayStatus() == status)
                 .map(EmployeeCommission::getCommissionAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(
+                        BigDecimal.ZERO,
+                        BigDecimal::add);
     }
 }

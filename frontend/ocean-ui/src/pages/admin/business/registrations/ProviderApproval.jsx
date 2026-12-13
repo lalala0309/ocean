@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE } from "../../../../utils/dateTime";
 import {
     useEffect,
     useMemo,
@@ -138,9 +139,7 @@ const formatDate = (
     }
 
     const date =
-        new Date(
-            value
-        );
+        (parseApiDateTime(value) ?? new Date(NaN));
 
     if (
         Number.isNaN(
@@ -153,7 +152,7 @@ const formatDate = (
     }
 
     return date.toLocaleDateString(
-        "vi-VN"
+        "vi-VN", { timeZone: DISPLAY_TIME_ZONE }
     );
 };
 
@@ -165,9 +164,7 @@ const formatDateTime = (
     }
 
     const date =
-        new Date(
-            value
-        );
+        (parseApiDateTime(value) ?? new Date(NaN));
 
     if (
         Number.isNaN(
@@ -181,7 +178,7 @@ const formatDateTime = (
 
     return date.toLocaleString(
         "vi-VN",
-        {
+        { timeZone: DISPLAY_TIME_ZONE, 
             hour:
                 "2-digit",
             minute:

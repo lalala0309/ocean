@@ -1,6 +1,7 @@
 
 import {
     AlertTriangle,
+    Banknote,
     BarChart3,
     CalendarCheck,
     CalendarClock,
@@ -11,9 +12,12 @@ import {
     MapPinned,
     Package,
     RefreshCw,
+    ShieldAlert,
     Star,
     Store,
     Users,
+    Wallet,
+    WalletCards,
 } from "lucide-react-native";
 
 import {
@@ -26,8 +30,13 @@ import {
 
 import {
     useCallback,
+    useEffect,
     useState,
 } from "react";
+
+import {
+    getAddressByCommuneCode,
+} from "../../api/AreaApi";
 
 import type {
     ReactNode,
@@ -65,6 +74,11 @@ import {
 } from "../../api/ServiceApi";
 
 import ProviderHeader from "../../components/provider/ProviderHeader";
+import ProviderLocationCard from "../../components/provider/ProviderLocationCard";
+
+import {
+    getProviderPenaltyCount,
+} from "../../api/ComplaintApi";
 import ProviderLayout from "../../layouts/ProviderLayout";
 
 import {
@@ -96,6 +110,7 @@ type DashboardSummary = {
     ratingCount: number | null;
     serviceCount: number | null;
     packageCount: number | null;
+    penaltyCount: number | null;
 };
 
 type DashboardBooking = {
@@ -186,6 +201,7 @@ const EMPTY_SUMMARY: DashboardSummary = {
     ratingCount: null,
     serviceCount: null,
     packageCount: null,
+    penaltyCount: null,
 };
 
 // =====================================================
@@ -201,39 +217,39 @@ function SummaryCard({
 }: SummaryCardProps) {
     return (
         <View
-            className="w-[48%] rounded-xl border border-[#D9E6F2] bg-white px-3 py-2.5"
+            className="w-[48.5%] rounded-xl border border-[#D9E6F2] bg-white px-2.5 py-1.5"
             style={{
-                minHeight: 110,
+                minHeight: 80,
             }}
         >
-            <View
-                className="h-8 w-8 items-center justify-center rounded-lg"
-                style={{
-                    backgroundColor: background,
-                }}
-            >
-                {icon}
+            <View className="flex-row items-center gap-2">
+                <View
+                    className="h-7 w-7 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: background }}
+                >
+                    {icon}
+                </View>
+
+                <Text
+                    className="flex-1 text-[20px] font-bold text-[#2F416D]"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                >
+                    {value}
+                </Text>
             </View>
 
             <Text
-                className="mt-2 text-[19px] font-black text-[#2F416D]"
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-            >
-                {value}
-            </Text>
-
-            <Text
-                className="mt-1 text-[11px] font-semibold text-[#587C8D]"
+                className="mt-1 text-[11px] font-semibold text-[#475569]"
                 numberOfLines={2}
             >
                 {label}
             </Text>
 
             <Text
-                className="mt-0.5 text-[10px] text-[#8196A0]"
-                numberOfLines={1}
+                className="mt-0.5 text-[10px] text-[#64748B]"
+                numberOfLines={2}
             >
                 {hint}
             </Text>
@@ -264,14 +280,14 @@ function QuickAction({
             onPress={onPress}
             accessibilityRole="button"
             accessibilityLabel={title}
-            className="w-1/3 items-center px-1 py-3 active:opacity-70"
+            className="w-1/3 items-center px-1 py-2 active:opacity-70"
             style={{
-                minHeight: 110,
+                minHeight: 80,
             }}
         >
             {/* ICON */}
             <View
-                className="h-[54px] w-[54px] items-center justify-center rounded-2xl"
+                className="h-11 w-11 items-center justify-center rounded-xl"
                 style={{
                     backgroundColor: iconBackground,
                 }}
@@ -281,7 +297,7 @@ function QuickAction({
 
             {/* TÊN CHỨC NĂNG */}
             <Text
-                className="mt-2 text-center text-[11px] font-semibold leading-[16px] text-[#2F416D]"
+                className="mt-1.5 text-center text-[11px] font-semibold leading-[16px] text-[#2F416D]"
                 numberOfLines={2}
             >
                 {title}
@@ -302,8 +318,8 @@ function SectionTitle({
     subtitle?: string;
 }) {
     return (
-        <View className="mb-3">
-            <Text className="text-[16px] font-bold text-[#2F416D]">
+        <View className="mb-2">
+            <Text className="text-[15px] font-bold text-[#2F416D]">
                 {title}
             </Text>
 
@@ -372,6 +388,48 @@ export default function ProviderHomeScreen() {
         setSummaryNotice,
     ] = useState("");
 
+    // Tăng mỗi lần bấm làm mới để thẻ bản đồ tải lại vị trí.
+    const [
+        locationReloadKey,
+        setLocationReloadKey,
+    ] = useState(0);
+
+    // Tên xã / tỉnh để hiện thay cho mã số.
+    const [
+        areaNames,
+        setAreaNames,
+    ] = useState<{ commune?: string; province?: string } | null>(null);
+
+    const profileCommuneCode = profile?.communeCode
+        ? String(profile.communeCode)
+        : "";
+
+    useEffect(() => {
+        if (!profileCommuneCode) {
+            setAreaNames(null);
+            return;
+        }
+
+        let cancelled = false;
+
+        getAddressByCommuneCode(profileCommuneCode)
+            .then((result) => {
+                if (!cancelled) {
+                    setAreaNames({
+                        commune: result?.commune?.name,
+                        province: result?.province?.name,
+                    });
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setAreaNames(null);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [profileCommuneCode]);
+
     // Lấy loại Provider từ hồ sơ thực tế.
     // Role chỉ được dùng khi hồ sơ chưa tải xong.
     const isOrganization =
@@ -393,6 +451,9 @@ export default function ProviderHomeScreen() {
         ) => {
             if (isRefresh) {
                 setRefreshing(true);
+                setLocationReloadKey(
+                    (key) => key + 1,
+                );
             } else {
                 setLoading(true);
             }
@@ -431,9 +492,11 @@ export default function ProviderHomeScreen() {
                 const [
                     bookingResult,
                     categoryResult,
+                    penaltyResult,
                 ] = await Promise.allSettled([
                     getProviderBookings(providerId),
                     getCategoriesByProvider(providerId),
+                    getProviderPenaltyCount(),
                 ]);
 
                 if (isCancelled()) return;
@@ -486,6 +549,18 @@ export default function ProviderHomeScreen() {
                         ).length;
                 } else {
                     failedGroups.push("đơn hàng");
+                }
+
+                // PENALTY COUNT
+                if (
+                    penaltyResult.status === "fulfilled"
+                ) {
+                    nextSummary.penaltyCount = Number(
+                        penaltyResult.value?.data
+                            ?.penaltyCount ?? 0,
+                    );
+                } else {
+                    failedGroups.push("số lần bị ghi nhận");
                 }
 
                 // =================================================
@@ -697,16 +772,18 @@ export default function ProviderHomeScreen() {
     const locationText = [
         profile?.addressDetail,
 
-        profile?.communeCode
-            ? `Mã xã/phường: ${profile.communeCode}`
-            : null,
+        areaNames?.commune ||
+            (profile?.communeCode
+                ? `Mã xã/phường: ${profile.communeCode}`
+                : null),
 
-        profile?.provinceCode
-            ? `Mã tỉnh/thành: ${profile.provinceCode}`
-            : null,
+        areaNames?.province ||
+            (profile?.provinceCode
+                ? `Mã tỉnh/thành: ${profile.provinceCode}`
+                : null),
     ]
         .filter(Boolean)
-        .join(" · ");
+        .join(", ");
 
     // =================================================
     // RENDER
@@ -727,14 +804,14 @@ export default function ProviderHomeScreen() {
                     WELCOME
                 =================================== */}
 
-                <View className="px-5 pb-4 pt-5">
+                <View className="px-5 pb-3 pt-4">
                     <View className="flex-row items-start justify-between gap-3">
                         <View className="flex-1">
-                            <Text className="text-[24px] font-black text-[#2F416D]">
+                            <Text className="text-[19px] font-bold text-[#2F416D]">
                                 Trang tổng quan
                             </Text>
 
-                            <Text className="mt-1 text-[12px] text-[#587C8D]">
+                            <Text className="mt-1 text-[11px] text-[#475569]">
                                 Theo dõi hoạt động kinh doanh
                             </Text>
                         </View>
@@ -775,18 +852,18 @@ export default function ProviderHomeScreen() {
                 =================================== */}
 
                 <View className="px-5">
-                    <View className="rounded-2xl border border-[#D9E6F2] bg-white p-4">
+                    <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3">
                         <View className="flex-row items-center gap-3">
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EDF3F8]">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EDF3F8]">
                                 <Store
-                                    size={22}
+                                    size={20}
                                     color={COLORS.primary}
                                 />
                             </View>
 
                             <View className="flex-1">
                                 <Text
-                                    className="text-[17px] font-bold text-[#2F416D]"
+                                    className="text-[15px] font-bold text-[#2F416D]"
                                     numberOfLines={2}
                                 >
                                     {loading && !profile
@@ -808,8 +885,8 @@ export default function ProviderHomeScreen() {
                             </View>
                         )}
 
-                        <View className="mt-4 border-t border-[#EDF2F5] pt-3">
-                            <Text className="mb-3 text-[14px] font-bold text-[#2F416D]">
+                        <View className="mt-3 border-t border-[#EDF2F5] pt-3">
+                            <Text className="mb-2 text-[14px] font-bold text-[#2F416D]">
                                 Tổng quan hoạt động
                             </Text>
 
@@ -819,7 +896,7 @@ export default function ProviderHomeScreen() {
                                 <SummaryCard
                                     icon={
                                         <Clock3
-                                            size={17}
+                                            size={14}
                                             color="#B98027"
                                         />
                                     }
@@ -834,7 +911,7 @@ export default function ProviderHomeScreen() {
                                 <SummaryCard
                                     icon={
                                         <CalendarCheck
-                                            size={17}
+                                            size={14}
                                             color="#5275A5"
                                         />
                                     }
@@ -849,11 +926,11 @@ export default function ProviderHomeScreen() {
 
                             {/* SECOND ROW */}
 
-                            <View className="mt-3 flex-row justify-between">
+                            <View className="mt-1.5 flex-row justify-between">
                                 <SummaryCard
                                     icon={
                                         <Star
-                                            size={17}
+                                            size={14}
                                             color="#C79B2A"
                                         />
                                     }
@@ -878,7 +955,7 @@ export default function ProviderHomeScreen() {
                                 <SummaryCard
                                     icon={
                                         <Layers3
-                                            size={17}
+                                            size={14}
                                             color="#269D86"
                                         />
                                     }
@@ -891,31 +968,38 @@ export default function ProviderHomeScreen() {
                                 />
                             </View>
 
-                            {/* PACKAGE SUMMARY */}
+                            {/* GÓI DỊCH VỤ + BỊ GHI NHẬN */}
 
-                            <View className="mt-3 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#F7FAFC] px-3 py-3">
-                                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#F1EDFB]">
-                                    <Package
-                                        size={20}
-                                        color="#8063AD"
-                                    />
-                                </View>
-
-                                <View className="ml-3 flex-1">
-                                    <Text className="text-[12px] font-semibold text-[#587C8D]">
-                                        Gói dịch vụ
-                                    </Text>
-
-                                    <Text className="mt-0.5 text-[10px] text-[#8196A0]">
-                                        Tổng số gói đang ghi nhận
-                                    </Text>
-                                </View>
-
-                                <Text className="text-[21px] font-black text-[#2F416D]">
-                                    {displayNumber(
+                            <View className="mt-1.5 flex-row justify-between">
+                                <SummaryCard
+                                    icon={
+                                        <Package
+                                            size={14}
+                                            color="#8063AD"
+                                        />
+                                    }
+                                    value={displayNumber(
                                         summary.packageCount,
                                     )}
-                                </Text>
+                                    label="Gói dịch vụ"
+                                    hint="Tổng số gói"
+                                    background="#F1EDFB"
+                                />
+
+                                <SummaryCard
+                                    icon={
+                                        <ShieldAlert
+                                            size={14}
+                                            color="#D14B5A"
+                                        />
+                                    }
+                                    value={displayNumber(
+                                        summary.penaltyCount,
+                                    )}
+                                    label="Bị ghi nhận"
+                                    hint="Do khiếu nại được duyệt"
+                                    background="#FDECEE"
+                                />
                             </View>
 
                             {loading && (
@@ -944,19 +1028,19 @@ export default function ProviderHomeScreen() {
                     QUICK MANAGEMENT
                 =================================== */}
 
-                <View className="mt-6 px-5">
+                <View className="mt-4 px-5">
                     <SectionTitle
                         title="Quản lý nhanh"
                         subtitle="Các chức năng thường sử dụng"
                     />
 
-                    <View className="flex-row flex-wrap rounded-2xl border border-[#D9E6F2] bg-white px-2 py-2">
+                    <View className="flex-row flex-wrap rounded-2xl border border-[#D9E6F2] bg-white px-2 py-1">
 
                         {/* DỊCH VỤ */}
                         <QuickAction
                             icon={
                                 <Package
-                                    size={25}
+                                    size={22}
                                     color="#5275A5"
                                 />
                             }
@@ -971,7 +1055,7 @@ export default function ProviderHomeScreen() {
                         <QuickAction
                             icon={
                                 <ChartColumn
-                                    size={25}
+                                    size={22}
                                     color="#269D86"
                                 />
                             }
@@ -982,12 +1066,42 @@ export default function ProviderHomeScreen() {
                             }
                         />
 
+                        {/* THU NHẬP */}
+                        <QuickAction
+                            icon={
+                                <Banknote
+                                    size={22}
+                                    color="#B98027"
+                                />
+                            }
+                            iconBackground="#FFF5E6"
+                            title="Thu nhập"
+                            onPress={() =>
+                                navigation.navigate("ProviderEarnings")
+                            }
+                        />
+
+                        {/* VÍ OCEANPAY */}
+                        <QuickAction
+                            icon={
+                                <WalletCards
+                                    size={22}
+                                    color="#2F416D"
+                                />
+                            }
+                            iconBackground="#EAF0FA"
+                            title="Ví OceanPay"
+                            onPress={() =>
+                                navigation.navigate("ProviderWallet")
+                            }
+                        />
+
                         {/* HIỆU SUẤT NHÂN VIÊN */}
                         {isOrganization && (
                             <QuickAction
                                 icon={
                                     <BarChart3
-                                        size={25}
+                                        size={22}
                                         color="#8063AD"
                                     />
                                 }
@@ -1005,7 +1119,7 @@ export default function ProviderHomeScreen() {
                         <QuickAction
                             icon={
                                 <AlertTriangle
-                                    size={25}
+                                    size={22}
                                     color="#D98A36"
                                 />
                             }
@@ -1023,7 +1137,7 @@ export default function ProviderHomeScreen() {
                                 <QuickAction
                                     icon={
                                         <Users
-                                            size={25}
+                                            size={22}
                                             color="#269D86"
                                         />
                                     }
@@ -1040,7 +1154,7 @@ export default function ProviderHomeScreen() {
                                 <QuickAction
                                     icon={
                                         <CalendarClock
-                                            size={25}
+                                            size={22}
                                             color="#8063AD"
                                         />
                                     }
@@ -1049,6 +1163,23 @@ export default function ProviderHomeScreen() {
                                     onPress={() =>
                                         navigation.navigate(
                                             "ProviderLeaveRequests",
+                                        )
+                                    }
+                                />
+
+                                {/* BẢNG LƯƠNG */}
+                                <QuickAction
+                                    icon={
+                                        <Wallet
+                                            size={22}
+                                            color="#269D86"
+                                        />
+                                    }
+                                    iconBackground="#EAF7F1"
+                                    title="Bảng lương"
+                                    onPress={() =>
+                                        navigation.navigate(
+                                            "ProviderPayroll",
                                         )
                                     }
                                 />
@@ -1061,18 +1192,25 @@ export default function ProviderHomeScreen() {
                     LOCATION SUMMARY
                 =================================== */}
 
-                <View className="mt-6 px-5">
+                <View className="mt-4 px-5">
                     <SectionTitle
                         title="Vị trí nhà cung cấp"
-                        subtitle="Địa chỉ khách hàng có thể tìm đến"
+                        subtitle="Giúp khách hàng tìm dịch vụ gần nhất"
                     />
 
-                    <View className="rounded-2xl border border-[#D9E6F2] bg-white p-4">
+                    <ProviderLocationCard
+                        userId={providerUserId}
+                        reloadKey={locationReloadKey}
+                    />
+
+                    <View className="h-3" />
+
+                    <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3">
                         <View className="flex-row items-start gap-3">
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EDF3FB]">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EAF7F1]">
                                 <MapPinned
-                                    size={20}
-                                    color="#5275A5"
+                                    size={19}
+                                    color="#269D86"
                                 />
                             </View>
 
@@ -1090,7 +1228,7 @@ export default function ProviderHomeScreen() {
 
                         <Pressable
                             onPress={goToProfile}
-                            className="mt-3 flex-row items-center justify-center rounded-xl bg-[#EEF3F8] py-2.5"
+                            className="mt-3 flex-row items-center justify-center rounded-xl bg-[#EAF7F1] py-2.5"
                         >
                             <Text className="text-[12px] font-bold text-[#2F416D]">
                                 Xem trong hồ sơ

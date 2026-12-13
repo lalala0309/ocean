@@ -1,15 +1,16 @@
+import { formatApiDateTime, parseApiTimestamp } from "../../utils/dateTime";
+
 import {
     Clock3,
+    History,
     Phone,
     PhoneCall,
     PhoneIncoming,
     PhoneMissed,
     PhoneOff,
     RefreshCcw,
-    History,
     X,
 } from "lucide-react";
-import { createPortal } from "react-dom";
 import {
     useCallback,
     useEffect,
@@ -17,6 +18,7 @@ import {
     useRef,
     useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
     getBookingCallHistory,
@@ -81,28 +83,8 @@ const normalizeId = (value) => {
         : null;
 };
 
-const formatDateTime = (value) => {
-    if (!value) {
-        return "—";
-    }
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return "—";
-    }
-
-    return date.toLocaleString(
-        "vi-VN",
-        {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        }
-    );
-};
+// Hiển thị thời điểm cuộc gọi theo giờ Việt Nam.
+const formatDateTime = (value) => formatApiDateTime(value);
 
 const formatDuration = (value) => {
     const totalSeconds = Math.max(
@@ -146,17 +128,17 @@ const sortNewestFirst = (data) => {
 
     return [...data].sort(
         (first, second) => {
-            const firstTime = new Date(
+            const firstTime = (parseApiTimestamp(
                 first?.startedAt
                 || first?.createdAt
                 || 0
-            ).getTime();
+            ) || 0);
 
-            const secondTime = new Date(
+            const secondTime = (parseApiTimestamp(
                 second?.startedAt
                 || second?.createdAt
                 || 0
-            ).getTime();
+            ) || 0);
 
             return secondTime - firstTime;
         }
@@ -451,36 +433,36 @@ export default function BookingCallHistory({
     }, [calls, currentUserId]);
 
     useEffect(() => {
-    if (!historyOpen) return;
+        if (!historyOpen) return;
 
-    const previousFocus = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
+        const previousFocus = document.activeElement;
+        const previousOverflow = document.body.style.overflow;
 
-    document.body.style.overflow = "hidden";
+        document.body.style.overflow = "hidden";
 
-    const handleKeyDown = (event) => {
-        if (event.key === "Escape") {
-            setHistoryOpen(false);
-        }
-    };
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                setHistoryOpen(false);
+            }
+        };
 
-    document.addEventListener(
-        "keydown",
-        handleKeyDown
-    );
-
-    return () => {
-        document.body.style.overflow =
-            previousOverflow;
-
-        document.removeEventListener(
+        document.addEventListener(
             "keydown",
             handleKeyDown
         );
 
-        previousFocus?.focus?.();
-    };
-}, [historyOpen]);
+        return () => {
+            document.body.style.overflow =
+                previousOverflow;
+
+            document.removeEventListener(
+                "keydown",
+                handleKeyDown
+            );
+
+            previousFocus?.focus?.();
+        };
+    }, [historyOpen]);
 
     const getDirection = (call) => {
         const callerId =
@@ -707,7 +689,7 @@ export default function BookingCallHistory({
 
                                     const statusInfo =
                                         STATUS_CONFIG[
-                                            status
+                                        status
                                         ] || {
                                             label:
                                                 status
@@ -873,7 +855,7 @@ export default function BookingCallHistory({
         </section>
     );
 
-        // Các trang khác vẫn sử dụng giao diện cũ.
+    // Các trang khác vẫn sử dụng giao diện cũ.
     if (!compact) {
         return historyContent;
     }
@@ -891,10 +873,9 @@ export default function BookingCallHistory({
                 aria-expanded={historyOpen}
                 title={
                     hasLoaded
-                        ? `${totalCalls} cuộc gọi${
-                            missedCalls > 0
-                                ? ` · ${missedCalls} cuộc gọi nhỡ`
-                                : ""
+                        ? `${totalCalls} cuộc gọi${missedCalls > 0
+                            ? ` · ${missedCalls} cuộc gọi nhỡ`
+                            : ""
                         }`
                         : "Lịch sử cuộc gọi"
                 }
@@ -1077,7 +1058,7 @@ export default function BookingCallHistory({
                                         : "text-[#2F416D]"}
                                 `}>
                                     {hasLoaded &&
-                                    missedCalls !== null
+                                        missedCalls !== null
                                         ? missedCalls
                                         : "—"}
                                 </p>

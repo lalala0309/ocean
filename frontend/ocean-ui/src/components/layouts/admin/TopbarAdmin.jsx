@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE } from "../../../utils/dateTime";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Search, Store, Clock } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -74,9 +75,9 @@ const TopbarAdmin = () => {
   const formatTime = (value) => {
     if (!value) return "Không rõ thời gian";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
       hour: "2-digit",
       minute: "2-digit",
       day: "2-digit",

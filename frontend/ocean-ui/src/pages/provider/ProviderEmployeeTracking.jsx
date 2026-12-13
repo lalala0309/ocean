@@ -1,3 +1,7 @@
+import {
+    formatApiTime,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
 
 import {
     Briefcase,
@@ -27,8 +31,7 @@ import {
     disconnectProviderEmployeeTrackingSocket,
 } from "../../api/ProviderEmployeeTrackingSocket";
 
-import ProviderEmployeeMap
-    from "../../components/map/ProviderEmployeeMap";
+import ProviderEmployeeMap from "../../components/map/ProviderEmployeeMap";
 
 // =====================================================
 // CONSTANTS
@@ -166,9 +169,9 @@ export default function ProviderEmployeeTracking() {
             token,
             providerId,
 
-            onConnected: () => {},
+            onConnected: () => { },
 
-            onLocation: (data) => { 
+            onLocation: (data) => {
                 const moverUserId =
                     Number(data?.moverUserId);
 
@@ -296,7 +299,7 @@ export default function ProviderEmployeeTracking() {
                 );
             },
 
-            onDisconnected: () => {},
+            onDisconnected: () => { },
 
             onError: (socketError) => {
                 console.error(
@@ -327,27 +330,20 @@ export default function ProviderEmployeeTracking() {
                             (employee) => {
                                 if (
                                     !employee.hasLocation
-                                    || !employee.updatedAt
                                 ) {
                                     return employee;
                                 }
 
-                                const updatedTime =
-                                    new Date(
-                                        employee.updatedAt
-                                    ).getTime();
-
-                                if (
-                                    !Number.isFinite(
-                                        updatedTime
-                                    )
-                                ) {
-                                    return employee;
-                                }
+                                // Kiểm tra độ mới bằng timestamp tuyệt đối.
+                                const updatedTime = parseApiTimestamp(
+                                    employee.updatedAt
+                                );
+                                const ageMs = now - updatedTime;
 
                                 const isLive =
-                                    now - updatedTime
-                                    <= LIVE_THRESHOLD_MS;
+                                    Number.isFinite(updatedTime) &&
+                                    ageMs >= 0 &&
+                                    ageMs <= LIVE_THRESHOLD_MS;
 
                                 if (
                                     employee.isLive
@@ -566,10 +562,9 @@ export default function ProviderEmployeeTracking() {
                                         gap-1.5 rounded-md border
                                         px-3 text-[10px] font-semibold
                                         transition-colors
-                                        ${
-                                            active
-                                                ? "border-[#2F416D] bg-[#2F416D] text-white"
-                                                : "border-[#DDE5EC] bg-white text-[#587C8D] hover:bg-[#F8FAFC]"
+                                        ${active
+                                            ? "border-[#2F416D] bg-[#2F416D] text-white"
+                                            : "border-[#DDE5EC] bg-white text-[#587C8D] hover:bg-[#F8FAFC]"
                                         }
                                     `}
                                 >
@@ -579,10 +574,9 @@ export default function ProviderEmployeeTracking() {
                                         className={`
                                             rounded px-1.5 py-0.5
                                             text-[9px]
-                                            ${
-                                                active
-                                                    ? "bg-white/15 text-white"
-                                                    : "bg-[#EEF3F7] text-[#587C8D]"
+                                            ${active
+                                                ? "bg-white/15 text-white"
+                                                : "bg-[#EEF3F7] text-[#587C8D]"
                                             }
                                         `}
                                     >
@@ -776,10 +770,9 @@ function EmployeeRow({
                 border-b border-[#EDF2F6]
                 px-3.5 py-3 text-left
                 transition-colors
-                ${
-                    selected
-                        ? "bg-[#EDF3F8]"
-                        : "bg-white hover:bg-[#F8FAFC]"
+                ${selected
+                    ? "bg-[#EDF3F8]"
+                    : "bg-white hover:bg-[#F8FAFC]"
                 }
             `}
         >
@@ -864,10 +857,9 @@ function EmployeeRow({
                         flex h-7 w-7 shrink-0
                         items-center justify-center
                         rounded-md transition-colors
-                        ${
-                            selected
-                                ? "bg-[#2F416D] text-white"
-                                : "bg-[#F0F5F9] text-[#587C8D] group-hover:bg-[#E3EDF5]"
+                        ${selected
+                            ? "bg-[#2F416D] text-white"
+                            : "bg-[#F0F5F9] text-[#587C8D] group-hover:bg-[#E3EDF5]"
                         }
                     `}
                 >
@@ -965,7 +957,7 @@ function getEmployeeStatus(employee) {
     return {
         label:
             employee.workStatus
-            === "BUSY"
+                === "BUSY"
                 ? "Đang bận"
                 : "Chưa có vị trí",
 
@@ -974,7 +966,7 @@ function getEmployeeStatus(employee) {
 
         textClass:
             employee.workStatus
-            === "BUSY"
+                === "BUSY"
                 ? "text-slate-500"
                 : "text-slate-400",
     };
@@ -995,11 +987,10 @@ function getAvatarUrl(avatarUrl) {
     const baseUrl =
         API_BASE_URL.replace(/\/$/, "");
 
-    return `${baseUrl}${
-        avatarUrl.startsWith("/")
-            ? ""
-            : "/"
-    }${avatarUrl}`;
+    return `${baseUrl}${avatarUrl.startsWith("/")
+        ? ""
+        : "/"
+        }${avatarUrl}`;
 }
 
 function getInitials(name) {
@@ -1020,31 +1011,16 @@ function getInitials(name) {
 
     return (
         parts[
-            parts.length - 2
+        parts.length - 2
         ][0]
         + parts[
-            parts.length - 1
+        parts.length - 1
         ][0]
     ).toUpperCase();
 }
 
+// Hiển thị thời gian cập nhật GPS theo giờ Việt Nam.
 function formatTime(value) {
-    const date =
-        new Date(value);
-
-    if (
-        Number.isNaN(
-            date.getTime()
-        )
-    ) {
-        return "";
-    }
-
-    return date.toLocaleTimeString(
-        "vi-VN",
-        {
-            hour: "2-digit",
-            minute: "2-digit",
-        }
-    );
+    const formatted = formatApiTime(value);
+    return formatted === "—" ? "" : formatted;
 }

@@ -1,11 +1,12 @@
-                                                               import {
+import { parseApiTimestamp } from "../../utils/dateTime";
+import {
     ArrowRight,
+    Award,
     ChevronLeft,
     ChevronRight,
+    Handshake,
     MapPinned,
     ShieldCheck,
-    Award,
-    Handshake,
 } from "lucide-react";
 
 import {
@@ -16,15 +17,15 @@ import {
     useState,
 } from "react";
 
-import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import ServiceCard from "../../components/card/ServiceCard";
-import FeaturedProviderCard from "../../components/card/FeaturedProviderCard";
+import { useNavigate } from "react-router-dom";
 import {
     getHomeCategories,
     getHomeDiscovery,
     getHomePromotions,
 } from "../../api/SearchApi";
+import FeaturedProviderCard from "../../components/card/FeaturedProviderCard";
+import ServiceCard from "../../components/card/ServiceCard";
 
 import {
     getPersonalizedRecommendations,
@@ -34,9 +35,10 @@ import {
     getCustomerBookings,
 } from "../../api/BookingApi";
 
+import BookedServiceCard from "../../components/card/BookedServiceCard";
+import { getConfig } from "../../config/runtimeConfig";
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
-import BookedServiceCard from "../../components/card/BookedServiceCard";
 /* =====================================================
    BANNER OCEAN - CẤU HÌNH ẢNH TỪ ENV
 ===================================================== */
@@ -58,22 +60,22 @@ const bannerImages = import.meta.glob(
 
 // Banner chính của trang dịch vụ
 const bannerFileName =
-    import.meta.env.VITE_OCEAN_BANNER_FILE;
+    getConfig("VITE_OCEAN_BANNER_FILE", "ocean-service-banner.png");
 
 const BANNER_IMAGE =
     bannerImages[
-        `../../assets/images/${bannerFileName}`
+    `../../assets/images/${bannerFileName}`
     ] ?? null;
 
 // Banner khám phá dịch vụ quanh bạn
 const mapBannerFileName =
-    import.meta.env.VITE_OCEAN_MAP_BANNER_FILE;
+    getConfig("VITE_OCEAN_MAP_BANNER_FILE", "ocean-map-banner.png");
 
 const MAP_BANNER_IMAGE =
     mapBannerFileName
         ? bannerImages[
-            `../../assets/images/${mapBannerFileName}`
-          ] ?? null
+        `../../assets/images/${mapBannerFileName}`
+        ] ?? null
         : null;
 
 const PREVIEW_SIZE = 8;
@@ -119,7 +121,7 @@ const formatCurrency = (value) => {
 const getDateValue = (value) => {
     if (!value) return 0;
 
-    const time = new Date(value).getTime();
+    const time = parseApiTimestamp(value);
 
     return Number.isFinite(time) ? time : 0;
 };
@@ -599,7 +601,7 @@ function CategorySection({
                         className="
                             flex w-max items-center
                             gap-2 sm:gap-4 lg:gap-6
-                            
+
                         "
                     >
                         {repeatedCategories.map((category, index) => {
@@ -806,7 +808,7 @@ function MapDiscoveryBanner({ onOpenMap }) {
                         "
                     />
                 </div>
-   
+
                 {/* NÚT XEM BẢN ĐỒ */}
                 <button
                     type="button"
@@ -906,10 +908,9 @@ function OceanCommitments() {
                                     flex min-w-0 flex-col
                                     items-center justify-center
                                     px-4 py-4 text-center
-                                    ${
-                                        index > 0
-                                            ? "border-t border-[#91A7BC]/60 sm:border-l sm:border-t-0"
-                                            : ""
+                                    ${index > 0
+                                        ? "border-t border-[#91A7BC]/60 sm:border-l sm:border-t-0"
+                                        : ""
                                     }
                                 `}
                             >
@@ -1470,11 +1471,10 @@ function CardRail({
 
                         <div
                             key={`
-                                ${
-                                    item.serviceId ??
-                                    item.service?.serviceId ??
-                                    item.profileId ??
-                                    item.bookingId
+                                ${item.serviceId ??
+                                item.service?.serviceId ??
+                                item.profileId ??
+                                item.bookingId
                                 }-${index}
                             `}
                             className={`

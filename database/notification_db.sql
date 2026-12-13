@@ -49,7 +49,7 @@ CREATE TABLE `notifications` (
   KEY `idx_notifications_user_category` (`recipient_user_id`,`category`,`created_at`),
   KEY `idx_notifications_reference` (`reference_type`,`reference_id`),
   KEY `idx_notifications_type` (`type`)
-) ENGINE=InnoDB AUTO_INCREMENT=135 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=237 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -69,4 +69,4 @@ CREATE TABLE `notifications` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-17 16:08:04
+-- Dump completed on 2026-12-06 22:14:56

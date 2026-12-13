@@ -34,6 +34,7 @@ import com.booking_service.client.PaymentServiceClient;
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.RecommendationClient;
 import com.booking_service.client.ServiceClient;
+import com.booking_service.config.BusinessTime;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingHistoryPageResponse;
@@ -81,6 +82,9 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class BookingService {
+
+    // Nguồn thời gian nghiệp vụ và chuyển đổi thời điểm lưu trữ.
+    private final BusinessTime businessTime;
 
     /** Thư mục lưu ảnh hoàn thành dịch vụ theo cấu hình. */
 
@@ -189,9 +193,9 @@ public class BookingService {
 
         if (booking.getBookingType() == BookingType.SCHEDULED
                 && booking.getScheduledTime() != null
-                && booking.getScheduledTime().isBefore(deadline)) {
+                && businessTime.toStorageTime(booking.getScheduledTime()).isBefore(deadline)) {
 
-            deadline = booking.getScheduledTime();
+            deadline = businessTime.toStorageTime(booking.getScheduledTime());
         }
 
         return deadline;
@@ -350,7 +354,7 @@ public class BookingService {
 
             if (!request.getScheduledTime()
                     .isAfter(
-                            LocalDateTime.now())) {
+                            businessTime.now())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -726,45 +730,44 @@ public class BookingService {
 
         try {
 
-        var paymentResponse =
-                paymentServiceClient.createPayment(paymentRequest);
+            var paymentResponse = paymentServiceClient.createPayment(paymentRequest);
 
-        if (paymentResponse == null) {
+            if (paymentResponse == null) {
                 throw new IllegalStateException(
                         "Payment Service không trả về dữ liệu thanh toán.");
-        }
+            }
 
         } catch (feign.FeignException exception) {
 
-        System.err.println(
-                "CREATE PAYMENT FAILED"
-                        + " | bookingId="
-                        + savedBooking.getBookingId()
-                        + " | status="
-                        + exception.status());
+            System.err.println(
+                    "CREATE PAYMENT FAILED"
+                            + " | bookingId="
+                            + savedBooking.getBookingId()
+                            + " | status="
+                            + exception.status());
 
-        exception.printStackTrace();
+            exception.printStackTrace();
 
-        throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Hệ thống thanh toán tạm thời không khả dụng. "
-                        + "Vui lòng thử lại sau.",
-                exception);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Hệ thống thanh toán tạm thời không khả dụng. "
+                            + "Vui lòng thử lại sau.",
+                    exception);
 
         } catch (Exception exception) {
 
-        System.err.println(
-                "CREATE PAYMENT ERROR"
-                        + " | bookingId="
-                        + savedBooking.getBookingId());
+            System.err.println(
+                    "CREATE PAYMENT ERROR"
+                            + " | bookingId="
+                            + savedBooking.getBookingId());
 
-        exception.printStackTrace();
+            exception.printStackTrace();
 
-        throw new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "Không thể khởi tạo giao dịch thanh toán. "
-                        + "Vui lòng thử lại sau.",
-                exception);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Không thể khởi tạo giao dịch thanh toán. "
+                            + "Vui lòng thử lại sau.",
+                    exception);
         }
 
         return savedBooking;
@@ -1017,6 +1020,16 @@ public class BookingService {
 
             if (oldStatus == BookingStatus.CANCELLED) {
 
+                // Đồng bộ thanh toán hết hạn cho đơn khách đã tự hủy.
+                if ("CUSTOMER_CANCELLED".equals(
+                        booking.getCancellationReason())
+                        && currentPaymentStatus == PaymentStatus.UNPAID) {
+
+                    booking.setPaymentStatus(PaymentStatus.EXPIRED);
+
+                    return bookingRepository.save(booking);
+                }
+
                 if ("PAYMENT_TIMEOUT".equals(
                         booking.getCancellationReason())) {
 
@@ -1111,7 +1124,7 @@ public class BookingService {
                 // Đảm bảo đơn đặt lịch chưa quá giờ hẹn.
                 if (booking.getBookingType() == BookingType.SCHEDULED
                         && (booking.getScheduledTime() == null
-                                || !booking.getScheduledTime().isAfter(now))) {
+                                || !businessTime.toStorageTime(booking.getScheduledTime()).isAfter(now))) {
 
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
@@ -1296,7 +1309,7 @@ public class BookingService {
             return currentAvailability;
         }
 
-        LocalDateTime startTime = LocalDateTime.now();
+        LocalDateTime startTime = businessTime.now();
 
         LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
 
@@ -1405,7 +1418,7 @@ public class BookingService {
         }
 
         // 2. Phai la thoi gian trong tuong lai
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = businessTime.now();
 
         if (!scheduledTime.isAfter(now)) {
             return Map.of(
@@ -1787,7 +1800,7 @@ public class BookingService {
                 }
 
                 // Kiểm tra lịch SCHEDULED CONFIRMED sắp tới.
-                LocalDateTime startTime = LocalDateTime.now();
+                LocalDateTime startTime = businessTime.now();
 
                 LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
 
@@ -1826,7 +1839,7 @@ public class BookingService {
             }
 
             if (!booking.getScheduledTime()
-                    .isAfter(LocalDateTime.now())) {
+                    .isAfter(businessTime.now())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
@@ -2088,7 +2101,8 @@ public class BookingService {
 
         BookingStatus oldStatus = booking.getStatus();
 
-        boolean canCancel = oldStatus == BookingStatus.PENDING
+        boolean canCancel = oldStatus == BookingStatus.PENDING_PAYMENT
+                || oldStatus == BookingStatus.PENDING
                 || oldStatus == BookingStatus.CONFIRMED
                 || oldStatus == BookingStatus.ON_THE_WAY;
 
@@ -2129,7 +2143,7 @@ public class BookingService {
                 && oldStatus == BookingStatus.CONFIRMED
                 && booking.getScheduledTime() != null
                 && !now.isBefore(
-                        booking.getScheduledTime().minusHours(3));
+                        businessTime.toStorageTime(booking.getScheduledTime()).minusHours(3));
 
         // Áp dụng chung hình phạt:
         // - Đang di chuyển: trừ 5 điểm
@@ -2487,6 +2501,8 @@ public class BookingService {
                             request.getEmployeeId(),
                             startTime,
                             endTime,
+                            businessTime.toStorageTime(startTime),
+                            businessTime.toStorageTime(endTime),
                             activeStatuses.stream()
                                     .map(Enum::name)
                                     .toList());
@@ -2625,6 +2641,10 @@ public class BookingService {
                         startTime,
 
                         endTime,
+
+                        businessTime.toStorageTime(startTime),
+
+                        businessTime.toStorageTime(endTime),
 
                         activeStatuses
                                 .stream()
@@ -4658,7 +4678,7 @@ public class BookingService {
 
         LocalDateTime deadline = booking.getScheduledTime() == null
                 ? null
-                : booking.getScheduledTime()
+                : businessTime.toStorageTime(booking.getScheduledTime())
                         .plusMinutes(providerLateMinutes);
 
         return new ProviderLateCancelEligibilityDTO(

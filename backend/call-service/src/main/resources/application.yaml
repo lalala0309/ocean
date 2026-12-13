@@ -1,41 +1,50 @@
+# ============================================================
+# SERVER
+# ============================================================
+
 server:
-  port: 8095
+  port: ${SERVER_PORT:8095}
+  address: ${SERVER_ADDRESS:0.0.0.0}
+
+# ============================================================
+# SPRING APPLICATION
+# ============================================================
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: CALL-SERVICE
+    name: ${SPRING_APPLICATION_NAME:CALL-SERVICE}
+
+  # ==========================================================
+  # DATABASE
+  # ==========================================================
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+  # ==========================================================
+  # JPA / HIBERNATE
+  # ==========================================================
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${JPA_DDL_AUTO:update}
 
-    open-in-view: false
+    open-in-view: ${JPA_OPEN_IN_VIEW:false}
 
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${HIBERNATE_FORMAT_SQL:true}
 
-    show-sql: false
+    show-sql: ${JPA_SHOW_SQL:false}
 
-# eureka:
-#   client:
-#     service-url:
-#       defaultZone: ${EUREKA_URL}
-
-#     register-with-eureka: true
-#     fetch-registry: true
-
-#   instance:
-#     prefer-ip-address: true
-#     instance-id: ${spring.application.name}:${server.port}
+# ============================================================
+# EUREKA DISCOVERY
+# ============================================================
 
 eureka:
   client:
@@ -47,21 +56,44 @@ eureka:
 
   instance:
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+
     ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
+
     instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
+
+# ============================================================
+# JWT
+# ============================================================
+
 jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+
+# ============================================================
+# INTERNAL MICROSERVICES
+# ============================================================
 
 services:
-  booking-service-url: ${BOOKING_SERVICE_URL:http://booking-service:8087}
+  booking-service-url: ${BOOKING_SERVICE_URL:http://BOOKING-SERVICE}
+
+# ============================================================
+# LOGGING
+# ============================================================
 
 logging:
   level:
-    com.call_service: INFO
+    com.call_service: ${CALL_LOG_LEVEL:INFO}
+
+# ============================================================
+# INTERNAL SECURITY
+# ============================================================
 
 internal:
-  service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}
+  service-key: ${INTERNAL_SERVICE_KEY}
+
+# ============================================================
+# WEBSOCKET
+# ============================================================
 
 app:
   websocket:

@@ -34,6 +34,14 @@ import ChatUnreadBadge from "../../components/chat/ChatUnreadBadge";
 import { useAuth } from "../../context/AuthContext";
 import useChatPaneVisible from "../../hooks/useChatPaneVisible";
 import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
+import {
+    formatApiShortDate,
+    formatApiTime,
+    formatBusinessDayLabel,
+    isBusinessToday,
+    isSameBusinessDay,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
 import { createChatClient } from "../../websocket/chatSocket";
 
 export default function Messages() {
@@ -198,8 +206,8 @@ export default function Messages() {
     function roomUpdate(list, event) {
         return list.map(item => {
             if (!sameChatId(item.roomId, event.roomId)) return item;
-            const previousAt = Date.parse(item.lastMessageAt || "");
-            const eventAt = Date.parse(event.lastMessageAt || "");
+            const previousAt = parseApiTimestamp(item.lastMessageAt || "");
+            const eventAt = parseApiTimestamp(event.lastMessageAt || "");
             if (Number.isFinite(previousAt) && Number.isFinite(eventAt) && eventAt < previousAt) return item;
             // Room-update DTO chưa có messageId; tránh tăng lại cùng preview.
             // Đồng bộ lại số unread từ server sau reconnect.
@@ -211,7 +219,7 @@ export default function Messages() {
                 lastSenderId: event.senderId,
                 unreadCount: Math.max(0, Number(item.unreadCount) || 0) + (!own && !samePreview ? 1 : 0),
             };
-        }).sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+        }).sort((a, b) => (parseApiTimestamp(b.lastMessageAt) || 0) - (parseApiTimestamp(a.lastMessageAt) || 0));
     }
 
     useEffect(() => {
@@ -457,8 +465,8 @@ export default function Messages() {
     const sortRoomsByLatest = (list) => {
         return [...list].sort(
             (a, b) =>
-                new Date(b.lastMessageAt || 0) -
-                new Date(a.lastMessageAt || 0)
+                (parseApiTimestamp(b.lastMessageAt) || 0) -
+                (parseApiTimestamp(a.lastMessageAt) || 0)
         );
     };
 
@@ -628,78 +636,38 @@ export default function Messages() {
         }
     };
 
+    // Hiển thị giờ hội thoại theo ngày nghiệp vụ Việt Nam.
     const formatRoomTime = (dateValue) => {
         if (!dateValue) return "";
 
-        const date = new Date(dateValue);
-        const now = new Date();
-
-        const sameDay =
-            date.getFullYear() === now.getFullYear() &&
-            date.getMonth() === now.getMonth() &&
-            date.getDate() === now.getDate();
-
-        if (sameDay) {
-            return date.toLocaleTimeString("vi-VN", {
-                hour: "2-digit",
-                minute: "2-digit",
-            });
-        }
-
-        return date.toLocaleDateString("vi-VN", {
-            day: "2-digit",
-            month: "2-digit",
-        });
+        return isBusinessToday(dateValue)
+            ? formatApiTime(dateValue)
+            : formatApiShortDate(dateValue);
     };
 
+    // Hiển thị giờ gửi tin nhắn theo múi giờ Việt Nam.
     const formatMessageTime = (dateValue) => {
-        if (!dateValue) return "";
-        return new Date(dateValue).toLocaleTimeString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
+        return dateValue ? formatApiTime(dateValue) : "";
     };
 
-    const isSameDay = (a, b) => {
-        const dateA = new Date(a);
-        const dateB = new Date(b);
+    // So sánh ngày nghiệp vụ thay vì ngày trên thiết bị.
+    const isSameDay = (a, b) => isSameBusinessDay(a, b);
 
-        return (
-            dateA.getFullYear() === dateB.getFullYear() &&
-            dateA.getMonth() === dateB.getMonth() &&
-            dateA.getDate() === dateB.getDate()
-        );
-    };
-
+    // Hiển thị mốc giờ và nhãn ngày của nhóm tin nhắn.
     const formatTimeSection = (dateValue) => {
-        const date = new Date(dateValue);
-        const now = new Date();
-
-        const time = date.toLocaleTimeString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-
-        if (isSameDay(date, now)) {
-            return `${time} Hôm nay`;
+        if (!Number.isFinite(parseApiTimestamp(dateValue))) {
+            return "—";
         }
 
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-
-        if (isSameDay(date, yesterday)) {
-            return `${time} Hôm qua`;
-        }
-
-        return `${time} ${date.toLocaleDateString("vi-VN")}`;
+        return `${formatApiTime(dateValue)} ${formatBusinessDayLabel(dateValue)}`;
     };
 
     const shouldShowTimeSection = (currentMsg, previousMsg) => {
         if (!currentMsg?.createdAt) return false;
         if (!previousMsg?.createdAt) return true;
 
-        const currentTime = new Date(currentMsg.createdAt);
-        const previousTime = new Date(previousMsg.createdAt);
+        const currentTime = parseApiTimestamp(currentMsg.createdAt);
+        const previousTime = parseApiTimestamp(previousMsg.createdAt);
 
         const isNewDay = !isSameDay(currentTime, previousTime);
         const diffMinutes = (currentTime - previousTime) / 1000 / 60;
@@ -714,7 +682,7 @@ export default function Messages() {
         if (msg.senderId !== next.senderId) return true;
 
         const diff =
-            (new Date(next.createdAt) - new Date(msg.createdAt)) / 1000 / 60;
+            (parseApiTimestamp(next.createdAt) - parseApiTimestamp(msg.createdAt)) / 1000 / 60;
 
         if (diff >= 10) return true;
         if (!isSameDay(msg.createdAt, next.createdAt)) return true;
@@ -728,7 +696,7 @@ export default function Messages() {
         if (!isSameDay(a.createdAt, b.createdAt)) return false;
 
         const diffMinutes =
-            Math.abs(new Date(a.createdAt) - new Date(b.createdAt)) / 1000 / 60;
+            Math.abs(parseApiTimestamp(a.createdAt) - parseApiTimestamp(b.createdAt)) / 1000 / 60;
 
         return diffMinutes < 10;
     };
@@ -764,7 +732,7 @@ export default function Messages() {
         if (!isSameDay(msg.createdAt, next.createdAt)) return true;
 
         const diffMinutes =
-            (new Date(next.createdAt) - new Date(msg.createdAt)) / 1000 / 60;
+            (parseApiTimestamp(next.createdAt) - parseApiTimestamp(msg.createdAt)) / 1000 / 60;
 
         return diffMinutes >= 10;
     };
@@ -1400,7 +1368,7 @@ export default function Messages() {
                                             isMine &&
                                             isLastMessage &&
                                             lastReadByOtherAt &&
-                                            new Date(lastReadByOtherAt) >= new Date(msg.createdAt) &&
+                                            parseApiTimestamp(lastReadByOtherAt) >= parseApiTimestamp(msg.createdAt) &&
                                             !msg.isDeleted;
 
                                         return (

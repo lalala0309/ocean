@@ -150,6 +150,52 @@ export type ServicePayload = {
 };
 
 // =====================================================
+// BỔ SUNG: ẢNH CHI TIẾT + GIẢM GIÁ GÓI
+// =====================================================
+
+export type ServiceImage = {
+    imageId: number;
+    imageUrl: string;
+};
+
+export type DiscountScope = "SERVICE" | "PACKAGE";
+
+export type DiscountType = "PERCENT" | "FIXED";
+
+export type PackageDiscount = {
+    packageDiscountId: number;
+    packageId?: number | null;
+    serviceId?: number | null;
+
+    scope: DiscountScope;
+    discountType: DiscountType;
+
+    // PERCENT: số phần trăm, FIXED: số tiền
+    value: number;
+
+    // Dạng "2026-12-12T00:00:00" (giờ VN, không có Z)
+    startAt: string;
+    endAt: string;
+
+    isActive: boolean;
+    createdAt?: string | null;
+};
+
+export type PackageDiscountPayload = {
+    packageId: number | null;
+    serviceId: number | null;
+
+    scope: DiscountScope;
+    discountType: DiscountType;
+    value: number;
+
+    startAt: string;
+    endAt: string;
+
+    isActive: boolean;
+};
+
+// =====================================================
 // ADMIN
 // =====================================================
 

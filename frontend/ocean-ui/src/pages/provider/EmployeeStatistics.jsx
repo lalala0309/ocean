@@ -1,3 +1,7 @@
+import {
+    getBusinessToday,
+} from "../../utils/dateTime";
+
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -40,19 +44,20 @@ const cardStyle =
 // DATE HELPERS
 // =====================================================
 
+// Date dùng để tính lịch nghiệp vụ bằng các hàm UTC, không phải timestamp lưu trữ.
 function dayString(date) {
-    return `${date.getFullYear()}-${String(
-        date.getMonth() + 1
+    return `${date.getUTCFullYear()}-${String(
+        date.getUTCMonth() + 1
     ).padStart(2, "0")}-${String(
-        date.getDate()
+        date.getUTCDate()
     ).padStart(2, "0")}`;
 }
 
 function addDays(date, count) {
     const next = new Date(date);
 
-    next.setDate(
-        next.getDate() + count
+    next.setUTCDate(
+        next.getUTCDate() + count
     );
 
     return next;
@@ -60,9 +65,9 @@ function addDays(date, count) {
 
 function localDateTime(date) {
     const time = [
-        date.getHours(),
-        date.getMinutes(),
-        date.getSeconds(),
+        date.getUTCHours(),
+        date.getUTCMinutes(),
+        date.getUTCSeconds(),
     ]
         .map((value) =>
             String(value).padStart(
@@ -83,9 +88,9 @@ function resolveRange(
     customFrom,
     customTo
 ) {
-    const today = new Date();
+    const today = new Date(`${getBusinessToday()}T00:00:00Z`);
 
-    today.setHours(
+    today.setUTCHours(
         0,
         0,
         0,
@@ -93,15 +98,13 @@ function resolveRange(
     );
 
     const formatDate = (date) =>
-        date.toLocaleDateString(
-            "vi-VN"
-        );
+        date.toLocaleDateString("vi-VN", { timeZone: "UTC" });
 
     if (filter === "WEEK") {
         const monday = addDays(
             today,
             -(
-                (today.getDay() + 6) %
+                (today.getUTCDay() + 6) %
                 7
             )
         );
@@ -131,46 +134,46 @@ function resolveRange(
     }
 
     if (filter === "MONTH") {
-        const from = new Date(
-            today.getFullYear(),
-            today.getMonth() +
+        const from = new Date(Date.UTC(
+            today.getUTCFullYear(),
+            today.getUTCMonth() +
             offset,
             1
-        );
+        ));
 
         return {
             from,
 
-            to: new Date(
-                from.getFullYear(),
-                from.getMonth() +
+            to: new Date(Date.UTC(
+                from.getUTCFullYear(),
+                from.getUTCMonth() +
                 1,
                 1
-            ),
+            )),
 
-            label: `Tháng ${from.getMonth() +
+            label: `Tháng ${from.getUTCMonth() +
                 1
-                } năm ${from.getFullYear()}`,
+                } năm ${from.getUTCFullYear()}`,
         };
     }
 
     if (filter === "YEAR") {
         const year =
-            today.getFullYear() +
+            today.getUTCFullYear() +
             offset;
 
         return {
-            from: new Date(
+            from: new Date(Date.UTC(
                 year,
                 0,
                 1
-            ),
+            )),
 
-            to: new Date(
+            to: new Date(Date.UTC(
                 year + 1,
                 0,
                 1
-            ),
+            )),
 
             label: `Năm ${year}`,
         };
@@ -185,13 +188,9 @@ function resolveRange(
         );
     }
 
-    const from = new Date(
-        `${customFrom}T00:00:00`
-    );
+    const from = new Date(`${customFrom}T00:00:00Z`);
 
-    const end = new Date(
-        `${customTo}T00:00:00`
-    );
+    const end = new Date(`${customTo}T00:00:00Z`);
 
     if (
         !Number.isFinite(
@@ -722,7 +721,7 @@ export default function EmployeeStatistics() {
     ] = useState(
         dayString(
             addDays(
-                new Date(),
+                new Date(`${getBusinessToday()}T00:00:00Z`),
                 -29
             )
         )
@@ -733,7 +732,7 @@ export default function EmployeeStatistics() {
         setCustomTo,
     ] = useState(
         dayString(
-            new Date()
+            new Date(`${getBusinessToday()}T00:00:00Z`)
         )
     );
 

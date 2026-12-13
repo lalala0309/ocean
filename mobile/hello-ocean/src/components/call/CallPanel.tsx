@@ -130,6 +130,6 @@ const styles = StyleSheet.create({
     label: {fontSize:12,color:'#FFFFFF'},
     acceptPlaceholder: {width:112,height:90},
     acceptSlot: {position:'absolute',left:'50%',marginLeft:-2,width:112,height:90,bottom:32},
-    promptSlot: {...StyleSheet.absoluteFillObject,zIndex:20,backgroundColor:'rgba(0,0,0,0.40)'},
+    promptSlot: {...StyleSheet.absoluteFill,zIndex:20,backgroundColor:'rgba(0,0,0,0.40)'},
     micHidden: {position:'absolute',width:112,height:90,opacity:0,bottom:0,right:0},
 });

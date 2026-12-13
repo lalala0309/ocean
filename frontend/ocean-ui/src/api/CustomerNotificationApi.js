@@ -1,23 +1,12 @@
-import apiClient, { authHeaders } from "./apiClient";
 
-/**
- * =========================================================
- * CUSTOMER NOTIFICATION API - OCEAN MOBILE
- * =========================================================
- *
- * Sử dụng Axios instance chung của Ocean.
- *
- * API:
- *
- * GET   /api/notifications
- * GET   /api/notifications/unread-count
- * GET   /api/notifications/{notificationId}
- *
- * PATCH /api/notifications/{notificationId}/read
- * PATCH /api/notifications/read-all
- *
- * =========================================================
- */
+import {
+    parseApiTimestamp,
+} from "../utils/dateTime";
+
+import apiClient, {
+    authHeaders,
+} from "./apiClient";
+
 
 // =========================================================
 // NOTIFICATION CATEGORIES
@@ -37,6 +26,7 @@ export const NOTIFICATION_CATEGORY = {
     SYSTEM: "SYSTEM",
 };
 
+
 // =========================================================
 // PAYMENT & REFUND EVENT TYPES
 // =========================================================
@@ -53,17 +43,16 @@ export const PAYMENT_NOTIFICATION_TYPES = {
     REFUND_COMPLETED: "REFUND_COMPLETED",
 
     REFUND_FAILED: "REFUND_FAILED",
-    
+
     REFUND_REVIEW_REQUIRED: "REFUND_REVIEW_REQUIRED",
 };
+
 
 // =========================================================
 // TOKEN
 // =========================================================
 
-/**
- * Tạo Authorization headers từ token của Mobile.
- */
+// Tạo Authorization headers từ token của Ocean Web.
 const getNotificationHeaders = () => {
     const token = localStorage.getItem("token");
 
@@ -85,13 +74,12 @@ const getNotificationHeaders = () => {
     return authHeaders(cleanToken);
 };
 
+
 // =========================================================
 // ERROR HANDLING
 // =========================================================
 
-/**
- * Chuẩn hóa thông báo lỗi từ Axios.
- */
+// Chuẩn hóa thông báo lỗi từ Axios.
 const handleNotificationError = (error) => {
     const message =
         error?.response?.data?.message ||
@@ -103,16 +91,13 @@ const handleNotificationError = (error) => {
     throw new Error(message);
 };
 
+
 // =========================================================
 // HELPERS
 // =========================================================
 
-/**
- * Chuẩn hóa category.
- *
- * Không truyền category:
- * Backend trả về tất cả thông báo.
- */
+// Chuẩn hóa danh mục thông báo.
+// Không truyền category thì backend trả tất cả thông báo.
 const normalizeCategory = (category) => {
     if (
         category == null ||
@@ -126,18 +111,14 @@ const normalizeCategory = (category) => {
         .toUpperCase();
 };
 
-/**
- * Chuẩn hóa notification type.
- */
+// Chuẩn hóa loại thông báo.
 const normalizeNotificationType = (type) => {
     return String(type || "")
         .trim()
         .toUpperCase();
 };
 
-/**
- * Chuẩn hóa ID Booking.
- */
+// Chuẩn hóa ID đơn dịch vụ.
 const normalizeBookingId = (bookingId) => {
     if (
         bookingId === null ||
@@ -159,9 +140,7 @@ const normalizeBookingId = (bookingId) => {
     return id;
 };
 
-/**
- * Lấy metadata của notification.
- */
+// Lấy metadata từ thông báo, hỗ trợ object và JSON string.
 const getNotificationMetadata = (notification) => {
     const raw =
         notification?.metadata ??
@@ -198,21 +177,16 @@ const getNotificationMetadata = (notification) => {
     return {};
 };
 
-/**
- * Lấy Booking ID từ thông báo.
- *
- * PAYMENT_REFUND:
- * referenceType = BOOKING
- * referenceId = bookingId
- *
- * Có thể dùng metadata.bookingId làm fallback.
- */
-export const getNotificationBookingId = (notification) => {
+// Lấy ID đơn dịch vụ từ reference hoặc metadata.
+export const getNotificationBookingId = (
+    notification
+) => {
     if (!notification) {
         return null;
     }
 
-    const metadata = getNotificationMetadata(notification);
+    const metadata =
+        getNotificationMetadata(notification);
 
     const referenceType = String(
         notification.referenceType || ""
@@ -221,17 +195,15 @@ export const getNotificationBookingId = (notification) => {
     const rawBookingId =
         referenceType === "BOOKING"
             ? notification.referenceId ??
-              metadata.bookingId ??
-              notification.bookingId
+            metadata.bookingId ??
+            notification.bookingId
             : metadata.bookingId ??
-              notification.bookingId;
+            notification.bookingId;
 
     return normalizeBookingId(rawBookingId);
 };
 
-/**
- * Kiểm tra thông báo thuộc nhóm thanh toán & hoàn tiền.
- */
+// Kiểm tra thông báo thuộc nhóm thanh toán và hoàn tiền.
 export const isPaymentRefundNotification = (
     notification
 ) => {
@@ -243,7 +215,10 @@ export const isPaymentRefundNotification = (
         notification.category
     );
 
-    if (category === NOTIFICATION_CATEGORY.PAYMENT_REFUND) {
+    if (
+        category ===
+        NOTIFICATION_CATEGORY.PAYMENT_REFUND
+    ) {
         return true;
     }
 
@@ -257,10 +232,16 @@ export const isPaymentRefundNotification = (
     );
 };
 
-/**
- * Lấy thời điểm xảy ra sự kiện.
- */
-const getNotificationTimestamp = (notification) => {
+
+// =========================================================
+// XỬ LÝ THỜI GIAN THÔNG BÁO
+// =========================================================
+
+// Chuẩn hóa timestamp từ backend theo cấu hình múi giờ API.
+// Ưu tiên thời điểm phát sinh sự kiện, sau đó đến thời điểm tạo.
+const getNotificationTimestamp = (
+    notification
+) => {
     const value =
         notification?.eventOccurredAt ||
         notification?.createdAt;
@@ -269,16 +250,16 @@ const getNotificationTimestamp = (notification) => {
         return 0;
     }
 
-    const timestamp = new Date(value).getTime();
+    const timestamp =
+        parseApiTimestamp(value);
 
     return Number.isFinite(timestamp)
         ? timestamp
         : 0;
 };
 
-/**
- * Sắp xếp thông báo mới nhất lên trước.
- */
+// Sắp xếp thông báo mới nhất lên trước.
+// Dùng notificationId để phân biệt các thông báo cùng thời điểm.
 export const sortCustomerNotificationsNewestFirst = (
     notifications = []
 ) => {
@@ -302,36 +283,12 @@ export const sortCustomerNotificationsNewestFirst = (
     });
 };
 
+
 // =========================================================
-// 1. GET CUSTOMER NOTIFICATIONS
+// DANH SÁCH THÔNG BÁO
 // =========================================================
 
-/**
- * GET /api/notifications
- *
- * Hỗ trợ:
- *
- * page
- * size
- * category
- * isRead
- *
- * Ví dụ:
- *
- * getCustomerNotifications(token)
- *
- * getCustomerNotifications(token, {
- *     category: "PAYMENT_REFUND"
- * })
- *
- * getCustomerNotifications(token, {
- *     category: "COMPLAINT",
- *     page: 0,
- *     size: 30
- * })
- *
- * =========================================================
- */
+// Lấy danh sách thông báo theo trang, danh mục và trạng thái đọc.
 export const getCustomerNotifications = async ({
     page = 0,
     size = 30,
@@ -348,7 +305,8 @@ export const getCustomerNotifications = async ({
             normalizeCategory(category);
 
         if (normalizedCategory) {
-            params.category = normalizedCategory;
+            params.category =
+                normalizedCategory;
         }
 
         if (typeof isRead === "boolean") {
@@ -369,18 +327,12 @@ export const getCustomerNotifications = async ({
     }
 };
 
+
 // =========================================================
-// 2. GET PAYMENT & REFUND NOTIFICATIONS
+// THÔNG BÁO THANH TOÁN VÀ HOÀN TIỀN
 // =========================================================
 
-/**
- * Lấy thông báo thuộc category PAYMENT_REFUND.
- *
- * Chỉ lấy một trang.
- *
- * Khi cần tải toàn bộ lịch sử, sử dụng hàm
- * getAllCustomerPaymentRefundNotifications(token).
- */
+// Lấy một trang thông báo thanh toán và hoàn tiền.
 export const getCustomerPaymentRefundNotifications = async ({
     page = 0,
     size = 30,
@@ -388,27 +340,18 @@ export const getCustomerPaymentRefundNotifications = async ({
 } = {}) => {
     return getCustomerNotifications({
         page,
+
         size,
+
         category:
             NOTIFICATION_CATEGORY.PAYMENT_REFUND,
+
         isRead,
     });
 };
 
-// =========================================================
-// 3. GET ALL PAYMENT & REFUND NOTIFICATIONS
-// =========================================================
-
-/**
- * Lấy toàn bộ thông báo thanh toán & hoàn tiền
- * bằng cách phân trang qua API hiện tại.
- *
- * Dùng để tổng hợp timeline theo Booking.
- *
- * Lưu ý:
- * Với hệ thống có nhiều dữ liệu, sau này nên tạo
- * backend API chuyên lấy lịch sử theo Booking.
- */
+// Lấy toàn bộ lịch sử thông báo thanh toán và hoàn tiền
+// bằng cơ chế phân trang hiện tại của backend.
 export const getAllCustomerPaymentRefundNotifications =
     async () => {
         const allNotifications = [];
@@ -431,9 +374,12 @@ export const getAllCustomerPaymentRefundNotifications =
                 ? response.content
                 : [];
 
-            allNotifications.push(...items);
+            allNotifications.push(
+                ...items
+            );
 
-            hasNext = response?.hasNext === true;
+            hasNext =
+                response?.hasNext === true;
 
             page += 1;
         }
@@ -443,25 +389,13 @@ export const getAllCustomerPaymentRefundNotifications =
         );
     };
 
+
 // =========================================================
-// 4. GET PAYMENT HISTORY BY BOOKING ID
+// LỊCH SỬ THANH TOÁN THEO ĐƠN DỊCH VỤ
 // =========================================================
 
-/**
- * Lấy lịch sử thông báo thanh toán của một Booking.
- *
- * Ví dụ:
- *
- * Booking #18:
- *
- * PAYMENT_PENDING
- * PAYMENT_SUCCESS
- *
- * Hàm này chỉ lấy lịch sử NOTIFICATION.
- *
- * Trạng thái thanh toán chính thức vẫn phải
- * được xác định từ PAYMENT-SERVICE.
- */
+// Lấy lịch sử thông báo thanh toán của một đơn cụ thể.
+// Trạng thái thanh toán chính thức vẫn do Payment Service quản lý.
 export const getCustomerBookingPaymentNotifications =
     async (bookingId) => {
         const normalizedBookingId =
@@ -473,19 +407,22 @@ export const getCustomerBookingPaymentNotifications =
             );
         }
 
-        // Chỉ lấy thông báo thanh toán của đúng đơn đang xem,
-        // không tải toàn bộ lịch sử của khách ở mỗi lần cập nhật.
+        // Chỉ tải thông báo của đơn đang xem.
         let allNotifications = [];
 
         try {
-            const response = await apiClient.get(
-                `/api/notifications/by-booking/${normalizedBookingId}`,
-                {
-                    headers: getNotificationHeaders(),
-                }
-            );
+            const response =
+                await apiClient.get(
+                    `/api/notifications/by-booking/${normalizedBookingId}`,
+                    {
+                        headers:
+                            getNotificationHeaders(),
+                    }
+                );
 
-            allNotifications = Array.isArray(response.data)
+            allNotifications = Array.isArray(
+                response.data
+            )
                 ? response.data
                 : [];
         } catch (error) {
@@ -493,26 +430,29 @@ export const getCustomerBookingPaymentNotifications =
         }
 
         const bookingNotifications =
-            allNotifications.filter((notification) => {
-                if (
-                    !isPaymentRefundNotification(
-                        notification
-                    )
-                ) {
-                    return false;
-                }
+            allNotifications.filter(
+                (notification) => {
+                    if (
+                        !isPaymentRefundNotification(
+                            notification
+                        )
+                    ) {
+                        return false;
+                    }
 
-                const notificationBookingId =
-                    getNotificationBookingId(
-                        notification
+                    const notificationBookingId =
+                        getNotificationBookingId(
+                            notification
+                        );
+
+                    return (
+                        notificationBookingId ===
+                        normalizedBookingId
                     );
+                }
+            );
 
-                return (
-                    notificationBookingId ===
-                    normalizedBookingId
-                );
-            });
-
+        // Sắp xếp timeline từ sự kiện cũ đến mới.
         return bookingNotifications.sort(
             (a, b) => {
                 const timeDifference =
@@ -531,28 +471,13 @@ export const getCustomerBookingPaymentNotifications =
         );
     };
 
+
 // =========================================================
-// 5. GROUP PAYMENT & REFUND NOTIFICATIONS BY BOOKING
+// GOM NHÓM THÔNG BÁO THANH TOÁN THEO ĐƠN
 // =========================================================
 
-/**
- * Gom thông báo thanh toán theo bookingId.
- *
- * Mỗi Booking chỉ có một nhóm.
- *
- * Không xóa các sự kiện gốc.
- *
- * Ví dụ:
- *
- * Booking #18:
- * - PAYMENT_PENDING
- * - PAYMENT_SUCCESS
- *
- * Danh sách chỉ hiển thị một nhóm đại diện,
- * lấy sự kiện mới nhất làm tiêu đề.
- *
- * =========================================================
- */
+// Mỗi đơn dịch vụ có một nhóm thông báo đại diện.
+// Giữ lại các sự kiện gốc để hiển thị lịch sử thanh toán.
 export const groupPaymentRefundNotificationsByBooking = (
     notifications = []
 ) => {
@@ -565,7 +490,9 @@ export const groupPaymentRefundNotificationsByBooking = (
     const ungrouped = [];
 
     notifications.forEach((notification) => {
-        if (!notification) return;
+        if (!notification) {
+            return;
+        }
 
         if (
             !isPaymentRefundNotification(
@@ -576,10 +503,13 @@ export const groupPaymentRefundNotificationsByBooking = (
         }
 
         const bookingId =
-            getNotificationBookingId(notification);
+            getNotificationBookingId(
+                notification
+            );
 
         if (bookingId === null) {
             ungrouped.push(notification);
+
             return;
         }
 
@@ -589,27 +519,36 @@ export const groupPaymentRefundNotificationsByBooking = (
             groups.set(key, []);
         }
 
-        groups.get(key).push(notification);
+        groups.get(key).push(
+            notification
+        );
     });
 
     const groupedNotifications = [];
 
     groups.forEach((items, key) => {
+        // Sự kiện mới nhất đại diện cho nhóm thông báo.
         const sortedItems =
             sortCustomerNotificationsNewestFirst(
                 items
             );
 
-        const latest = sortedItems[0];
+        const latest =
+            sortedItems[0];
 
-        const unreadItems = sortedItems.filter(
-            (item) => item.isRead === false
-        );
+        const unreadItems =
+            sortedItems.filter(
+                (item) =>
+                    item.isRead === false
+            );
 
+        // Bổ sung thông tin dịch vụ từ các sự kiện cùng đơn.
         const detailItem =
             sortedItems.find((item) => {
                 const metadata =
-                    getNotificationMetadata(item);
+                    getNotificationMetadata(
+                        item
+                    );
 
                 return (
                     metadata.serviceName ||
@@ -619,8 +558,14 @@ export const groupPaymentRefundNotificationsByBooking = (
             }) || latest;
 
         const mergedMetadata = {
-            ...getNotificationMetadata(detailItem),
-            ...getNotificationMetadata(latest),
+            ...getNotificationMetadata(
+                detailItem
+            ),
+
+            ...getNotificationMetadata(
+                latest
+            ),
+
             bookingId: Number(key),
         };
 
@@ -638,7 +583,8 @@ export const groupPaymentRefundNotificationsByBooking = (
 
             metadata: mergedMetadata,
 
-            groupCount: sortedItems.length,
+            groupCount:
+                sortedItems.length,
 
             groupNotificationIds:
                 sortedItems
@@ -660,26 +606,28 @@ export const groupPaymentRefundNotificationsByBooking = (
                         (id) => id != null
                     ),
 
-            isRead: unreadItems.length === 0,
+            isRead:
+                unreadItems.length === 0,
 
-            // Giữ các sự kiện để hiển thị timeline.
-            paymentEvents: [...sortedItems].reverse(),
+            // Timeline được hiển thị theo thứ tự cũ đến mới.
+            paymentEvents:
+                [...sortedItems].reverse(),
         });
     });
 
     return sortCustomerNotificationsNewestFirst([
         ...groupedNotifications,
+
         ...ungrouped,
     ]);
 };
 
+
 // =========================================================
-// 6. GET CUSTOMER NOTIFICATION DETAIL
+// CHI TIẾT THÔNG BÁO
 // =========================================================
 
-/**
- * GET /api/notifications/{notificationId}
- */
+// Lấy chi tiết thông báo theo ID.
 export const getCustomerNotificationDetail = async (
     notificationId
 ) => {
@@ -693,7 +641,8 @@ export const getCustomerNotificationDetail = async (
         const response = await apiClient.get(
             `/api/notifications/${encodeURIComponent(notificationId)}`,
             {
-                headers: getNotificationHeaders(),
+                headers:
+                    getNotificationHeaders(),
             }
         );
 
@@ -703,24 +652,19 @@ export const getCustomerNotificationDetail = async (
     }
 };
 
+
 // =========================================================
-// 7. GET UNREAD COUNT
+// SỐ LƯỢNG THÔNG BÁO CHƯA ĐỌC
 // =========================================================
 
-/**
- * GET /api/notifications/unread-count
- *
- * Response:
- * {
- *     unreadCount: 5
- * }
- */
+// Lấy tổng số thông báo chưa đọc của người dùng hiện tại.
 export const getCustomerUnreadCount = async () => {
     try {
         const response = await apiClient.get(
             "/api/notifications/unread-count",
             {
-                headers: getNotificationHeaders(),
+                headers:
+                    getNotificationHeaders(),
             }
         );
 
@@ -730,13 +674,12 @@ export const getCustomerUnreadCount = async () => {
     }
 };
 
+
 // =========================================================
-// 8. MARK ONE NOTIFICATION AS READ
+// ĐÁNH DẤU THÔNG BÁO ĐÃ ĐỌC
 // =========================================================
 
-/**
- * PATCH /api/notifications/{notificationId}/read
- */
+// Đánh dấu một thông báo đã đọc.
 export const markCustomerNotificationRead = async (
     notificationId
 ) => {
@@ -749,9 +692,12 @@ export const markCustomerNotificationRead = async (
     try {
         const response = await apiClient.patch(
             `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+
             null,
+
             {
-                headers: getNotificationHeaders(),
+                headers:
+                    getNotificationHeaders(),
             }
         );
 
@@ -760,25 +706,16 @@ export const markCustomerNotificationRead = async (
         handleNotificationError(error);
     }
 };
-// =========================================================
-// 9. MARK GROUP AS READ
-// =========================================================
 
-/**
- * Đánh dấu các thông báo thuộc một Booking
- * đã đọc.
- *
- * Không làm mất lịch sử.
- *
- * Sử dụng khi khách mở thông báo
- * thanh toán được gộp theo đơn.
- */
+// Đánh dấu các thông báo thanh toán cùng nhóm đã đọc.
+// Tách các ID thành công và thất bại để giao diện đồng bộ.
 export const markPaymentNotificationGroupRead = async (
     notificationIds = []
 ) => {
     if (!Array.isArray(notificationIds)) {
         return {
             successfulIds: [],
+
             failedIds: [],
         };
     }
@@ -794,19 +731,22 @@ export const markPaymentNotificationGroupRead = async (
     if (uniqueIds.length === 0) {
         return {
             successfulIds: [],
+
             failedIds: [],
         };
     }
 
     const results = await Promise.allSettled(
-        uniqueIds.map((notificationId) =>
-            markCustomerNotificationRead(
-                notificationId
-            )
+        uniqueIds.map(
+            (notificationId) =>
+                markCustomerNotificationRead(
+                    notificationId
+                )
         )
     );
 
     const successfulIds = [];
+
     const failedIds = [];
 
     results.forEach((result, index) => {
@@ -823,24 +763,22 @@ export const markPaymentNotificationGroupRead = async (
 
     return {
         successfulIds,
+
         failedIds,
     };
 };
 
-// =========================================================
-// 10. MARK ALL AS READ
-// =========================================================
-
-/**
- * PATCH /api/notifications/read-all
- */
+// Đánh dấu toàn bộ thông báo của người dùng đã đọc.
 export const markAllCustomerNotificationsRead = async () => {
     try {
         const response = await apiClient.patch(
             "/api/notifications/read-all",
+
             null,
+
             {
-                headers: getNotificationHeaders(),
+                headers:
+                    getNotificationHeaders(),
             }
         );
 

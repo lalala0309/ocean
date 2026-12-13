@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../utils/dateTime";
 import {
     Image as ImageIcon,
     MessageSquare,
@@ -41,16 +42,7 @@ export default function StaffReviews() {
     ) => {
         if (!date) return "";
 
-        return new Date(
-            date
-        ).toLocaleDateString(
-            "vi-VN",
-            {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-            }
-        );
+        return formatApiDate(date);
     };
 
     useEffect(() => {

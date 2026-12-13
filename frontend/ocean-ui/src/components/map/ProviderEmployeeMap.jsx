@@ -1,3 +1,8 @@
+import {
+    DISPLAY_TIME_ZONE,
+    parseApiDateTime,
+} from "../../utils/dateTime";
+
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -32,11 +37,10 @@ function getAvatarUrl(avatarUrl) {
 
     const baseUrl = API_BASE_URL.replace(/\/$/, "");
 
-    return `${baseUrl}${
-        avatarUrl.startsWith("/")
-            ? ""
-            : "/"
-    }${avatarUrl}`;
+    return `${baseUrl}${avatarUrl.startsWith("/")
+        ? ""
+        : "/"
+        }${avatarUrl}`;
 }
 
 function getInitials(name) {
@@ -300,23 +304,13 @@ function getTrackingLabel(status) {
     }
 }
 
+// Hiển thị giờ GPS theo giờ Việt Nam, giữ định dạng có giây.
 function formatUpdatedAt(updatedAt) {
-    if (!updatedAt) {
-        return "-";
-    }
+    const date = parseApiDateTime(updatedAt);
 
-    const date =
-        new Date(updatedAt);
-
-    if (
-        Number.isNaN(
-            date.getTime()
-        )
-    ) {
-        return updatedAt;
-    }
-
-    return date.toLocaleString("vi-VN");
+    return date
+        ? date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE })
+        : "-";
 }
 
 function FitEmployeeBounds({
@@ -469,7 +463,7 @@ export default function ProviderEmployeeMap({
                             )}
                             zIndexOffset={
                                 employee.userId
-                                === selectedUserId
+                                    === selectedUserId
                                     ? 1000
                                     : 0
                             }

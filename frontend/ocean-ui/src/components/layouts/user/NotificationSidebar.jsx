@@ -1,4 +1,11 @@
 import {
+    formatApiDate,
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    parseApiTimestamp,
+} from "../../../utils/dateTime";
+
+import {
     useEffect,
     useMemo,
     useRef,
@@ -8,9 +15,11 @@ import {
 import { createPortal } from "react-dom";
 
 import {
+    AlertCircle,
     ArrowLeft,
     ArrowRight,
     Bell,
+    CalendarClock,
     CheckCheck,
     CheckCircle2,
     ChevronRight,
@@ -23,10 +32,7 @@ import {
     Package,
     RotateCcw,
     Wallet,
-    X,
-    AlertCircle,
-    WalletCards,
-    CalendarClock,
+    X
 } from "lucide-react";
 
 import { API_BASE_URL } from "../../../api/apiClient";
@@ -353,38 +359,26 @@ function isScheduledNotification(notification) {
     ).toUpperCase() === "SCHEDULED";
 }
 
+// Lịch đặt trước sử dụng giờ nghiệp vụ, không đọc như timestamp UTC.
 function formatScheduledTime(notification) {
+    if (!isScheduledNotification(notification)) return "";
+
     const metadata = getMetadata(notification);
+    const formatted = formatBookingScheduledTime(
+        metadata.scheduledTime,
+        "SCHEDULED"
+    );
 
-    if (!isScheduledNotification(notification)) {
-        return "";
-    }
-
-    const value = metadata.scheduledTime;
-
-    if (!value) return "";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return "";
-    }
-
-    return date.toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    return formatted === "—" ? "" : formatted;
 }
 
+// Chuẩn hóa timestamp trước khi sắp xếp sự kiện.
 function getNotificationTime(notification) {
     const value =
         notification?.eventOccurredAt ||
         notification?.createdAt;
 
-    const time = new Date(value || 0).getTime();
+    const time = parseApiTimestamp(value);
 
     return Number.isFinite(time) ? time : 0;
 }
@@ -402,40 +396,16 @@ function sortNewestFirst(a, b) {
     );
 }
 
+// Hiển thị thời điểm thông báo theo giờ Việt Nam.
 function formatTime(value) {
-    if (!value) return "";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return "";
-    }
-
-    return date.toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    const formatted = formatApiDateTime(value);
+    return formatted === "—" ? "" : formatted;
 }
 
+// Phân nhóm thông báo theo ngày nghiệp vụ Việt Nam.
 function formatDate(value) {
-    if (!value) {
-        return "Thông báo khác";
-    }
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return "Thông báo khác";
-    }
-
-    return date.toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    const formatted = formatApiDate(value);
+    return formatted === "—" ? "Thông báo khác" : formatted;
 }
 
 // =========================================================
@@ -930,7 +900,7 @@ function groupNotificationsByDate(notifications) {
 
     notifications.forEach((notification) => {
         const date = formatDate(
-            notification?.createdAt
+            notification?.eventOccurredAt || notification?.createdAt
         );
 
         if (!groups.has(date)) {
@@ -1373,7 +1343,7 @@ function NotificationItem({
         getPackageName(notification);
 
     const scheduledTime =
-    formatScheduledTime(notification);
+        formatScheduledTime(notification);
 
 
     const showScheduledTime =
@@ -1400,11 +1370,11 @@ function NotificationItem({
         notification?.body ||
         notification?.message ||
         "";
-        
+
     const showReminderPolicy =
         isBooking &&
         getNotificationType(notification) ===
-            "BOOKING_REMINDER_4H" &&
+        "BOOKING_REMINDER_4H" &&
         Boolean(content);
 
     // Giữ giao diện gọn giống Booking / Complaint.
@@ -1435,10 +1405,9 @@ function NotificationItem({
                 border-b-[1.5px] border-[#A8B8C9]
                 px-4 py-3 text-left
                 transition-colors last:border-b-0
-                ${
-                    isUnread
-                        ? "bg-[#E5F0FF] hover:bg-[#D9E9FF]"
-                        : "bg-white hover:bg-[#F9FAFC]"
+                ${isUnread
+                    ? "bg-[#E5F0FF] hover:bg-[#D9E9FF]"
+                    : "bg-white hover:bg-[#F9FAFC]"
                 }
             `}
 
@@ -1475,10 +1444,9 @@ function NotificationItem({
                                 min-w-0 flex-1
                                 text-[13px] leading-[19px]
                                 text-[#2F416D]
-                                ${
-                                    isUnread
-                                        ? "font-medium"
-                                        : "font-normal"
+                                ${isUnread
+                                    ? "font-medium"
+                                    : "font-normal"
                                 }
                             `}
                         >
@@ -1537,7 +1505,7 @@ function NotificationItem({
                             </span>
                         </p>
                     )}
-                    
+
                     {/* REMINDER 4H - CANCELLATION POLICY */}
 
                     {showReminderPolicy && (
@@ -1895,9 +1863,9 @@ export default function NotificationSidebar({
                     String(notification.notificationId)
                 )
                     ? {
-                          ...notification,
-                          isRead: true,
-                      }
+                        ...notification,
+                        isRead: true,
+                    }
                     : notification
             ),
         [notifications, locallyReadIds]
@@ -2070,13 +2038,13 @@ export default function NotificationSidebar({
     const currentUnreadCount = Math.max(
         0,
         unreadCount -
-            notifications.filter(
-                (item) =>
-                    item.isRead === false &&
-                    locallyReadIds.has(
-                        String(item.notificationId)
-                    )
-            ).length
+        notifications.filter(
+            (item) =>
+                item.isRead === false &&
+                locallyReadIds.has(
+                    String(item.notificationId)
+                )
+        ).length
     );
 
     // =====================================================
@@ -2176,8 +2144,8 @@ export default function NotificationSidebar({
             ? notification.groupUnreadNotificationIds
             : notification.isRead === false &&
                 notification.notificationId != null
-              ? [notification.notificationId]
-              : [];
+                ? [notification.notificationId]
+                : [];
 
         if (unreadIds.length === 0) {
             return;
@@ -2388,10 +2356,9 @@ export default function NotificationSidebar({
                     transition-transform
                     duration-300 ease-in-out
 
-                    ${
-                        isOpen
-                            ? "translate-x-0"
-                            : "translate-x-full"
+                    ${isOpen
+                        ? "translate-x-0"
+                        : "translate-x-full"
                     }
                 `}
             >
@@ -2800,24 +2767,24 @@ export default function NotificationSidebar({
                         VIEW.CHAT,
                         VIEW.SYSTEM,
                     ].includes(activeView) && (
-                        <>
-                            {currentNotifications.length > 0 ? (
-                                <NotificationDateList
-                                    notifications={
-                                        currentNotifications
-                                    }
-                                    onNotificationClick={
-                                        handleNotificationClick
-                                    }
-                                    onActionClick={handleBookingActionClick}
-                                />
-                            ) : (
-                                !loading && (
-                                    <EmptyNotifications />
-                                )
-                            )}
-                        </>
-                    )}
+                            <>
+                                {currentNotifications.length > 0 ? (
+                                    <NotificationDateList
+                                        notifications={
+                                            currentNotifications
+                                        }
+                                        onNotificationClick={
+                                            handleNotificationClick
+                                        }
+                                        onActionClick={handleBookingActionClick}
+                                    />
+                                ) : (
+                                    !loading && (
+                                        <EmptyNotifications />
+                                    )
+                                )}
+                            </>
+                        )}
 
                     {/* =================================
                         LOAD MORE

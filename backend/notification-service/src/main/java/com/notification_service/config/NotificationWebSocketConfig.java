@@ -22,8 +22,13 @@ public class NotificationWebSocketConfig
 
     private final NotificationJwtStompChannelInterceptor jwtStompChannelInterceptor;
 
+    // Đọc danh sách Origin được phép từ cấu hình môi trường.
     @Value("${websocket.allowed-origin-patterns:*}")
     private String allowedOriginPatterns;
+
+    // =====================================================
+    // MESSAGE BROKER
+    // =====================================================
 
     @Override
     public void configureMessageBroker(
@@ -53,6 +58,10 @@ public class NotificationWebSocketConfig
                 "/user");
     }
 
+    // =====================================================
+    // WEBSOCKET ENDPOINTS
+    // =====================================================
+
     @Override
     public void registerStompEndpoints(
             StompEndpointRegistry registry) {
@@ -61,32 +70,36 @@ public class NotificationWebSocketConfig
 
         /*
          * =====================================================
-         * WEB
+         * WEB - SOCKJS
          * =====================================================
          *
-         * React Web dùng SockJS:
+         * SỬA: Không hardcode Origin localhost.
          *
-         * http://localhost:8080/ws-notifications
+         * Sử dụng danh sách Origin từ cấu hình môi trường,
+         * hỗ trợ cả Local Development và Kubernetes.
          */
         registry.addEndpoint("/ws-notifications")
-                .setAllowedOriginPatterns("http://localhost:*")
+                .setAllowedOriginPatterns(origins)
                 .withSockJS()
                 .setSuppressCors(true);
 
         /*
          * =====================================================
-         * MOBILE / NATIVE WEBSOCKET
+         * MOBILE - NATIVE WEBSOCKET
          * =====================================================
          *
-         * React Native dùng:
-         *
-         * ws://localhost:8080/ws-notifications-native
+         * React Native sử dụng WebSocket trực tiếp.
+         * Giữ nguyên cấu hình Origin từ môi trường.
          */
         registry.addEndpoint(
                 "/ws-notifications-native")
                 .setAllowedOriginPatterns(
                         origins);
     }
+
+    // =====================================================
+    // JWT AUTHENTICATION
+    // =====================================================
 
     @Override
     public void configureClientInboundChannel(
@@ -95,6 +108,10 @@ public class NotificationWebSocketConfig
         registration.interceptors(
                 jwtStompChannelInterceptor);
     }
+
+    // =====================================================
+    // PARSE ALLOWED ORIGIN PATTERNS
+    // =====================================================
 
     private String[] parseAllowedOriginPatterns() {
 

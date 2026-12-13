@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../../../../utils/dateTime";
 import {
     Image as ImageIcon,
     Star,
@@ -13,11 +14,7 @@ function formatDate(
         return "";
     }
 
-    return new Date(
-        value
-    ).toLocaleDateString(
-        "vi-VN"
-    );
+    return formatApiDate(value);
 }
 
 

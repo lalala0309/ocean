@@ -1,3 +1,4 @@
+import { parseBookingScheduledTime, getBusinessDateKey, getBusinessToday } from "../../utils/dateTime";
 import {
     CalendarCheck,
     CalendarClock,
@@ -217,44 +218,10 @@ export default function ProviderDashboard() {
                     ).length;
 
 
-                const now =
-                    new Date();
-
-
-                const todayOrders =
-                    bookings.filter(
-                        (booking) => {
-
-                            if (
-                                !booking.scheduledTime
-                            ) {
-                                return false;
-                            }
-
-                            const scheduledDate =
-                                new Date(
-                                    booking.scheduledTime
-                                );
-
-                            if (
-                                Number.isNaN(
-                                    scheduledDate.getTime()
-                                )
-                            ) {
-                                return false;
-                            }
-
-                            return (
-                                scheduledDate.getFullYear() ===
-                                    now.getFullYear() &&
-                                scheduledDate.getMonth() ===
-                                    now.getMonth() &&
-                                scheduledDate.getDate() ===
-                                    now.getDate()
-                            );
-
-                        }
-                    ).length;
+                const todayOrders = bookings.filter((booking) => {
+                    const scheduled = parseBookingScheduledTime(booking.scheduledTime, booking.bookingType);
+                    return scheduled !== null && getBusinessDateKey(scheduled) === getBusinessToday();
+                }).length;
 
 
                 // =================================================

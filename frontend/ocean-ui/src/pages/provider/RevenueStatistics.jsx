@@ -1,4 +1,12 @@
 import {
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    getBusinessToday,
+    parseApiTimestamp,
+    parseBookingScheduledTimestamp,
+} from "../../utils/dateTime";
+
+import {
     AlertCircle,
     BarChart3,
     CalendarDays,
@@ -40,15 +48,16 @@ const currencyFormatter = new Intl.NumberFormat("vi-VN", {
 // DATE HELPERS
 // =====================================================
 
+// Date dùng để tính lịch nghiệp vụ bằng các hàm UTC, không phải timestamp lưu trữ.
 function dateInputValue(date) {
-    const year = date.getFullYear();
+    const year = date.getUTCFullYear();
 
     const month = String(
-        date.getMonth() + 1
+        date.getUTCMonth() + 1
     ).padStart(2, "0");
 
     const day = String(
-        date.getDate()
+        date.getUTCDate()
     ).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
@@ -57,7 +66,7 @@ function dateInputValue(date) {
 function startOfDay(date) {
     const result = new Date(date);
 
-    result.setHours(0, 0, 0, 0);
+    result.setUTCHours(0, 0, 0, 0);
 
     return result;
 }
@@ -65,8 +74,8 @@ function startOfDay(date) {
 function addDays(date, days) {
     const result = new Date(date);
 
-    result.setDate(
-        result.getDate() + days
+    result.setUTCDate(
+        result.getUTCDate() + days
     );
 
     return result;
@@ -74,6 +83,7 @@ function addDays(date, days) {
 
 function formatDate(date) {
     return date.toLocaleDateString("vi-VN", {
+        timeZone: "UTC",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -85,40 +95,23 @@ function localDateTime(date) {
         dateInputValue(date);
 
     const hours = String(
-        date.getHours()
+        date.getUTCHours()
     ).padStart(2, "0");
 
     const minutes = String(
-        date.getMinutes()
+        date.getUTCMinutes()
     ).padStart(2, "0");
 
     const seconds = String(
-        date.getSeconds()
+        date.getUTCSeconds()
     ).padStart(2, "0");
 
     return `${datePart}T${hours}:${minutes}:${seconds}`;
 }
 
+// Hiển thị timestamp hệ thống theo giờ Việt Nam.
 function displayDateTime(value) {
-    if (!value) return "—";
-
-    const date = new Date(value);
-
-    if (
-        Number.isNaN(
-            date.getTime()
-        )
-    ) {
-        return "—";
-    }
-
-    return date.toLocaleString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+    return formatApiDateTime(value);
 }
 
 function formatPeriod(
@@ -152,13 +145,13 @@ function resolveRange(
 ) {
     const today =
         startOfDay(
-            new Date()
+            new Date(`${getBusinessToday()}T00:00:00Z`)
         );
 
     // WEEK: Monday -> next Monday
     if (filter === "WEEK") {
         const dayOfWeek =
-            (today.getDay() + 6) %
+            (today.getUTCDay() + 6) %
             7;
 
         const monday =
@@ -186,19 +179,19 @@ function resolveRange(
     // MONTH
     if (filter === "MONTH") {
         const from =
-            new Date(
-                today.getFullYear(),
-                today.getMonth() +
+            new Date(Date.UTC(
+                today.getUTCFullYear(),
+                today.getUTCMonth() +
                 periodOffset,
                 1
-            );
+            ));
 
         const to =
-            new Date(
-                from.getFullYear(),
-                from.getMonth() + 1,
+            new Date(Date.UTC(
+                from.getUTCFullYear(),
+                from.getUTCMonth() + 1,
                 1
-            );
+            ));
 
         return {
             from,
@@ -210,20 +203,20 @@ function resolveRange(
     // YEAR
     if (filter === "YEAR") {
         const year =
-            today.getFullYear() +
+            today.getUTCFullYear() +
             periodOffset;
 
         return {
-            from: new Date(
+            from: new Date(Date.UTC(
                 year,
                 0,
                 1
-            ),
-            to: new Date(
+            )),
+            to: new Date(Date.UTC(
                 year + 1,
                 0,
                 1
-            ),
+            )),
             groupBy: "MONTH",
         };
     }
@@ -251,14 +244,10 @@ function resolveRange(
     }
 
     const from =
-        new Date(
-            `${customFrom}T00:00:00`
-        );
+        new Date(`${customFrom}T00:00:00Z`);
 
     const end =
-        new Date(
-            `${customTo}T00:00:00`
-        );
+        new Date(`${customTo}T00:00:00Z`);
 
     if (
         Number.isNaN(
@@ -282,14 +271,14 @@ function resolveRange(
         Math.round(
             (
                 Date.UTC(
-                    end.getFullYear(),
-                    end.getMonth(),
-                    end.getDate()
+                    end.getUTCFullYear(),
+                    end.getUTCMonth(),
+                    end.getUTCDate()
                 ) -
                 Date.UTC(
-                    from.getFullYear(),
-                    from.getMonth(),
-                    from.getDate()
+                    from.getUTCFullYear(),
+                    from.getUTCMonth(),
+                    from.getUTCDate()
                 )
             ) /
             86400000
@@ -301,11 +290,11 @@ function resolveRange(
             : "DAY";
 
     const monthCount =
-        (end.getFullYear() -
-            from.getFullYear()) *
+        (end.getUTCFullYear() -
+            from.getUTCFullYear()) *
         12 +
-        end.getMonth() -
-        from.getMonth() +
+        end.getUTCMonth() -
+        from.getUTCMonth() +
         1;
 
     if (
@@ -357,13 +346,13 @@ function getPeriodLabel(
 
     // THÁNG: Tháng 10 năm 2026
     if (filter === "MONTH") {
-        return `Tháng ${from.getMonth() + 1
-            } năm ${from.getFullYear()}`;
+        return `Tháng ${from.getUTCMonth() + 1
+            } năm ${from.getUTCFullYear()}`;
     }
 
     // NĂM: Năm 2026
     if (filter === "YEAR") {
-        return `Năm ${from.getFullYear()}`;
+        return `Năm ${from.getUTCFullYear()}`;
     }
 
     // TÙY CHỈNH
@@ -501,7 +490,7 @@ export default function RevenueStatistics() {
     ] = useState(
         dateInputValue(
             addDays(
-                new Date(),
+                new Date(`${getBusinessToday()}T00:00:00Z`),
                 -29
             )
         )
@@ -512,7 +501,7 @@ export default function RevenueStatistics() {
         setCustomTo,
     ] = useState(
         dateInputValue(
-            new Date()
+            new Date(`${getBusinessToday()}T00:00:00Z`)
         )
     );
 
@@ -916,16 +905,10 @@ export default function RevenueStatistics() {
                             a,
                             b
                         ) =>
-                            new Date(
-                                b.completedAt ||
-                                b.scheduledTime ||
-                                0
-                            ) -
-                            new Date(
-                                a.completedAt ||
-                                a.scheduledTime ||
-                                0
-                            )
+                            (parseApiTimestamp(b.completedAt) ||
+                                parseBookingScheduledTimestamp(b.scheduledTime, b.bookingType) || 0) -
+                            (parseApiTimestamp(a.completedAt) ||
+                                parseBookingScheduledTimestamp(a.scheduledTime, a.bookingType) || 0)
                     )
                     .slice(
                         0,
@@ -1665,10 +1648,9 @@ export default function RevenueStatistics() {
                                                         </span>
 
                                                         <p className="mt-1 text-[9px] text-[#8196A0]">
-                                                            {displayDateTime(
-                                                                booking.completedAt ||
-                                                                booking.scheduledTime
-                                                            )}
+                                                            {booking.completedAt
+                                                                ? displayDateTime(booking.completedAt)
+                                                                : formatBookingScheduledTime(booking.scheduledTime, booking.bookingType)}
                                                         </p>
                                                     </div>
                                                 </div>

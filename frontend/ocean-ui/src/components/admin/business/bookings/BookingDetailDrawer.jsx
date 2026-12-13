@@ -1,3 +1,10 @@
+import {
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    parseApiDateTime,
+    parseBookingScheduledTime,
+} from "../../../../utils/dateTime";
+
 import { useEffect, useState } from "react";
 
 import { X } from "lucide-react";
@@ -27,17 +34,9 @@ const BOOKING_TYPE = {
 const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString("vi-VN")}đ`;
 
-const formatDateTime = (value) => {
-    if (!value) return null;
-
-    return new Date(value).toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
-};
+// Hiển thị mốc thời gian hệ thống theo giờ Việt Nam.
+const formatDateTime = (value) =>
+    parseApiDateTime(value) ? formatApiDateTime(value) : null;
 
 const Section = ({ title, children }) => (
     <section className="border-b border-slate-100 px-5 py-4">
@@ -90,7 +89,7 @@ const BookingDetailDrawer = ({ bookingId, onClose, renderStatus }) => {
 
                 setError(
                     err.response?.data?.message ||
-                        "Không tải được chi tiết booking.",
+                    "Không tải được chi tiết booking.",
                 );
             } finally {
                 if (!cancelled) setLoading(false);
@@ -122,7 +121,7 @@ const BookingDetailDrawer = ({ bookingId, onClose, renderStatus }) => {
     const d = detail;
     const paymentMethod = d?.paymentMethod
         ? PAYMENT_METHOD[String(d.paymentMethod).toUpperCase()] ||
-          d.paymentMethod
+        d.paymentMethod
         : null;
 
     // Đơn tiền mặt: không hiện trạng thái thanh toán.
@@ -210,7 +209,9 @@ const BookingDetailDrawer = ({ bookingId, onClose, renderStatus }) => {
                                     {BOOKING_TYPE[d.bookingType] || d.bookingType}
                                 </Row>
                                 <Row label="Giờ hẹn">
-                                    {formatDateTime(d.scheduledTime)}
+                                    {parseBookingScheduledTime(d.scheduledTime, d.bookingType)
+                                        ? formatBookingScheduledTime(d.scheduledTime, d.bookingType)
+                                        : null}
                                 </Row>
                                 <Row label="Địa chỉ">{d.serviceAddress}</Row>
                                 <Row label="Ghi chú địa chỉ">{d.addressNote}</Row>

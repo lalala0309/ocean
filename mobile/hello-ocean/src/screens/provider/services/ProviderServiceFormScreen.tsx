@@ -41,12 +41,18 @@ import type {
 
 import {
     createService,
+    deleteServiceImage,
     getServiceById,
     updateService,
     getCategoriesByProvider,
     uploadServiceThumbnail,
     uploadServiceImages,
+    type ServiceImage,
 } from "../../../api/ServiceApi";
+
+import {
+    getServiceImageUrl,
+} from "../../../utils/serviceFormat";
 
 import {
     getProviderProfile,
@@ -62,32 +68,7 @@ type Props =
         "ProviderServiceForm"
     >;
 
-    const API_ORIGIN =
-    (
-        process.env.EXPO_PUBLIC_API_URL ??
-        "http://192.168.1.7:8080"
-    ).replace(/\/$/, "");
 
-function resolveImageUrl(
-    path?: string | null,
-) {
-    if (!path) {
-        return "";
-    }
-
-    if (
-        path.startsWith("http://") ||
-        path.startsWith("https://")
-    ) {
-        return path;
-    }
-
-    return `${API_ORIGIN}${
-        path.startsWith("/")
-            ? ""
-            : "/"
-    }${path}`;
-}
 
 export default function ProviderServiceFormScreen({
     navigation,
@@ -183,6 +164,17 @@ export default function ProviderServiceFormScreen({
             [],
         );
 
+    // Ảnh chi tiết đã lưu trên server (khi sửa)
+    const [
+        existingImages,
+        setExistingImages,
+    ] = useState<ServiceImage[]>([]);
+
+    const [
+        deletingImageId,
+        setDeletingImageId,
+    ] = useState<number | null>(null);
+
     const [
         loading,
         setLoading,
@@ -260,7 +252,7 @@ export default function ProviderServiceFormScreen({
 
                     setCategoryId(
                         serviceData.categoryId ??
-                            null,
+                        null,
                     );
 
                     setName(
@@ -269,12 +261,12 @@ export default function ProviderServiceFormScreen({
 
                     setShortDescription(
                         serviceData.shortDescription ??
-                            "",
+                        "",
                     );
 
                     setDescription(
                         serviceData.description ??
-                            "",
+                        "",
                     );
 
                     setSteps(
@@ -291,17 +283,31 @@ export default function ProviderServiceFormScreen({
 
                     setCondition(
                         serviceData.condition ??
-                            "",
+                        "",
                     );
 
                     setIsActive(
                         serviceData.isActive ??
-                            true,
+                        true,
                     );
 
                     setThumbnail(
                         serviceData.imageUrl ??
-                            null,
+                        null,
+                    );
+
+                    // Backend trả images là [{ imageId, imageUrl }]
+                    const rawImages =
+                        (serviceData.images ??
+                            []) as unknown as ServiceImage[];
+
+                    setExistingImages(
+                        rawImages.filter(
+                            (img) =>
+                                !!img &&
+                                typeof img === "object" &&
+                                !!img.imageId,
+                        ),
                     );
                 } else if (
                     nextCategories.length > 0
@@ -338,7 +344,7 @@ export default function ProviderServiceFormScreen({
     if (loading) {
         return (
             <ProviderLayout>
-                <View className="flex-row items-center bg-primary px-4 py-3">
+                <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                     <Pressable
                         onPress={() =>
                             navigation.goBack()
@@ -346,12 +352,12 @@ export default function ProviderServiceFormScreen({
                         className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
                     >
                         <ArrowLeft
-                            size={21}
+                            size={18}
                             color="#FFFFFF"
                         />
                     </Pressable>
 
-                    <Text className="ml-3 text-[17px] font-black text-white">
+                    <Text className="ml-3 text-[19px] font-semibold text-white">
                         {isEditing
                             ? "Chỉnh sửa dịch vụ"
                             : "Thêm dịch vụ"}
@@ -360,11 +366,11 @@ export default function ProviderServiceFormScreen({
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
                     <ActivityIndicator
-                        size="large"
+                        size="small"
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[11px] text-text-secondary">
+                    <Text className="mt-3 text-[11px] text-[#475569]">
                         Đang tải thông tin dịch vụ...
                     </Text>
                 </View>
@@ -423,6 +429,56 @@ export default function ProviderServiceFormScreen({
                 result.assets,
             );
         }
+    };
+
+    const handleDeleteExistingImage = (image: ServiceImage) => {
+        if (!serviceId || deletingImageId) {
+            return;
+        }
+
+        Alert.alert(
+            "Xóa ảnh",
+            "Ảnh này sẽ bị xóa khỏi dịch vụ ngay. Tiếp tục?",
+            [
+                {
+                    text: "Hủy",
+                    style: "cancel",
+                },
+                {
+                    text: "Xóa",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            setDeletingImageId(image.imageId);
+
+                            await deleteServiceImage(
+                                serviceId,
+                                image.imageId,
+                            );
+
+                            setExistingImages((current) =>
+                                current.filter(
+                                    (item) => item.imageId !== image.imageId,
+                                ),
+                            );
+                        } catch (deleteError: any) {
+                            console.error(
+                                "DELETE SERVICE IMAGE ERROR:",
+                                deleteError,
+                            );
+
+                            Alert.alert(
+                                "Không thể xóa",
+                                deleteError?.response?.data?.message ??
+                                "Không thể xóa ảnh. Vui lòng thử lại.",
+                            );
+                        } finally {
+                            setDeletingImageId(null);
+                        }
+                    },
+                },
+            ],
+        );
     };
 
     const handleSave = async () => {
@@ -581,8 +637,8 @@ export default function ProviderServiceFormScreen({
                 "Không thể lưu",
                 error?.response?.data
                     ?.message ??
-                    error?.message ??
-                    "Có lỗi xảy ra khi lưu dịch vụ.",
+                error?.message ??
+                "Có lỗi xảy ra khi lưu dịch vụ.",
             );
         } finally {
             setSaving(false);
@@ -592,7 +648,7 @@ export default function ProviderServiceFormScreen({
     return (
         <ProviderLayout>
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
@@ -608,17 +664,17 @@ export default function ProviderServiceFormScreen({
                     "
                 >
                     <ArrowLeft
-                        size={21}
+                        size={18}
                         color="#FFFFFF"
                     />
                 </Pressable>
 
                 <View className="ml-3 flex-1">
-                    <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                    <Text className="text-[11px] font-semibold text-[#E2E8F0]">
                         Quản lý dịch vụ
                     </Text>
 
-                    <Text className="mt-0.5 text-[17px] font-black text-white">
+                    <Text className="mt-0.5 text-[19px] font-semibold text-white">
                         {isEditing
                             ? "Chỉnh sửa dịch vụ"
                             : "Thêm dịch vụ"}
@@ -638,21 +694,21 @@ export default function ProviderServiceFormScreen({
             >
                 {/* IMAGE */}
                 <Section title="Hình ảnh">
-                    <Text className="mb-2 text-[11px] font-bold text-text">
+                    <Text className="mb-2 text-[12px] font-medium text-[#2F416D]">
                         Ảnh đại diện
                     </Text>
 
                     {selectedThumbnail?.uri || thumbnail ? (
-                        <View className="overflow-hidden rounded-2xl border border-border">
+                        <View className="overflow-hidden rounded-2xl border border-[#D9E6F2]">
                             <Image
                                 source={{
                                     uri:
                                         selectedThumbnail?.uri ??
-                                        resolveImageUrl(
+                                        getServiceImageUrl(
                                             thumbnail,
-                                        ),
+                                        ) ?? "",
                                 }}
-                                className="h-[180px] w-full bg-slate-100"
+                                className="h-[160px] w-full bg-[#EEF2F7]"
                                 resizeMode="cover"
                             />
 
@@ -677,7 +733,7 @@ export default function ProviderServiceFormScreen({
                                     color="#FFFFFF"
                                 />
 
-                                <Text className="ml-1.5 text-[10px] font-bold text-white">
+                                <Text className="ml-1.5 text-[11px] font-semibold text-white">
                                     Đổi ảnh
                                 </Text>
                             </Pressable>
@@ -688,42 +744,42 @@ export default function ProviderServiceFormScreen({
                                 void pickThumbnail()
                             }
                             className="
-                                h-[150px]
+                                h-[128px]
                                 items-center
                                 justify-center
                                 rounded-2xl
-                                border-2
+                                border
                                 border-dashed
-                                border-border
-                                bg-[#FAFAFA]
+                                border-[#D9E6F2]
+                                bg-[#F8FAFC]
                             "
                         >
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
                                 <Camera
-                                    size={20}
+                                    size={18}
                                     color="#2F416D"
                                 />
                             </View>
 
-                            <Text className="mt-2 text-[11px] font-bold text-primary">
+                            <Text className="mt-2 text-[12px] font-medium text-[#2F416D]">
                                 Thêm ảnh đại diện
                             </Text>
 
-                            <Text className="mt-1 text-[9px] text-text-secondary">
+                            <Text className="mt-1 text-[11px] text-[#475569]">
                                 PNG, JPG hoặc WEBP
                             </Text>
                         </Pressable>
                     )}
 
-                    <View className="my-4 h-px bg-border" />
+                    <View className="my-3 h-px bg-[#E7EDF3]" />
 
                     <View className="flex-row items-center justify-between">
                         <View>
-                            <Text className="text-[11px] font-bold text-text">
+                            <Text className="text-[12px] font-medium text-[#2F416D]">
                                 Ảnh chi tiết
                             </Text>
 
-                            <Text className="mt-1 text-[9px] text-text-secondary">
+                            <Text className="mt-1 text-[11px] text-[#475569]">
                                 Có thể thêm nhiều hình ảnh mô tả dịch vụ
                             </Text>
                         </View>
@@ -739,13 +795,63 @@ export default function ProviderServiceFormScreen({
                                 color="#2F416D"
                             />
 
-                            <Text className="ml-1.5 text-[10px] font-bold text-primary">
+                            <Text className="ml-1.5 text-[12px] font-medium text-[#2F416D]">
                                 Thêm ảnh
                             </Text>
                         </Pressable>
                     </View>
 
                     <View className="mt-3 flex-row flex-wrap gap-2">
+                        {existingImages.map(
+                            (image) => {
+                                const uri =
+                                    getServiceImageUrl(
+                                        image.imageUrl,
+                                    );
+                                const deleting =
+                                    deletingImageId ===
+                                    image.imageId;
+                                return (
+                                    <View
+                                        key={`existing-${image.imageId}`}
+                                        className="relative h-[72px] w-[72px] overflow-hidden rounded-xl bg-[#EEF2F7]"
+                                    >
+                                        {uri ? (
+                                            <Image
+                                                source={{
+                                                    uri,
+                                                }}
+                                                className="h-full w-full"
+                                                resizeMode="cover"
+                                            />
+                                        ) : undefined}
+                                        {deleting ? (
+                                            <View className="absolute inset-0 items-center justify-center bg-black/40">
+                                                <ActivityIndicator
+                                                    size="small"
+                                                    color="#FFFFFF"
+                                                />
+                                            </View>
+                                        ) : (
+                                            <Pressable
+                                                onPress={() =>
+                                                    handleDeleteExistingImage(
+                                                        image,
+                                                    )
+                                                }
+                                                hitSlop={6}
+                                                className="absolute right-1 top-1 h-5 w-5 items-center justify-center rounded-full bg-[#B45360]"
+                                            >
+                                                <X
+                                                    size={10}
+                                                    color="#FFFFFF"
+                                                />
+                                            </Pressable>
+                                        )}
+                                    </View>
+                                );
+                            },
+                        )}
                         {selectedImages.map(
                             (
                                 image,
@@ -794,11 +900,11 @@ export default function ProviderServiceFormScreen({
                             onPress={() =>
                                 void pickServiceImages()
                             }
-                            className="h-[72px] w-[72px] items-center justify-center rounded-xl border border-dashed border-border bg-[#FAFAFA]"
+                            className="h-[72px] w-[72px] items-center justify-center rounded-xl border border-dashed border-[#D9E6F2] bg-[#F8FAFC]"
                         >
                             <Plus
                                 size={18}
-                                color="#94A3B8"
+                                color="#64748B"
                             />
                         </Pressable>
                     </View>
@@ -819,19 +925,19 @@ export default function ProviderServiceFormScreen({
                             )
                         }
                         className="
-                            mb-4
+                            mb-3
                             flex-row
                             items-center
                             justify-between
                             rounded-xl
                             border
-                            border-border
-                            bg-white
+                            border-[#D9E6F2]
+                            bg-[#FAFCFD]
                             px-3
                             py-3
                         "
                     >
-                        <Text className="text-[12px] font-semibold text-text">
+                        <Text className="text-[12px] font-semibold text-[#2F416D]">
                             {
                                 selectedCategory?.name
                             }
@@ -844,7 +950,7 @@ export default function ProviderServiceFormScreen({
                     </Pressable>
 
                     {showCategoryPicker && (
-                        <View className="mb-4 overflow-hidden rounded-xl border border-border bg-white">
+                        <View className="mb-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
                             {categories.map(
                                 (
                                     category,
@@ -869,25 +975,24 @@ export default function ProviderServiceFormScreen({
                                             justify-between
                                             px-3
                                             py-3
-                                            ${
-                                                index !==
+                                            ${index !==
                                                 categories.length - 1
-                                                    ? "border-b border-border"
-                                                    : ""
+                                                ? "border-b border-[#D9E6F2]"
+                                                : ""
                                             }
                                         `}
                                     >
-                                        <Text className="text-[12px] text-text">
+                                        <Text className="text-[12px] text-[#2F416D]">
                                             {category.name}
                                         </Text>
 
                                         {category.categoryId ===
                                             categoryId && (
-                                            <Check
-                                                size={16}
-                                                color="#2F416D"
-                                            />
-                                        )}
+                                                <Check
+                                                    size={16}
+                                                    color="#2F416D"
+                                                />
+                                            )}
                                     </Pressable>
                                 ),
                             )}
@@ -930,7 +1035,7 @@ export default function ProviderServiceFormScreen({
                             setDescription
                         }
                         multiline
-                        minHeight={110}
+                        minHeight={96}
                     />
 
                     <FormInput
@@ -943,7 +1048,7 @@ export default function ProviderServiceFormScreen({
                             setSteps
                         }
                         multiline
-                        minHeight={110}
+                        minHeight={96}
                     />
 
                     <FormInput
@@ -956,7 +1061,7 @@ export default function ProviderServiceFormScreen({
                             setNotes
                         }
                         multiline
-                        minHeight={90}
+                        minHeight={80}
                     />
 
                     <FormInput
@@ -969,7 +1074,7 @@ export default function ProviderServiceFormScreen({
                             setPolicy
                         }
                         multiline
-                        minHeight={90}
+                        minHeight={80}
                     />
 
                     <FormInput
@@ -982,14 +1087,14 @@ export default function ProviderServiceFormScreen({
                             setCondition
                         }
                         multiline
-                        minHeight={90}
+                        minHeight={80}
                         noMargin
                     />
                 </Section>
 
                 {/* STATUS */}
                 <Section title="Trạng thái">
-                    <View className="flex-row gap-3">
+                    <View className="flex-row gap-2.5">
                         <StatusOption
                             title="Hoạt động"
                             description="Khách hàng có thể đặt dịch vụ"
@@ -1020,8 +1125,8 @@ export default function ProviderServiceFormScreen({
             </ScrollView>
 
             {/* SAVE */}
-            <View className="absolute bottom-0 left-0 right-0 border-t border-border bg-white px-5 pb-4 pt-3">
-                <View className="flex-row gap-3">
+            <View className="absolute bottom-0 left-0 right-0 border-t border-[#D9E6F2] bg-white px-4 pb-4 pt-3">
+                <View className="flex-row gap-2.5">
                     <Pressable
                         onPress={() =>
                             navigation.goBack()
@@ -1032,12 +1137,12 @@ export default function ProviderServiceFormScreen({
                             justify-center
                             rounded-xl
                             border
-                            border-border
+                            border-[#D9E6F2]
                             bg-white
                             py-3
                         "
                     >
-                        <Text className="text-[12px] font-bold text-text-secondary">
+                        <Text className="text-[12px] font-semibold text-[#475569]">
                             Hủy
                         </Text>
                     </Pressable>
@@ -1053,7 +1158,7 @@ export default function ProviderServiceFormScreen({
                             items-center
                             justify-center
                             rounded-xl
-                            bg-primary
+                            bg-[#2F416D]
                             py-3
                             active:opacity-80
                             ${saving ? "opacity-50" : ""}
@@ -1071,7 +1176,7 @@ export default function ProviderServiceFormScreen({
                                     color="#FFFFFF"
                                 />
 
-                                <Text className="ml-2 text-[12px] font-bold text-white">
+                                <Text className="ml-2 text-[12px] font-semibold text-white">
                                     {isEditing
                                         ? "Lưu thay đổi"
                                         : "Tạo dịch vụ"}
@@ -1095,12 +1200,12 @@ function Section({
     children,
 }: SectionProps) {
     return (
-        <View className="mt-5 px-5">
-            <Text className="mb-3 text-[15px] font-black text-text">
+        <View className="mt-4 px-4">
+            <Text className="mb-2.5 text-[14px] font-semibold text-[#2F416D]">
                 {title}
             </Text>
 
-            <View className="rounded-2xl border border-border bg-white p-4">
+            <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                 {children}
             </View>
         </View>
@@ -1115,11 +1220,11 @@ function FieldLabel({
     required?: boolean;
 }) {
     return (
-        <Text className="mb-1.5 text-[10px] font-bold text-text">
+        <Text className="mb-1.5 text-[12px] font-medium text-[#2F416D]">
             {label}
 
             {required && (
-                <Text className="text-red-500">
+                <Text className="text-[#B45360]">
                     {" "}*
                 </Text>
             )}
@@ -1141,9 +1246,9 @@ type FormInputProps = {
     noMargin?: boolean;
 
     onChangeText:
-        (
-            value: string,
-        ) => void;
+    (
+        value: string,
+    ) => void;
 };
 
 function FormInput({
@@ -1161,7 +1266,7 @@ function FormInput({
             className={
                 noMargin
                     ? ""
-                    : "mb-4"
+                    : "mb-3"
             }
         >
             <FieldLabel
@@ -1179,7 +1284,7 @@ function FormInput({
                 placeholder={
                     placeholder
                 }
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#64748B"
                 multiline={
                     multiline
                 }
@@ -1194,12 +1299,12 @@ function FormInput({
                 className="
                     rounded-xl
                     border
-                    border-border
-                    bg-white
+                    border-[#D9E6F2]
+                    bg-[#FAFCFD]
                     px-3
                     py-3
                     text-[12px]
-                    text-text
+                    text-[#2F416D]
                 "
             />
         </View>
@@ -1225,20 +1330,19 @@ function StatusOption({
                 rounded-xl
                 border
                 p-3
-                ${
-                    selected
-                        ? "border-primary bg-[#EEF2F7]"
-                        : "border-border bg-white"
+                ${selected
+                    ? "border-[#2F416D] bg-[#EEF2F7]"
+                    : "border-[#D9E6F2] bg-white"
                 }
             `}
         >
             <View className="flex-row items-center justify-between">
-                <Text className="text-[11px] font-bold text-text">
+                <Text className="text-[12px] font-medium text-[#2F416D]">
                     {title}
                 </Text>
 
                 {selected && (
-                    <View className="h-5 w-5 items-center justify-center rounded-full bg-primary">
+                    <View className="h-[18px] w-[18px] items-center justify-center rounded-full bg-[#2F416D]">
                         <Check
                             size={12}
                             color="#FFFFFF"
@@ -1247,7 +1351,7 @@ function StatusOption({
                 )}
             </View>
 
-            <Text className="mt-1.5 text-[9px] leading-4 text-text-secondary">
+            <Text className="mt-1 text-[11px] leading-4 text-[#475569]">
                 {description}
             </Text>
         </Pressable>
@@ -1260,7 +1364,7 @@ function ImagePlaceholder() {
             <View className="flex-1 items-center justify-center">
                 <ImagePlus
                     size={18}
-                    color="#94A3B8"
+                    color="#64748B"
                 />
             </View>
 

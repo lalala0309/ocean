@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../../../utils/dateTime";
 import {
     useCallback,
     useEffect,
@@ -42,7 +43,7 @@ const toCustomerRow = (user) => ({
     avatarUrl: user.avatarUrl || "",
     status: convertStatus(user.status),
     joinDate: user.createdAt
-        ? new Date(user.createdAt).toLocaleDateString("vi-VN")
+        ? formatApiDate(user.createdAt)
         : "Chưa cập nhật",
     completedOrders: 0,
     totalSpent: "0đ",

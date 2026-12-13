@@ -7,13 +7,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import com.service_service.config.BusinessTime;
 import com.service_service.dto.ServiceDiscountSummaryDTO;
 import com.service_service.dto.ServicePackageDiscountRequestDTO;
 import com.service_service.dto.ServicePackageDiscountResponseDTO;
@@ -39,6 +40,9 @@ public class ServicePackageDiscountService {
     private final ServicePackageRepository packageRepository;
 
     private final ServiceRepository serviceRepository;
+
+    // Đồng hồ nghiệp vụ giảm giá.
+    private final BusinessTime businessTime;
 
     /**
      * Lấy toàn bộ lịch sử giảm giá liên quan tới package.
@@ -87,7 +91,7 @@ public class ServicePackageDiscountService {
                     "Gói dịch vụ chưa được liên kết với dịch vụ");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = businessTime.now();
 
         List<ServicePackageDiscount> packageDiscounts = discountRepository.findActivePackageDiscounts(
                 packageId,
@@ -127,7 +131,7 @@ public class ServicePackageDiscountService {
 
         getServiceOrThrow(serviceId);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = businessTime.now();
 
         List<ServicePackage> activePackages = packageRepository
                 .findByService_ServiceIdOrderByCreatedAtAsc(serviceId)
@@ -200,7 +204,6 @@ public class ServicePackageDiscountService {
                 .orElseThrow();
 
         ServicePackageDiscount appliedDiscount = cheapestDiscountedPackage.discount();
-
 
         return ServiceDiscountSummaryDTO.builder()
                 .serviceId(serviceId)
@@ -585,7 +588,7 @@ public class ServicePackageDiscountService {
             return false;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = businessTime.now();
 
         if (discount.getStartAt() != null
                 && now.isBefore(discount.getStartAt())) {
@@ -710,15 +713,12 @@ public class ServicePackageDiscountService {
                 .build();
     }
 
-
-
     // =====================================================
     // TÍNH GIÁ HIỂN THỊ CHO NHIỀU DỊCH VỤ THEO LÔ
     // =====================================================
 
-   @org.springframework.transaction.annotation.Transactional(readOnly = true)
-        public Map<Long, ServiceDiscountSummaryDTO>
-        getServiceDiscountSummaries(List<Long> serviceIds) {
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Map<Long, ServiceDiscountSummaryDTO> getServiceDiscountSummaries(List<Long> serviceIds) {
 
         if (serviceIds == null || serviceIds.isEmpty()) {
             return Map.of();
@@ -733,24 +733,20 @@ public class ServicePackageDiscountService {
             return Map.of();
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = businessTime.now();
 
         // =================================================
         // 1. LẤY TOÀN BỘ GÓI HỢP LỆ
         // =================================================
 
-        List<ServicePackage> packages =
-                packageRepository
-                        .findActivePackagesByServiceIds(
-                                validIds
-                        );
+        List<ServicePackage> packages = packageRepository
+                .findActivePackagesByServiceIds(
+                        validIds);
 
-        Map<Long, List<ServicePackage>> packagesByService =
-                packages.stream()
-                        .collect(Collectors.groupingBy(
-                                pkg -> pkg.getService()
-                                        .getServiceId()
-                        ));
+        Map<Long, List<ServicePackage>> packagesByService = packages.stream()
+                .collect(Collectors.groupingBy(
+                        pkg -> pkg.getService()
+                                .getServiceId()));
 
         List<Long> packageIds = packages.stream()
                 .map(ServicePackage::getPackageId)
@@ -762,27 +758,22 @@ public class ServicePackageDiscountService {
         // 2. LẤY KHUYẾN MÃI CẤP SERVICE
         // =================================================
 
-        Map<Long, ServicePackageDiscount> serviceDiscountMap =
-                new HashMap<>();
+        Map<Long, ServicePackageDiscount> serviceDiscountMap = new HashMap<>();
 
         if (!packages.isEmpty()) {
 
-            List<ServicePackageDiscount> serviceDiscounts =
-                    discountRepository
-                            .findActiveServiceDiscountsByIds(
-                                    validIds,
-                                    now,
-                                    DiscountScope.SERVICE
-                            );
+            List<ServicePackageDiscount> serviceDiscounts = discountRepository
+                    .findActiveServiceDiscountsByIds(
+                            validIds,
+                            now,
+                            DiscountScope.SERVICE);
 
-            for (ServicePackageDiscount discount
-                    : serviceDiscounts) {
+            for (ServicePackageDiscount discount : serviceDiscounts) {
 
                 serviceDiscountMap.putIfAbsent(
                         discount.getService()
                                 .getServiceId(),
-                        discount
-                );
+                        discount);
             }
         }
 
@@ -790,27 +781,22 @@ public class ServicePackageDiscountService {
         // 3. LẤY KHUYẾN MÃI CẤP PACKAGE
         // =================================================
 
-        Map<Long, ServicePackageDiscount> packageDiscountMap =
-                new HashMap<>();
+        Map<Long, ServicePackageDiscount> packageDiscountMap = new HashMap<>();
 
         if (!packageIds.isEmpty()) {
 
-            List<ServicePackageDiscount> packageDiscounts =
-                    discountRepository
-                            .findActivePackageDiscountsByIds(
-                                    packageIds,
-                                    now,
-                                    DiscountScope.PACKAGE
-                            );
+            List<ServicePackageDiscount> packageDiscounts = discountRepository
+                    .findActivePackageDiscountsByIds(
+                            packageIds,
+                            now,
+                            DiscountScope.PACKAGE);
 
-            for (ServicePackageDiscount discount
-                    : packageDiscounts) {
+            for (ServicePackageDiscount discount : packageDiscounts) {
 
                 packageDiscountMap.putIfAbsent(
                         discount.getServicePackage()
                                 .getPackageId(),
-                        discount
-                );
+                        discount);
             }
         }
 
@@ -818,16 +804,13 @@ public class ServicePackageDiscountService {
         // 4. TÍNH GIÁ TỪ DỮ LIỆU ĐÃ TẢI
         // =================================================
 
-        Map<Long, ServiceDiscountSummaryDTO> summaries =
-                new HashMap<>();
+        Map<Long, ServiceDiscountSummaryDTO> summaries = new HashMap<>();
 
         for (Long serviceId : validIds) {
 
-            List<ServicePackage> servicePackages =
-                    packagesByService.getOrDefault(
-                            serviceId,
-                            List.of()
-                    );
+            List<ServicePackage> servicePackages = packagesByService.getOrDefault(
+                    serviceId,
+                    List.of());
 
             if (servicePackages.isEmpty()) {
 
@@ -838,47 +821,38 @@ public class ServicePackageDiscountService {
                                 .hasDiscount(false)
                                 .originalMinPrice(null)
                                 .discountedMinPrice(null)
-                                .build()
-                );
+                                .build());
 
                 continue;
             }
 
-            List<PackagePriceResult> results =
-                    new ArrayList<>();
+            List<PackagePriceResult> results = new ArrayList<>();
 
             for (ServicePackage pkg : servicePackages) {
 
                 // Ưu tiên khuyến mãi riêng của PACKAGE.
 
-                ServicePackageDiscount appliedDiscount =
-                        packageDiscountMap.get(
-                                pkg.getPackageId()
-                        );
+                ServicePackageDiscount appliedDiscount = packageDiscountMap.get(
+                        pkg.getPackageId());
 
                 // Nếu không có thì dùng khuyến mãi SERVICE.
 
                 if (appliedDiscount == null) {
 
-                    appliedDiscount =
-                            serviceDiscountMap.get(serviceId);
+                    appliedDiscount = serviceDiscountMap.get(serviceId);
                 }
 
                 results.add(
                         calculateLoadedPackagePrice(
                                 pkg,
-                                appliedDiscount
-                        )
-                );
+                                appliedDiscount));
             }
 
             summaries.put(
                     serviceId,
                     buildLoadedDiscountSummary(
                             serviceId,
-                            results
-                    )
-            );
+                            results));
         }
 
         return summaries;
@@ -890,13 +864,11 @@ public class ServicePackageDiscountService {
 
     private PackagePriceResult calculateLoadedPackagePrice(
             ServicePackage pkg,
-            ServicePackageDiscount appliedDiscount
-    ) {
+            ServicePackageDiscount appliedDiscount) {
 
-        BigDecimal originalPrice =
-                pkg.getBasePrice() != null
-                        ? pkg.getBasePrice()
-                        : BigDecimal.ZERO;
+        BigDecimal originalPrice = pkg.getBasePrice() != null
+                ? pkg.getBasePrice()
+                : BigDecimal.ZERO;
 
         BigDecimal finalPrice = originalPrice;
 
@@ -904,14 +876,11 @@ public class ServicePackageDiscountService {
 
             // Tái sử dụng công thức giảm giá hiện tại.
 
-            BigDecimal discountAmount =
-                    calculateDiscountAmount(
-                            originalPrice,
-                            appliedDiscount
-                    );
+            BigDecimal discountAmount = calculateDiscountAmount(
+                    originalPrice,
+                    appliedDiscount);
 
-            finalPrice =
-                    originalPrice.subtract(discountAmount);
+            finalPrice = originalPrice.subtract(discountAmount);
 
             if (finalPrice.signum() < 0) {
                 finalPrice = BigDecimal.ZERO;
@@ -926,14 +895,11 @@ public class ServicePackageDiscountService {
 
                 originalPrice.setScale(
                         2,
-                        RoundingMode.HALF_UP
-                ),
+                        RoundingMode.HALF_UP),
 
                 finalPrice.setScale(
                         2,
-                        RoundingMode.HALF_UP
-                )
-        );
+                        RoundingMode.HALF_UP));
     }
 
     // =====================================================
@@ -942,36 +908,26 @@ public class ServicePackageDiscountService {
 
     private ServiceDiscountSummaryDTO buildLoadedDiscountSummary(
             Long serviceId,
-            List<PackagePriceResult> results
-    ) {
+            List<PackagePriceResult> results) {
 
-        BigDecimal minimumOriginalPrice =
-                results.stream()
-                        .map(PackagePriceResult::originalPrice)
-                        .min(BigDecimal::compareTo)
-                        .orElse(null);
+        BigDecimal minimumOriginalPrice = results.stream()
+                .map(PackagePriceResult::originalPrice)
+                .min(BigDecimal::compareTo)
+                .orElse(null);
 
-        PackagePriceResult cheapestDiscountedPackage =
-                results.stream()
+        PackagePriceResult cheapestDiscountedPackage = results.stream()
 
-                        .filter(result ->
-                                result.discount() != null
-                        )
+                .filter(result -> result.discount() != null)
 
-                        .filter(result ->
-                                result.finalPrice()
-                                        .compareTo(
-                                                result.originalPrice()
-                                        ) < 0
-                        )
+                .filter(result -> result.finalPrice()
+                        .compareTo(
+                                result.originalPrice()) < 0)
 
-                        .min(
-                                Comparator.comparing(
-                                        PackagePriceResult::finalPrice
-                                )
-                        )
+                .min(
+                        Comparator.comparing(
+                                PackagePriceResult::finalPrice))
 
-                        .orElse(null);
+                .orElse(null);
 
         // Không có gói thực sự được giảm giá.
 
@@ -993,8 +949,7 @@ public class ServicePackageDiscountService {
         // Có gói được giảm giá:
         // giữ nguyên quy tắc lựa chọn hiện tại.
 
-        ServicePackageDiscount appliedDiscount =
-                cheapestDiscountedPackage.discount();
+        ServicePackageDiscount appliedDiscount = cheapestDiscountedPackage.discount();
 
         return ServiceDiscountSummaryDTO.builder()
 
@@ -1003,30 +958,24 @@ public class ServicePackageDiscountService {
                 .hasDiscount(true)
 
                 .discountScope(
-                        appliedDiscount.getScope()
-                )
+                        appliedDiscount.getScope())
 
                 .discountType(
-                        appliedDiscount.getDiscountType()
-                )
+                        appliedDiscount.getDiscountType())
 
                 .discountValue(
-                        appliedDiscount.getValue()
-                )
+                        appliedDiscount.getValue())
 
                 .originalMinPrice(
                         cheapestDiscountedPackage
-                                .originalPrice()
-                )
+                                .originalPrice())
 
                 .discountedMinPrice(
                         cheapestDiscountedPackage
-                                .finalPrice()
-                )
+                                .finalPrice())
 
                 .discountEndAt(
-                        appliedDiscount.getEndAt()
-                )
+                        appliedDiscount.getEndAt())
 
                 .build();
     }

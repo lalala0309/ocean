@@ -1,3 +1,6 @@
+import { DISPLAY_TIME_ZONE } from "../../../utils/dateTime";
+import { parsePaymentDateTime } from "../../../utils/paymentTime";
+
 import {
     ArrowDownLeft,
     ArrowRight,
@@ -52,7 +55,7 @@ export default function OceanPayRecentTransactions({
             </div>
 
             {transactions.length >
-            0 ? (
+                0 ? (
                 <div
                     className="
                         overflow-hidden
@@ -120,11 +123,11 @@ function TransactionRow({
 
     const positive =
         type ===
-            "TOP_UP" ||
+        "TOP_UP" ||
         type ===
-            "REFUND" ||
+        "REFUND" ||
         type ===
-            "RECEIVE";
+        "RECEIVE";
 
     const failed =
         status ===
@@ -161,12 +164,11 @@ function TransactionRow({
                     justify-center
                     rounded-xl
 
-                    ${
-                        failed
-                            ? "bg-red-50 text-red-500"
-                            : positive
-                              ? "bg-[#587C8D]/10 text-[#587C8D]"
-                              : "bg-[#F5EFEB] text-[#2F416D]"
+                    ${failed
+                        ? "bg-red-50 text-red-500"
+                        : positive
+                            ? "bg-[#587C8D]/10 text-[#587C8D]"
+                            : "bg-[#F5EFEB] text-[#2F416D]"
                     }
                 `}
             >
@@ -188,11 +190,11 @@ function TransactionRow({
             <div className="min-w-0 flex-1">
                 <p className="text-[9px] font-extrabold text-[#2F416D]">
                     {type === "ADJUSTMENT" &&
-                    transaction?.description
+                        transaction?.description
                         ? transaction.description
                         : getTransactionTitle(
-                              type
-                          )}
+                            type
+                        )}
                 </p>
 
                 <p className="mt-0.5 text-[7.5px] text-[#587C8D]/50">
@@ -209,12 +211,11 @@ function TransactionRow({
                         text-[9.5px]
                         font-extrabold
 
-                        ${
-                            failed
-                                ? "text-red-500"
-                                : positive
-                                  ? "text-[#587C8D]"
-                                  : "text-[#2F416D]"
+                        ${failed
+                            ? "text-red-500"
+                            : positive
+                                ? "text-[#587C8D]"
+                                : "text-[#2F416D]"
                         }
                     `}
                 >
@@ -235,10 +236,9 @@ function TransactionRow({
                         text-[7px]
                         font-semibold
 
-                        ${
-                            failed
-                                ? "text-red-500"
-                                : "text-[#587C8D]/55"
+                        ${failed
+                            ? "text-red-500"
+                            : "text-[#587C8D]/55"
                         }
                     `}
                 >
@@ -255,7 +255,7 @@ function getTransactionTitle(
     type
 ) {
     switch (
-        type
+    type
     ) {
         case "TOP_UP":
             return "Nạp tiền";
@@ -290,14 +290,10 @@ function formatDateTime(
     }
 
     const date =
-        new Date(
-            value
-        );
+        parsePaymentDateTime(value);
 
     if (
-        Number.isNaN(
-            date.getTime()
-        )
+        !date
     ) {
         return "--";
     }
@@ -305,6 +301,7 @@ function formatDateTime(
     return new Intl.DateTimeFormat(
         "vi-VN",
         {
+            timeZone: DISPLAY_TIME_ZONE,
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",

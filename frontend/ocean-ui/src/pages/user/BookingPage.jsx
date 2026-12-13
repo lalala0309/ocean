@@ -51,6 +51,15 @@ import BookingTermsModal from "../../components/booking/BookingTermsModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
 
 import { useAuth } from "../../context/AuthContext";
+import {
+    DISPLAY_TIME_ZONE,
+    formatApiDateTime,
+    parseApiDateTime,
+} from "../../utils/dateTime";
+
+// Múi giờ lịch hẹn của khách hàng.
+const BOOKING_SCHEDULE_OFFSET =
+    import.meta.env.VITE_BOOKING_SCHEDULE_OFFSET || "+07:00";
 
 // =====================================================
 // PHƯƠNG THỨC THANH TOÁN
@@ -174,6 +183,32 @@ const removeSessionItem = (key) => {
 const pad2 = (value) => String(value).padStart(2, "0");
 const localDateKey = (date) =>
     `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+// Lấy ngày hiện tại theo múi giờ Việt Nam.
+const getBookingTodayKey = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: DISPLAY_TIME_ZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).formatToParts(new Date());
+
+    const getPart = (type) =>
+        parts.find((part) => part.type === type)?.value;
+
+    return `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+};
+
+// Chuyển lịch hẹn thành thời điểm để kiểm tra.
+const parseScheduleDateTime = (value) =>
+    parseApiDateTime(value, BOOKING_SCHEDULE_OFFSET);
+
+// Tính số phút từ đầu ngày của giờ hẹn.
+const getScheduleMinutes = (time) => {
+    const [hour, minute] = String(time || "").split(":").map(Number);
+    return hour * 60 + minute;
+};
+
+// Tạo ngày dùng cho lưới lịch.
 const dateFromKey = (key) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ""))) return null;
     const [year, month, day] = key.split("-").map(Number);
@@ -1181,8 +1216,8 @@ export default function BookingPage() {
     const [selectedDate, setSelectedDate] = useState("");
     const [selectedTime, setSelectedTime] = useState("");
     const [calendarMonth, setCalendarMonth] = useState(() => {
-        const now = new Date();
-        return new Date(now.getFullYear(), now.getMonth(), 1);
+        const [year, month] = getBookingTodayKey().split("-").map(Number);
+        return new Date(year, month - 1, 1);
     });
     const [scheduleChecking, setScheduleChecking] = useState(false);
     const [scheduleValid, setScheduleValid] = useState(false);
@@ -1922,6 +1957,7 @@ export default function BookingPage() {
         !termsLoading &&
         !termsError;
 
+    // Tạo dữ liệu lịch hẹn gửi Backend.
     const scheduledTime = bookingType === "SCHEDULED" && selectedDate && selectedTime
         ? `${selectedDate}T${selectedTime}:00` : null;
     const hasValidSchedule = bookingType === "INSTANT" ||
@@ -2275,8 +2311,8 @@ export default function BookingPage() {
     const isValidSlotLocally = (dateKey, time) => {
         if (!dateKey || !Number.isFinite(Number(durationMinutes)) ||
             Number(durationMinutes) <= 0) return false;
-        const start = new Date(`${dateKey}T${time}:00`);
-        if (Number.isNaN(start.getTime()) || start <= new Date()) return false;
+        const start = parseScheduleDateTime(`${dateKey}T${time}:00`);
+        if (!start || start.getTime() <= Date.now()) return false;
         const [hour, minute] = time.split(":").map(Number);
         return hour * 60 + minute + Number(durationMinutes) <= 1440;
     };
@@ -2398,14 +2434,14 @@ export default function BookingPage() {
         } else if (!scheduledTime) {
             setScheduleMessage("Hãy chọn ngày và giờ bắt đầu.");
         } else {
-            const selected = new Date(scheduledTime);
+            const selected = parseScheduleDateTime(scheduledTime);
             const duration = Number(durationMinutes);
 
-            if (Number.isNaN(selected.getTime()) || selected <= new Date()) {
+            if (!selected || selected.getTime() <= Date.now()) {
                 setScheduleMessage("Vui lòng chọn thời gian trong tương lai.");
             } else if (!Number.isFinite(duration) || duration <= 0) {
                 setScheduleMessage("Gói dịch vụ chưa có thời lượng hợp lệ.");
-            } else if (selected.getHours() * 60 + selected.getMinutes() + duration > 1440) {
+            } else if (getScheduleMinutes(selectedTime) + duration > 1440) {
                 setScheduleMessage("Dịch vụ phải hoàn thành trong cùng ngày.");
             } else if (normalizedProviderType !== "ORGANIZATION" && normalizedProviderType !== "INDIVIDUAL") {
                 setScheduleMessage("Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
@@ -2424,12 +2460,12 @@ export default function BookingPage() {
     useEffect(() => {
         if (bookingType !== "SCHEDULED" || !scheduledTime) return;
 
-        const selected = new Date(scheduledTime);
+        const selected = parseScheduleDateTime(scheduledTime);
         const duration = Number(durationMinutes);
 
-        if (Number.isNaN(selected.getTime()) || selected <= new Date() ||
+        if (!selected || selected.getTime() <= Date.now() ||
             !Number.isFinite(duration) || duration <= 0 ||
-            selected.getHours() * 60 + selected.getMinutes() + duration > 1440) {
+            getScheduleMinutes(selectedTime) + duration > 1440) {
             return;
         }
 
@@ -2570,7 +2606,7 @@ export default function BookingPage() {
         const count = new Date(year, month + 1, 0).getDate();
         return [...Array(firstOffset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
     }, [calendarMonth]);
-    const todayKey = localDateKey(new Date());
+    const todayKey = getBookingTodayKey();
 
     const canSubmit =
         Boolean(name.trim()) &&
@@ -2802,9 +2838,7 @@ export default function BookingPage() {
         if (isBookingBlocked) {
             alert(
                 `Tài khoản đang bị khóa tạo đơn đến ${reputation?.bookingBlockedUntil
-                    ? new Date(
-                        reputation.bookingBlockedUntil
-                    ).toLocaleString("vi-VN")
+                    ? formatApiDateTime(reputation.bookingBlockedUntil)
                     : "thời điểm được thông báo"
                 }`
             );
@@ -3483,7 +3517,7 @@ export default function BookingPage() {
                                         <div className="rounded-lg border border-[#E1E8F2] bg-white p-2.5">
                                             <div className="mb-2 flex items-center justify-between">
                                                 <button type="button" aria-label="Tháng trước"
-                                                    disabled={calendarMonth.getFullYear() === new Date().getFullYear() && calendarMonth.getMonth() === new Date().getMonth()}
+                                                    disabled={localDateKey(calendarMonth).slice(0, 7) <= todayKey.slice(0, 7)}
                                                     onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}
                                                     className="rounded-md p-1 hover:bg-[#EDF3FB] disabled:opacity-25"><ChevronLeft size={16} /></button>
                                                 <strong className="text-[11px]">Tháng {calendarMonth.getMonth() + 1}, {calendarMonth.getFullYear()}</strong>
@@ -3511,7 +3545,8 @@ export default function BookingPage() {
                                             <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold"><Clock size={14} /> Giờ bắt đầu</h3>
                                             <div className="grid max-h-[220px] grid-cols-3 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-3">
                                                 {BOOKING_TIME_SLOTS.map(time => {
-                                                    const isPast = selectedDate === todayKey && new Date(`${selectedDate}T${time}:00`) <= new Date();
+                                                    const slotDate = parseScheduleDateTime(`${selectedDate}T${time}:00`);
+                                                    const isPast = !slotDate || slotDate.getTime() <= Date.now();
                                                     const [hour, minute] = time.split(":").map(Number);
                                                     const endsNextDay = hour * 60 + minute + Number(durationMinutes || 0) > 1440;
                                                     const localBlocked = !selectedDate || isPast || endsNextDay ||

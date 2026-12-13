@@ -16,6 +16,7 @@ import {
 
 import {
     ActivityIndicator,
+    DeviceEventEmitter,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -45,6 +46,7 @@ import {
 } from "../../../api/BookingApi";
 
 import StaffHeader from "../../../components/staff/StaffHeader";
+import { ORDER_NOTIFICATION_EVENT } from "../../../events/notificationEvents";
 
 import {
     useAuth,
@@ -127,6 +129,17 @@ export default function StaffOrdersScreen() {
         void loadOrders();
     }, [loadOrders]);
 
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(
+            ORDER_NOTIFICATION_EVENT,
+            () => {
+                void loadOrders();
+            },
+        );
+
+        return () => sub.remove();
+    }, [loadOrders]);
+
     const upcomingOrders = orders
         .filter(
             (order) =>
@@ -162,7 +175,7 @@ export default function StaffOrdersScreen() {
 
     if (loading) {
         return (
-           <SafeAreaView className="flex-1 bg-[#F5EFEB]">
+           <SafeAreaView className="flex-1 bg-[#F5EFEB]" style={{ backgroundColor: "#F5EFEB" }}>
                 <StaffHeader />
 
                 <View className="flex-1 items-center justify-center">
@@ -180,14 +193,14 @@ export default function StaffOrdersScreen() {
     }
 
     return (
-        <SafeAreaView edges={["top"]} className="flex-1 bg-[#F5EFEB]">
+        <SafeAreaView edges={["top"]} className="flex-1 bg-[#F5EFEB]" style={{ backgroundColor: "#F5EFEB" }}>
             <StaffHeader />
 
-            {/* TITLE */}
-            <View className="px-5 pb-3 pt-5">
+            {/* Tiêu đề trang */}
+            <View className="px-4 pb-3 pt-4">
                 <View className="flex-row items-center justify-between">
-                    <View>
-                        <Text className="text-[18px] font-bold text-[#2F416D]">
+                    <View className="flex-1 pr-3">
+                        <Text className="text-[19px] font-bold text-[#2F416D]">
                             Đơn hàng
                         </Text>
 
@@ -201,7 +214,7 @@ export default function StaffOrdersScreen() {
                             setRefreshing(true);
                             void loadOrders();
                         }}
-                        className="h-10 w-10 items-center justify-center rounded-xl bg-white active:opacity-70"
+                        className="h-9 w-9 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:opacity-70"
                     >
                         <RefreshCcw
                             size={17}
@@ -211,81 +224,49 @@ export default function StaffOrdersScreen() {
                 </View>
             </View>
 
-            {/* TABS */}
-            <View className="mx-5 mb-3 flex-row rounded-xl border border-[#DDE5EC] bg-white p-1">
-                {/* LỊCH SẮP TỚI */}
-                <Pressable
-                    onPress={() => setActiveTab("UPCOMING")}
-                    className={`flex-1 rounded-lg py-2 ${
-                        activeTab === "UPCOMING"
-                            ? "bg-[#2F416D]"
-                            : ""
-                    }`}
+            {/* Bộ lọc đơn hàng và số lượng từng nhóm */}
+            <View className="mb-3">
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ paddingHorizontal: 16, gap: 6 }}
                 >
-                    <Text
-                        className={`text-center text-[11px] font-semibold ${
-                            activeTab === "UPCOMING"
-                                ? "text-white"
-                                : "text-[#587C8D]"
-                        }`}
-                    >
-                        Lịch sắp tới ({upcomingCount})
-                    </Text>
-                </Pressable>
-                
-                <Pressable
-                    onPress={() =>
-                        setActiveTab(
-                            "ACTIVE",
-                        )
-                    }
-                    className={`flex-1 rounded-lg py-2 ${
-                        activeTab ===
-                        "ACTIVE"
-                            ? "bg-[#2F416D]"
-                            : ""
-                    }`}
-                >
-                    <Text
-                        className={`text-center text-[11px] font-semibold ${
-                            activeTab ===
-                            "ACTIVE"
-                                ? "text-white"
-                                : "text-[#587C8D]"
-                        }`}
-                    >
-                        Đang thực hiện ({activeCount})
-                    </Text>
-                </Pressable>
+                    {([
+                        { key: "UPCOMING", label: "Lịch sắp tới", count: upcomingCount },
+                        { key: "ACTIVE", label: "Đang thực hiện", count: activeCount },
+                        { key: "HISTORY", label: "Lịch sử", count: historyCount },
+                    ] as const).map((tab) => {
+                        const selected = activeTab === tab.key;
 
-                <Pressable
-                    onPress={() =>
-                        setActiveTab(
-                            "HISTORY",
-                        )
-                    }
-                    className={`flex-1 rounded-lg py-2 ${
-                        activeTab ===
-                        "HISTORY"
-                            ? "bg-[#2F416D]"
-                            : ""
-                    }`}
-                >
-                    <Text
-                        className={`text-center text-[11px] font-semibold ${
-                            activeTab ===
-                            "HISTORY"
-                                ? "text-white"
-                                : "text-[#587C8D]"
-                        }`}
-                    >
-                        Lịch sử ({historyCount})
-                    </Text>
-                </Pressable>
+                        return (
+                            <Pressable
+                                key={tab.key}
+                                onPress={() => setActiveTab(tab.key)}
+                                accessibilityRole="tab"
+                                accessibilityState={{ selected }}
+                                className={`flex-row items-center rounded-xl border px-3 py-2.5 ${
+                                    selected
+                                        ? "border-[#9DAFCD] bg-[#EAF0F8]"
+                                        : "border-[#D9E6F2] bg-white"
+                                }`}
+                            >
+                                <Text className={`text-[11px] font-semibold ${selected ? "text-[#2F416D]" : "text-[#475569]"}`}>
+                                    {tab.label}
+                                </Text>
+                                <View className={`ml-1.5 min-w-[20px] items-center rounded-md px-1.5 py-0.5 ${selected ? "bg-[#D8E3F2]" : "bg-[#EEF2F7]"}`}>
+                                    <Text className="text-[10px] font-bold text-[#2F416D]">
+                                        {tab.count}
+                                    </Text>
+                                </View>
+                            </Pressable>
+                        );
+                    })}
+                </ScrollView>
             </View>
 
             <ScrollView
                 className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
                 showsVerticalScrollIndicator={
                     false
                 }
@@ -304,7 +285,7 @@ export default function StaffOrdersScreen() {
                     />
                 }
                 contentContainerStyle={{
-                    paddingHorizontal: 20,
+                    paddingHorizontal: 16,
                     paddingBottom: 30,
                 }}
             >
@@ -379,38 +360,42 @@ function StaffOrderCard({
                 overflow-hidden
                 rounded-2xl
                 border
-                border-[#DDE5EC]
+                border-[#D9E6F2]
                 bg-white
                 active:opacity-80
             "
         >
-            {/* TOP */}
-            <View className="flex-row items-center justify-between border-b border-[#EDF1F4] px-4 py-3">
-                <Text className="text-[12px] font-bold text-[#2F416D]">
-                    #SO{order.bookingId}
-                </Text>
-
-                {isScheduledUpcoming ? (
-                    <View className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1">
-                        <Text className="text-[9px] font-semibold text-violet-600">
-                            Đặt lịch trước
+            {/* Mã đơn, hình thức đặt và trạng thái */}
+            <View className="flex-row items-center justify-between gap-2 border-b border-[#EAF0F5] px-3.5 py-2.5">
+                <View className="flex-1 flex-row flex-wrap items-center gap-1.5">
+                    <Text className="text-[12px] font-bold text-[#2F416D]">
+                        #{order.bookingId}
+                    </Text>
+                    <View className={`rounded-md border px-2 py-1 ${
+                        order.bookingType === "SCHEDULED"
+                            ? "border-violet-200 bg-violet-50"
+                            : "border-blue-200 bg-blue-50"
+                    }`}>
+                        <Text className={`text-[9px] font-bold ${
+                            order.bookingType === "SCHEDULED" ? "text-violet-600" : "text-blue-600"
+                        }`}>
+                            {order.bookingType === "SCHEDULED" ? "Đặt lịch trước" : "Đặt ngay"}
                         </Text>
                     </View>
-                ) : (
-                    <StatusBadge status={order.status} />
-                )}
+                </View>
+                {!isScheduledUpcoming && <StatusBadge status={order.status} />}
             </View>
 
-            {/* BODY */}
-            <View className="p-4">
+            {/* Thông tin dịch vụ và lịch hẹn */}
+            <View className="px-3.5 py-3">
                 {isScheduledUpcoming && (
-                    <View className="mb-3 flex-row items-center rounded-xl bg-[#F7F4F1] p-2.5">
-                        <View className="w-[76px] items-center justify-center rounded-xl bg-[#F5EFEB] px-1 py-2">
+                    <View className="flex-row items-center rounded-xl bg-[#F2F6FA] p-2.5">
+                        <View className="w-[64px] items-center justify-center rounded-lg bg-white px-1 py-2">
                             <Text className="text-[9px] font-bold text-[#587C8D]">
                                 {dateBadge.weekday}
                             </Text>
 
-                            <Text className="text-[27px] font-extrabold text-[#2F416D]">
+                            <Text className="text-[20px] font-bold text-[#2F416D]">
                                 {dateBadge.day}
                             </Text>
 
@@ -451,7 +436,7 @@ function StaffOrderCard({
                 {!isScheduledUpcoming && (
                     <>
                         <View className="flex-row items-start">
-                            <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EDF3F8]">
                                 <Package
                                     size={21}
                                     color="#2F416D"
@@ -461,7 +446,7 @@ function StaffOrderCard({
                             <View className="ml-3 flex-1">
                                 <Text
                                     numberOfLines={1}
-                                    className="text-[14px] font-semibold text-[#1E293B]"
+                                    className="text-[14px] font-bold text-[#2F416D]"
                                 >
                                     {order.serviceName ??
                                         "Dịch vụ"}
@@ -477,7 +462,7 @@ function StaffOrderCard({
 
                                 <Text
                                     numberOfLines={1}
-                                    className="mt-1 text-[9px] text-slate-400"
+                                    className="mt-1 text-[10px] text-[#64748B]"
                                 >
                                     {order.providerName ??
                                         "Nhà cung cấp"}
@@ -490,7 +475,7 @@ function StaffOrderCard({
                             />
                         </View>
 
-                        <View className="mt-4 gap-2">
+                        <View className="mt-3 gap-2">
                             <View className="flex-row items-center">
                                 <UserRound
                                     size={14}
@@ -503,7 +488,7 @@ function StaffOrderCard({
                                 </Text>
                             </View>
 
-                            <View className="flex-row items-center">
+                            <View className="flex-row items-center rounded-lg bg-[#F2F6FA] px-2.5 py-2">
                                 <CalendarDays
                                     size={14}
                                     color="#587C8D"
@@ -521,8 +506,8 @@ function StaffOrderCard({
             </View>
             
 
-            {/* FOOTER */}
-            <View className="flex-row items-center justify-between border-t border-[#EDF1F4] bg-[#FAFAFA] px-4 py-3">
+            {/* Tổng tiền và chi tiết đơn */}
+            <View className="flex-row items-center justify-between gap-2 border-t border-[#EAF0F5] px-3.5 py-2.5">
                 <View className="flex-row items-center">
                     <Clock3
                         size={13}
@@ -534,7 +519,7 @@ function StaffOrderCard({
                     </Text>
                 </View>
 
-                <Text className="text-[15px] font-bold text-red-500">
+                <Text numberOfLines={1} adjustsFontSizeToFit className="max-w-[55%] text-[17px] font-bold text-[#2F416D]">
                     {formatMoney(
                         order.totalPrice,
                     )}
@@ -658,12 +643,22 @@ function StatusBadge({
             "bg-rose-50 text-rose-600";
     }
 
+    if (normalized === "CANCELLED") {
+        label = "Đã hủy";
+        className = "bg-slate-100 text-slate-500";
+    }
+
+    if (normalized === "REJECTED") {
+        label = "Đã từ chối";
+        className = "bg-red-50 text-red-700";
+    }
+
     return (
         <View
-            className={`rounded-full px-2.5 py-1 ${className}`}
+            className={`rounded-md px-2.5 py-1 ${className}`}
         >
             <Text
-                className={`text-[9px] font-semibold ${className
+                className={`text-[10px] font-semibold ${className
                     .split(" ")
                     .find(
                         (item) =>

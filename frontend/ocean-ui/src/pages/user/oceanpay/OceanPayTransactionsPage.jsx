@@ -1,3 +1,6 @@
+import { DISPLAY_TIME_ZONE } from "../../../utils/dateTime";
+import { parsePaymentDateTime } from "../../../utils/paymentTime";
+
 import {
     ArrowDownLeft,
     ArrowUpRight,
@@ -108,14 +111,10 @@ const formatDateTime = (
     }
 
     const date =
-        new Date(
-            value
-        );
+        parsePaymentDateTime(value);
 
     if (
-        Number.isNaN(
-            date.getTime()
-        )
+        !date
     ) {
         return "--";
     }
@@ -123,6 +122,7 @@ const formatDateTime = (
     return new Intl.DateTimeFormat(
         "vi-VN",
         {
+            timeZone: DISPLAY_TIME_ZONE,
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",
@@ -248,7 +248,7 @@ export default function OceanPayTransactionsPage() {
                     );
 
                 } catch (
-                    err
+                err
                 ) {
 
                     setTransactions(
@@ -299,17 +299,17 @@ export default function OceanPayTransactionsPage() {
 
                         const typeMatched =
                             typeFilter ===
-                                "ALL" ||
+                            "ALL" ||
                             transaction
                                 ?.transactionType ===
-                                typeFilter;
+                            typeFilter;
 
                         const statusMatched =
                             statusFilter ===
-                                "ALL" ||
+                            "ALL" ||
                             transaction
                                 ?.status ===
-                                statusFilter;
+                            statusFilter;
 
                         return (
                             typeMatched &&
@@ -476,11 +476,10 @@ export default function OceanPayTransactionsPage() {
                                         font-bold
                                         transition-all
 
-                                        ${
-                                            typeFilter ===
+                                        ${typeFilter ===
                                             item.value
-                                                ? "bg-[#2F416D] text-white shadow-sm"
-                                                : "border border-[#CBD9E6]/60 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/45 hover:text-[#2F416D]"
+                                            ? "bg-[#2F416D] text-white shadow-sm"
+                                            : "border border-[#CBD9E6]/60 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/45 hover:text-[#2F416D]"
                                         }
                                     `}
                                 >
@@ -526,11 +525,10 @@ export default function OceanPayTransactionsPage() {
                                         font-bold
                                         transition
 
-                                        ${
-                                            statusFilter ===
+                                        ${statusFilter ===
                                             item.value
-                                                ? "bg-[#587C8D]/12 text-[#2F416D]"
-                                                : "text-[#587C8D]/60 hover:bg-[#F5EFEB]/50"
+                                            ? "bg-[#587C8D]/12 text-[#2F416D]"
+                                            : "text-[#587C8D]/60 hover:bg-[#F5EFEB]/50"
                                         }
                                     `}
                                 >
@@ -653,8 +651,8 @@ export default function OceanPayTransactionsPage() {
                                 {filteredTransactions.length ===
                                     0 && (
 
-                                    <EmptyTransactions />
-                                )}
+                                        <EmptyTransactions />
+                                    )}
 
                             </div>
                         )}
@@ -861,7 +859,7 @@ function getTransactionConfig(
 ) {
 
     switch (
-        type
+    type
     ) {
 
         case "TOP_UP":

@@ -1,6 +1,5 @@
 import {
     ArrowLeft,
-    BadgeCheck,
     Check,
     ChevronRight,
     Clock3,
@@ -10,8 +9,9 @@ import {
     Plus,
     QrCode,
     RefreshCcw,
-    WalletCards,
+    WalletCards
 } from "lucide-react";
+import { parsePaymentTimestamp } from "../../../utils/paymentTime";
 
 import {
     useCallback,
@@ -127,10 +127,8 @@ const calculateRemainingSeconds = (
         return 0;
     }
 
-    const target =
-        new Date(
-            expiresAt
-        ).getTime();
+    // Chuẩn hóa thời hạn nạp tiền theo múi giờ của Payment Service.
+    const target = parsePaymentTimestamp(expiresAt);
 
     if (
         Number.isNaN(
@@ -147,7 +145,7 @@ const calculateRemainingSeconds = (
                 target -
                 Date.now()
             ) /
-                1000
+            1000
         )
     );
 };
@@ -433,9 +431,9 @@ export default function OceanPayTopupModal({
             numericAmount
         ) &&
         numericAmount >=
-            10000 &&
+        10000 &&
         numericAmount <=
-            50000000;
+        50000000;
 
 
     /*
@@ -595,15 +593,15 @@ export default function OceanPayTopupModal({
                             return list.length >
                                 0
                                 ? getBankAccountId(
-                                      list[0]
-                                  )
+                                    list[0]
+                                )
                                 : null;
                         }
                     );
 
                     return list;
                 } catch (
-                    err
+                err
                 ) {
                     console.error(
                         "Không thể tải tài khoản ngân hàng:",
@@ -662,7 +660,7 @@ export default function OceanPayTopupModal({
                 resumeTransaction
                     ?.status
             ) ===
-                "PENDING"
+            "PENDING"
         ) {
             setTransaction(
                 resumeTransaction
@@ -672,17 +670,17 @@ export default function OceanPayTopupModal({
                 String(
                     resumeTransaction
                         ?.amount ||
-                        ""
+                    ""
                 )
             );
 
             setSelectedMethod(
                 resumeTransaction
                     ?.method ||
-                    resolveMethodFromSource(
-                        resumeTransaction
-                            ?.source
-                    )
+                resolveMethodFromSource(
+                    resumeTransaction
+                        ?.source
+                )
             );
 
             if (
@@ -943,7 +941,7 @@ export default function OceanPayTopupModal({
                         )
                     );
                 } catch (
-                    err
+                err
                 ) {
                     if (
                         !silent
@@ -989,14 +987,14 @@ export default function OceanPayTopupModal({
         if (
             !open ||
             screen !==
-                "PAYMENT" ||
+            "PAYMENT" ||
             !transaction
                 ?.transactionId ||
             normalizeStatus(
                 transaction
                     ?.status
             ) !==
-                "PENDING"
+            "PENDING"
         ) {
             return undefined;
         }
@@ -1038,14 +1036,14 @@ export default function OceanPayTopupModal({
         if (
             !open ||
             screen !==
-                "PAYMENT" ||
+            "PAYMENT" ||
             !transaction
                 ?.expiresAt ||
             normalizeStatus(
                 transaction
                     ?.status
             ) !==
-                "PENDING"
+            "PENDING"
         ) {
             return undefined;
         }
@@ -1067,7 +1065,7 @@ export default function OceanPayTopupModal({
 
                 if (
                     seconds <=
-                        0 &&
+                    0 &&
                     !expiredChecked
                 ) {
                     expiredChecked =
@@ -1211,7 +1209,7 @@ export default function OceanPayTopupModal({
 
             if (
                 selectedMethod ===
-                    "LINKED_BANK" &&
+                "LINKED_BANK" &&
                 !selectedBank
             ) {
                 setError(
@@ -1240,10 +1238,10 @@ export default function OceanPayTopupModal({
 
                             bankAccountId:
                                 selectedMethod ===
-                                "LINKED_BANK"
+                                    "LINKED_BANK"
                                     ? getBankAccountId(
-                                          selectedBank
-                                      )
+                                        selectedBank
+                                    )
                                     : null,
 
                             token,
@@ -1262,7 +1260,7 @@ export default function OceanPayTopupModal({
 
                 if (
                     selectedMethod ===
-                        "QR" &&
+                    "QR" &&
                     !result
                         ?.qrCodeUrl
                 ) {
@@ -1302,7 +1300,7 @@ export default function OceanPayTopupModal({
                     "PAYMENT"
                 );
             } catch (
-                err
+            err
             ) {
                 setError(
                     getOceanPayErrorMessage(
@@ -1599,8 +1597,8 @@ export default function OceanPayTopupModal({
                             setSelectedBankId(
                                 mainBankAccount
                                     ? getBankAccountId(
-                                          mainBankAccount
-                                      )
+                                        mainBankAccount
+                                    )
                                     : null
                             );
 
@@ -1648,13 +1646,13 @@ export default function OceanPayTopupModal({
                 maxWidth="max-w-xl"
                 title={
                     selectedMethod ===
-                    "QR"
+                        "QR"
                         ? "Quét mã QR"
                         : "Chờ thanh toán"
                 }
                 subtitle={
                     selectedMethod ===
-                    "QR"
+                        "QR"
                         ? "Quét mã bằng ứng dụng ngân hàng để nạp tiền vào OceanPay."
                         : "OceanPay đang chờ xác nhận giao dịch từ tài khoản ngân hàng."
                 }
@@ -1708,24 +1706,24 @@ export default function OceanPayTopupModal({
 
                         {transaction
                             ?.expiresAt && (
-                            <div className="mt-2 flex items-center justify-center gap-1.5 text-[8px] text-[#587C8D]/55">
+                                <div className="mt-2 flex items-center justify-center gap-1.5 text-[8px] text-[#587C8D]/55">
 
-                                <Clock3
-                                    size={11}
-                                />
+                                    <Clock3
+                                        size={11}
+                                    />
 
-                                <span>
-                                    Còn lại
-                                </span>
+                                    <span>
+                                        Còn lại
+                                    </span>
 
-                                <strong className="font-mono text-[#2F416D]">
-                                    {formatCountdown(
-                                        remainingSeconds
-                                    )}
-                                </strong>
+                                    <strong className="font-mono text-[#2F416D]">
+                                        {formatCountdown(
+                                            remainingSeconds
+                                        )}
+                                    </strong>
 
-                            </div>
-                        )}
+                                </div>
+                            )}
                     </div>
 
 
@@ -1810,12 +1808,12 @@ export default function OceanPayTopupModal({
                                         {getAccountHolderName(
                                             selectedBank
                                         ) && (
-                                            <p className="mt-0.5 truncate text-[7.5px] uppercase text-[#587C8D]/50">
-                                                {getAccountHolderName(
-                                                    selectedBank
-                                                )}
-                                            </p>
-                                        )}
+                                                <p className="mt-0.5 truncate text-[7.5px] uppercase text-[#587C8D]/50">
+                                                    {getAccountHolderName(
+                                                        selectedBank
+                                                    )}
+                                                </p>
+                                            )}
 
                                     </div>
 
@@ -1983,13 +1981,13 @@ export default function OceanPayTopupModal({
                 maxWidth="max-w-lg"
                 title={
                     selectedMethod ===
-                    "QR"
+                        "QR"
                         ? "Nạp tiền bằng QR"
                         : "Nạp tiền bằng tài khoản"
                 }
                 subtitle={
                     selectedMethod ===
-                    "QR"
+                        "QR"
                         ? "Nhập số tiền để tạo mã QR thanh toán."
                         : "Nhập số tiền muốn nạp từ tài khoản ngân hàng đã liên kết."
                 }
@@ -2120,7 +2118,7 @@ export default function OceanPayTopupModal({
                         ) : (
                             <>
                                 {selectedMethod ===
-                                "QR" ? (
+                                    "QR" ? (
                                     <QrCode
                                         size={13}
                                     />
@@ -2131,7 +2129,7 @@ export default function OceanPayTopupModal({
                                 )}
 
                                 {selectedMethod ===
-                                "QR"
+                                    "QR"
                                     ? "Tạo mã QR"
                                     : "Tiếp tục nạp tiền"}
                             </>
@@ -2292,12 +2290,12 @@ export default function OceanPayTopupModal({
                                         {getBankCode(
                                             mainBankAccount
                                         ) && (
-                                            <span className="text-[7px] font-semibold text-[#587C8D]/45">
-                                                {getBankCode(
-                                                    mainBankAccount
-                                                )}
-                                            </span>
-                                        )}
+                                                <span className="text-[7px] font-semibold text-[#587C8D]/45">
+                                                    {getBankCode(
+                                                        mainBankAccount
+                                                    )}
+                                                </span>
+                                            )}
 
                                     </div>
 
@@ -2314,12 +2312,12 @@ export default function OceanPayTopupModal({
                                     {getAccountHolderName(
                                         mainBankAccount
                                     ) && (
-                                        <p className="mt-0.5 truncate text-[7.5px] font-medium uppercase tracking-[0.04em] text-[#587C8D]/45">
-                                            {getAccountHolderName(
-                                                mainBankAccount
-                                            )}
-                                        </p>
-                                    )}
+                                            <p className="mt-0.5 truncate text-[7.5px] font-medium uppercase tracking-[0.04em] text-[#587C8D]/45">
+                                                {getAccountHolderName(
+                                                    mainBankAccount
+                                                )}
+                                            </p>
+                                        )}
                                 </>
                             ) : (
                                 <>
@@ -2393,12 +2391,12 @@ export default function OceanPayTopupModal({
                             description={
                                 mainBankAccount
                                     ? `${getBankName(
-                                          mainBankAccount
-                                      )} ${maskAccountNumber(
-                                          getAccountNumber(
-                                              mainBankAccount
-                                          )
-                                      )}`
+                                        mainBankAccount
+                                    )} ${maskAccountNumber(
+                                        getAccountNumber(
+                                            mainBankAccount
+                                        )
+                                    )}`
                                     : "Cần liên kết ngân hàng."
                             }
                             badge={
@@ -2649,11 +2647,10 @@ function QuickAmounts({
                             font-bold
                             transition
 
-                            ${
-                                amount ===
+                            ${amount ===
                                 value
-                                    ? "border-[#587C8D] bg-[#587C8D] text-white"
-                                    : "border-[#CBD9E6]/65 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/40"
+                                ? "border-[#587C8D] bg-[#587C8D] text-white"
+                                : "border-[#CBD9E6]/65 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/40"
                             }
                         `}
                     >

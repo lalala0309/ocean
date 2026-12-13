@@ -75,9 +75,14 @@ public class ProviderChatInfoService {
             } catch (Exception ignored) {
             }
 
+            // fullAddress = String.join(", ",
+            // List.of(addressDetail, communeName, provinceName)
+            // .stream()
+            // .filter(s -> s != null && !s.isBlank())
+            // .toList());
             fullAddress = String.join(", ",
-                    List.of(addressDetail, communeName, provinceName)
-                            .stream()
+                    java.util.stream.Stream
+                            .of(addressDetail, communeName, provinceName)
                             .filter(s -> s != null && !s.isBlank())
                             .toList());
         }

@@ -1,9 +1,14 @@
 import {
+    getBusinessToday,
+} from "../../utils/dateTime";
+import { formatPaymentDateTime } from "../../utils/paymentTime";
+
+import {
     AlertCircle,
+    Banknote,
     CalendarDays,
     ChevronLeft,
     ChevronRight,
-    Banknote,
     Loader2,
     Percent,
     ReceiptText,
@@ -13,11 +18,11 @@ import {
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { getMyOceanWallet } from "../../api/OceanPayApi";
 import {
     getMyProviderPayoutSummary,
     getMyProviderPayouts,
 } from "../../api/ProviderPayoutApi";
-import { getMyOceanWallet } from "../../api/OceanPayApi";
 import { useAuth } from "../../context/AuthContext";
 
 // =====================================================
@@ -34,20 +39,9 @@ function formatMoney(value) {
     return currencyFormatter.format(Number(value || 0));
 }
 
+// Hiển thị timestamp hệ thống theo giờ Việt Nam.
 function formatDateTime(value) {
-    if (!value) return "—";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "—";
-
-    return date.toLocaleString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+    return formatPaymentDateTime(value);
 }
 
 function formatDay(value) {
@@ -100,18 +94,19 @@ const NAVIGABLE_FILTERS = ["WEEK", "MONTH", "YEAR"];
 // DATE RANGE
 // =====================================================
 
+// Date dùng để tính lịch nghiệp vụ bằng các hàm UTC, không phải timestamp lưu trữ.
 function pad(value) {
     return String(value).padStart(2, "0");
 }
 
-// Ngày dạng yyyy-mm-dd (giờ máy người dùng).
+// Ngày lịch nghiệp vụ, dùng UTC làm hệ tọa độ tính lịch.
 function dateInputValue(date) {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-        date.getDate()
+    return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(
+        date.getUTCDate()
     )}`;
 }
 
-// Gửi lên backend: 00:00:00 của ngày đó.
+// Gửi mốc đầu ngày nghiệp vụ, không đính kèm offset UTC.
 function toApiDateTime(date) {
     return `${dateInputValue(date)}T00:00:00`;
 }
@@ -119,28 +114,28 @@ function toApiDateTime(date) {
 function parseDateInput(value) {
     const [year, month, day] = value.split("-").map(Number);
 
-    return new Date(year, month - 1, day);
+    return new Date(Date.UTC(year, month - 1, day));
 }
 
 function addDays(date, days) {
     const result = new Date(date);
 
-    result.setDate(result.getDate() + days);
+    result.setUTCDate(result.getUTCDate() + days);
 
     return result;
 }
 
 // Tuần bắt đầu từ thứ Hai.
 function startOfWeek(date) {
-    const result = new Date(
-        date.getFullYear(),
-        date.getMonth(),
-        date.getDate()
-    );
+    const result = new Date(Date.UTC(
+        date.getUTCFullYear(),
+        date.getUTCMonth(),
+        date.getUTCDate()
+    ));
 
-    const day = result.getDay(); // 0 = Chủ nhật
+    const day = result.getUTCDay(); // 0 = Chủ nhật
 
-    result.setDate(result.getDate() + (day === 0 ? -6 : 1 - day));
+    result.setUTCDate(result.getUTCDate() + (day === 0 ? -6 : 1 - day));
 
     return result;
 }
@@ -148,7 +143,7 @@ function startOfWeek(date) {
 // Trả về khoảng [from, to) để gọi API.
 // offset: 0 = kỳ hiện tại, -1 = kỳ trước, -2 = hai kỳ trước...
 function resolveRange(filter, customFrom, customTo, offset) {
-    const now = new Date();
+    const now = new Date(`${getBusinessToday()}T00:00:00Z`);
 
     if (filter === "WEEK") {
         const start = addDays(startOfWeek(now), offset * 7);
@@ -161,12 +156,12 @@ function resolveRange(filter, customFrom, customTo, offset) {
     }
 
     if (filter === "MONTH") {
-        const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-        const end = new Date(
-            now.getFullYear(),
-            now.getMonth() + offset + 1,
+        const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+        const end = new Date(Date.UTC(
+            now.getUTCFullYear(),
+            now.getUTCMonth() + offset + 1,
             1
-        );
+        ));
 
         return {
             from: toApiDateTime(start),
@@ -176,8 +171,8 @@ function resolveRange(filter, customFrom, customTo, offset) {
     }
 
     if (filter === "YEAR") {
-        const start = new Date(now.getFullYear() + offset, 0, 1);
-        const end = new Date(now.getFullYear() + offset + 1, 0, 1);
+        const start = new Date(Date.UTC(now.getUTCFullYear() + offset, 0, 1));
+        const end = new Date(Date.UTC(now.getUTCFullYear() + offset + 1, 0, 1));
 
         return {
             from: toApiDateTime(start),
@@ -212,25 +207,23 @@ function resolveRange(filter, customFrom, customTo, offset) {
 
 // Nhãn mô tả kỳ đang xem.
 function describeRange(filter, customFrom, customTo, offset) {
-    const now = new Date();
+    const now = new Date(`${getBusinessToday()}T00:00:00Z`);
 
     if (filter === "WEEK") {
         const start = addDays(startOfWeek(now), offset * 7);
         const end = addDays(start, 6);
 
-        return `${start.toLocaleDateString(
-            "vi-VN"
-        )} - ${end.toLocaleDateString("vi-VN")}`;
+        return `${start.toLocaleDateString("vi-VN", { timeZone: "UTC" })} - ${end.toLocaleDateString("vi-VN", { timeZone: "UTC" })}`;
     }
 
     if (filter === "MONTH") {
-        const date = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+        const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
 
-        return `Tháng ${date.getMonth() + 1} năm ${date.getFullYear()}`;
+        return `Tháng ${date.getUTCMonth() + 1} năm ${date.getUTCFullYear()}`;
     }
 
     if (filter === "YEAR") {
-        return `Năm ${now.getFullYear() + offset}`;
+        return `Năm ${now.getUTCFullYear() + offset}`;
     }
 
     if (filter === "CUSTOM") {
@@ -331,8 +324,8 @@ export default function ProviderEarnings() {
         } catch (err) {
             setError(
                 err?.response?.data?.message ||
-                    err?.response?.data?.error ||
-                    "Không tải được dữ liệu thu nhập."
+                err?.response?.data?.error ||
+                "Không tải được dữ liệu thu nhập."
             );
         } finally {
             setLoading(false);
@@ -398,11 +391,10 @@ export default function ProviderEarnings() {
                             key={key}
                             type="button"
                             onClick={() => changeFilter(key)}
-                            className={`rounded-lg px-3 py-1.5 text-[10px] font-semibold transition ${
-                                filter === key
-                                    ? "bg-[#2F416D] text-white"
-                                    : "bg-[#F2F6F8] text-[#587C8D] hover:bg-[#E6EEF4]"
-                            }`}
+                            className={`rounded-lg px-3 py-1.5 text-[10px] font-semibold transition ${filter === key
+                                ? "bg-[#2F416D] text-white"
+                                : "bg-[#F2F6F8] text-[#587C8D] hover:bg-[#E6EEF4]"
+                                }`}
                         >
                             {label}
                         </button>
@@ -492,11 +484,10 @@ export default function ProviderEarnings() {
                     </div>
 
                     <p
-                        className={`mt-2 text-[22px] font-bold ${
-                            wallet && Number(wallet.balance) < 0
-                                ? "text-rose-600"
-                                : "text-[#2F416D]"
-                        }`}
+                        className={`mt-2 text-[22px] font-bold ${wallet && Number(wallet.balance) < 0
+                            ? "text-rose-600"
+                            : "text-[#2F416D]"
+                            }`}
                     >
                         {wallet ? formatMoney(wallet.balance) : "—"}
                     </p>
@@ -505,8 +496,8 @@ export default function ProviderEarnings() {
                         {wallet && Number(wallet.balance) < 0
                             ? "Bạn đang nợ phí sàn, sẽ được bù từ các đơn online tiếp theo."
                             : wallet && !wallet.activated
-                              ? "Ví chưa kích hoạt, cần kích hoạt để rút tiền."
-                              : "Số dư hiện tại, không phụ thuộc bộ lọc."}
+                                ? "Ví chưa kích hoạt, cần kích hoạt để rút tiền."
+                                : "Số dư hiện tại, không phụ thuộc bộ lọc."}
                     </p>
                 </div>
 
@@ -580,17 +571,17 @@ export default function ProviderEarnings() {
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[880px] text-left text-[11px]">                            <thead className="bg-[#F5F9FC] text-[10px] uppercase text-[#6A8492]">
-                                <tr>
-                                    <th className="px-4 py-2.5 font-semibold">Mã khoản</th>
-                                    <th className="px-4 py-2.5 font-semibold">Mã đơn</th>
-                                    <th className="px-4 py-2.5 font-semibold">Hình thức</th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">Tiền đơn</th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">Phí</th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">Thực nhận</th>
-                                    <th className="px-4 py-2.5 font-semibold">Trạng thái</th>
-                                    <th className="px-4 py-2.5 font-semibold">Thời gian</th>
-                                </tr>
-                            </thead>
+                            <tr>
+                                <th className="px-4 py-2.5 font-semibold">Mã khoản</th>
+                                <th className="px-4 py-2.5 font-semibold">Mã đơn</th>
+                                <th className="px-4 py-2.5 font-semibold">Hình thức</th>
+                                <th className="px-4 py-2.5 text-right font-semibold">Tiền đơn</th>
+                                <th className="px-4 py-2.5 text-right font-semibold">Phí</th>
+                                <th className="px-4 py-2.5 text-right font-semibold">Thực nhận</th>
+                                <th className="px-4 py-2.5 font-semibold">Trạng thái</th>
+                                <th className="px-4 py-2.5 font-semibold">Thời gian</th>
+                            </tr>
+                        </thead>
 
                             <tbody className="divide-y divide-[#EEF3F7]">
                                 {payouts.map((item) => {
@@ -615,11 +606,10 @@ export default function ProviderEarnings() {
 
                                             <td className="px-4 py-2.5">
                                                 <span
-                                                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                                        item.paymentMethod === "CASH"
-                                                            ? "bg-amber-50 text-amber-700"
-                                                            : "bg-sky-50 text-sky-700"
-                                                    }`}
+                                                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.paymentMethod === "CASH"
+                                                        ? "bg-amber-50 text-amber-700"
+                                                        : "bg-sky-50 text-sky-700"
+                                                        }`}
                                                 >
                                                     {item.paymentMethod === "CASH"
                                                         ? "Tiền mặt"

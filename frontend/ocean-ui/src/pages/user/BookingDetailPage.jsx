@@ -1,3 +1,13 @@
+import { parsePaymentTimestamp } from "../../utils/paymentTime";
+
+import {
+    DISPLAY_TIME_ZONE,
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    parseApiDateTime,
+    parseBookingScheduledTime,
+} from "../../utils/dateTime";
+
 import {
     AlertTriangle,
     ArrowLeft,
@@ -183,6 +193,7 @@ const PAYMENT_STATUS_LABELS = {
 };
 
 const CUSTOMER_CANCELLABLE_STATUSES = [
+    "PENDING_PAYMENT",
     "PENDING",
     "CONFIRMED",
     "ON_THE_WAY",
@@ -219,48 +230,9 @@ const STEP_EVENTS = {
 // DATE HELPERS
 // ============================================================
 
-const parseDate = (value) => {
-    if (!value) return null;
+const parseDate = (value) => parseApiDateTime(value);
 
-    if (value instanceof Date) {
-        return Number.isNaN(value.getTime())
-            ? null
-            : value;
-    }
-
-    if (typeof value === "number") {
-        const date = new Date(value);
-
-        return Number.isNaN(date.getTime())
-            ? null
-            : date;
-    }
-
-    const normalized = String(value).trim().replace(" ", "T");
-
-    if (!normalized) return null;
-
-    const date = new Date(normalized);
-
-    return Number.isNaN(date.getTime())
-        ? null
-        : date;
-};
-
-const formatDateTime = (value) => {
-    const date = parseDate(value);
-
-    if (!date) return "—";
-
-    return new Intl.DateTimeFormat("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-    }).format(date);
-};
+const formatDateTime = (value) => formatApiDateTime(value);
 
 const formatHistoryDateTime = (value) => {
     const date = parseDate(value);
@@ -268,12 +240,14 @@ const formatHistoryDateTime = (value) => {
     if (!date) return "Chưa ghi nhận thời gian";
 
     const hour = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: DISPLAY_TIME_ZONE,
         hour: "2-digit",
         minute: "2-digit",
         hour12: false,
     }).format(date);
 
     const day = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: DISPLAY_TIME_ZONE,
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -301,6 +275,16 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
         booking?.bookingType || "INSTANT"
     ).toUpperCase();
 
+    // Đơn đang chờ thanh toán
+    if (status === "PENDING_PAYMENT") {
+        return {
+            penalized: false,
+            unknown: false,
+            message:
+                "Đơn chưa được thanh toán. " +
+                "Hủy đơn không bị trừ điểm uy tín.",
+        };
+    }
     // PENDING: luôn miễn phạt
     if (status === "PENDING") {
         return {
@@ -327,8 +311,9 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
         status === "CONFIRMED" &&
         type === "SCHEDULED"
     ) {
-        const appointment = parseDate(
-            booking?.scheduledTime
+        const appointment = parseBookingScheduledTime(
+            booking?.scheduledTime,
+            booking?.bookingType
         );
 
         if (!appointment) {
@@ -956,29 +941,29 @@ function BookingProgressTracker({
                             </p>
                         )}
 
-                        {/* XÁC NHẬN GẶP VÀ HỦY ĐƠN */}
+                    {/* XÁC NHẬN GẶP VÀ HỦY ĐƠN */}
 
-                        <div
-                            className={`
+                    <div
+                        className={`
                                 mt-3 grid gap-2
                                 ${booking.customerMetConfirmed
-                                    ? "grid-cols-1"
-                                    : "grid-cols-2"
-                                }
+                                ? "grid-cols-1"
+                                : "grid-cols-2"
+                            }
                             `}
-                        >
-                            {/* XÁC NHẬN ĐÃ GẶP */}
+                    >
+                        {/* XÁC NHẬN ĐÃ GẶP */}
 
-                            <button
-                                type="button"
-                                onClick={onConfirmMet}
-                                disabled={
-                                    confirmingMet ||
-                                    booking.customerMetConfirmed ||
-                                    Boolean(booking.serviceStartedAt) ||
-                                    Boolean(booking.noShowProcessedAt)
-                                }
-                                className="
+                        <button
+                            type="button"
+                            onClick={onConfirmMet}
+                            disabled={
+                                confirmingMet ||
+                                booking.customerMetConfirmed ||
+                                Boolean(booking.serviceStartedAt) ||
+                                Boolean(booking.noShowProcessedAt)
+                            }
+                            className="
                                     flex h-10 w-full min-w-0
                                     items-center justify-center gap-1.5
                                     rounded-lg bg-[#2F416D] px-2
@@ -989,24 +974,24 @@ function BookingProgressTracker({
                                     disabled:cursor-not-allowed
                                     disabled:bg-slate-300
                                 "
-                            >
-                                <Check size={14} className="shrink-0" />
+                        >
+                            <Check size={14} className="shrink-0" />
 
-                                {confirmingMet
-                                    ? "Đang xác nhận..."
-                                    : booking.customerMetConfirmed
-                                        ? "Đã xác nhận gặp"
-                                        : "Xác nhận đã gặp nhân viên"}
-                            </button>
+                            {confirmingMet
+                                ? "Đang xác nhận..."
+                                : booking.customerMetConfirmed
+                                    ? "Đã xác nhận gặp"
+                                    : "Xác nhận đã gặp nhân viên"}
+                        </button>
 
-                            {/* HỦY ĐƠN TRONG THỜI GIAN CHỜ */}
+                        {/* HỦY ĐƠN TRONG THỜI GIAN CHỜ */}
 
-                            {!booking.customerMetConfirmed && (
-                                <button
-                                    type="button"
-                                    onClick={onCancel}
-                                    disabled={!canCancel || cancelling}
-                                    className="
+                        {!booking.customerMetConfirmed && (
+                            <button
+                                type="button"
+                                onClick={onCancel}
+                                disabled={!canCancel || cancelling}
+                                className="
                                         flex h-10 w-full min-w-0
                                         items-center justify-center gap-1.5
                                         rounded-lg border border-rose-200
@@ -1021,17 +1006,17 @@ function BookingProgressTracker({
                                         disabled:bg-slate-100
                                         disabled:text-slate-400
                                     "
-                                >
-                                    <X size={14} className="shrink-0" />
+                            >
+                                <X size={14} className="shrink-0" />
 
-                                    {cancelling
-                                        ? "Đang xử lý hủy..."
-                                        : canCancel
-                                            ? "Hủy đơn trong thời gian chờ"
-                                            : "Không còn đủ điều kiện hủy"}
-                                </button>
-                            )}
-                        </div>
+                                {cancelling
+                                    ? "Đang xử lý hủy..."
+                                    : canCancel
+                                        ? "Hủy đơn trong thời gian chờ"
+                                        : "Không còn đủ điều kiện hủy"}
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
             {isTerminal && (
@@ -1485,6 +1470,7 @@ function BookingServiceAndPayment({
     hasDiscount,
     paymentMethod,
     canOpenPayment,
+    paymentRemainingSeconds,
     onOpenPayment,
     paymentAvailabilityMessage,
     paymentChecking,
@@ -1795,14 +1781,58 @@ function BookingServiceAndPayment({
                     {paymentMethod === "SEPAY" && !showsRefund && (
                         <div className="mt-3">
                             {canOpenPayment ? (
-                                <button
-                                    type="button"
-                                    onClick={onOpenPayment}
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#24365C]"
-                                >
-                                    <CreditCard size={16} />
-                                    Thanh toán ngay · Xem mã QR
-                                </button>
+                                <div className="flex flex-wrap items-center gap-3">
+
+                                    {/* Thời gian thanh toán còn lại */}
+
+                                    {paymentRemainingSeconds !== null && (
+                                        <div
+                                            className={`flex shrink-0 items-center gap-1.5
+                                            text-[11px] font-medium
+                                            ${paymentRemainingSeconds <= 60
+                                                    ? "text-red-600"
+                                                    : "text-amber-600"
+                                                }
+                                        `}
+                                        >
+                                            <Clock
+                                                size={15}
+                                                strokeWidth={1.8}
+                                            />
+
+                                            <span>Còn</span>
+
+                                            <span className="font-bold tabular-nums">
+                                                {String(
+                                                    Math.floor(
+                                                        paymentRemainingSeconds / 60
+                                                    )
+                                                ).padStart(2, "0")}
+                                                :
+                                                {String(
+                                                    paymentRemainingSeconds % 60
+                                                ).padStart(2, "0")}
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {/* Nút thanh toán */}
+
+                                    <button
+                                        type="button"
+                                        onClick={onOpenPayment}
+                                        className="
+                                        flex flex-1 items-center justify-center
+                                        gap-2 rounded-xl bg-[#2F416D]
+                                        px-4 py-3 text-[11px] font-bold
+                                        text-white hover:bg-[#24365C]
+                                    "
+                                    >
+                                        <CreditCard size={16} />
+                                        Thanh toán ngay · Xem mã QR
+                                    </button>
+
+                                </div>
                             ) : paymentAvailabilityMessage && !["PAID", "SUCCESS"].includes(paymentStatus) ? (
                                 <div className={`rounded-xl border px-3 py-2.5 text-[10px] leading-5 ${paymentStatus === "EXPIRED"
                                     ? "border-rose-200 bg-rose-50 text-rose-700"
@@ -1861,11 +1891,10 @@ function BookingWorkerCard({
                 right={
                     isIndividual && !isTerminal ? (
                         <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                                isIndividualConfirmed
-                                    ? "bg-emerald-50 text-emerald-700"
-                                    : "bg-amber-50 text-amber-700"
-                            }`}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${isIndividualConfirmed
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-amber-50 text-amber-700"
+                                }`}
                         >
                             {isIndividualConfirmed ? (
                                 <>
@@ -1989,16 +2018,16 @@ function BookingWorkerCard({
                         className={`
                             min-w-0
                             ${currentStatus === "COMPLETED" ||
-                            isTerminal ||
-                            !workerInfo.canContactStaff
+                                isTerminal ||
+                                !workerInfo.canContactStaff
                                 ? "cursor-not-allowed opacity-45"
                                 : ""
                             }
                         `}
                         inert={
                             currentStatus === "COMPLETED" ||
-                            isTerminal ||
-                            !workerInfo.canContactStaff
+                                isTerminal ||
+                                !workerInfo.canContactStaff
                                 ? true
                                 : undefined
                         }
@@ -4413,7 +4442,18 @@ function BookingDetailContent({ bookingId }) {
         paymentDetail?.status || booking.paymentStatus || ""
     ).toUpperCase();
 
-    const paymentExpiration = parseDate(paymentDetail?.expiredAt)?.getTime();
+    const paymentExpiration = parsePaymentTimestamp(paymentDetail?.expiredAt);
+
+    const paymentRemainingSeconds =
+        Number.isFinite(paymentExpiration)
+            ? Math.max(
+                0,
+                Math.ceil(
+                    (paymentExpiration - paymentClock) / 1000
+                )
+            )
+            : null;
+
     const isSepay = paymentMethod === "SEPAY";
     const paymentConfirmedPending =
         String(paymentDetail?.status || "").toUpperCase() === "PENDING";
@@ -4573,8 +4613,9 @@ function BookingDetailContent({ bookingId }) {
                                     label="Thời gian thực hiện"
                                     value={
                                         booking.scheduledTime
-                                            ? formatDateTime(
-                                                booking.scheduledTime
+                                            ? formatBookingScheduledTime(
+                                                booking.scheduledTime,
+                                                booking.bookingType
                                             )
                                             : booking.bookingType === "INSTANT"
                                                 ? "Đặt ngay"
@@ -4625,6 +4666,7 @@ function BookingDetailContent({ bookingId }) {
                                 hasDiscount={hasDiscount}
                                 paymentMethod={paymentMethod}
                                 canOpenPayment={canOpenPayment}
+                                paymentRemainingSeconds={paymentRemainingSeconds}
                                 onOpenPayment={() => setPaymentQrOpen(true)}
                                 paymentAvailabilityMessage={paymentAvailabilityMessage}
                                 paymentChecking={paymentChecking}

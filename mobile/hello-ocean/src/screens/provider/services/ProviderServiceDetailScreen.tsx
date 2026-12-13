@@ -42,9 +42,14 @@ import type {
 
 import {
     deletePackage,
+    deleteService,
     getPackagesByService,
     getServiceById,
 } from "../../../api/ServiceApi";
+
+import {
+    getServiceImageUrl,
+} from "../../../utils/serviceFormat";
 
 type Props =
     NativeStackScreenProps<
@@ -120,32 +125,7 @@ type ServicePackage = {
     bookingCount?: number | null;
 };
 
-const API_ORIGIN =
-    (
-        process.env.EXPO_PUBLIC_API_URL ??
-        "http://192.168.1.7:8080"
-    ).replace(/\/$/, "");
 
-function getImageUrl(
-    imageUrl?: string | null,
-) {
-    if (!imageUrl) {
-        return null;
-    }
-
-    if (
-        imageUrl.startsWith("http://") ||
-        imageUrl.startsWith("https://")
-    ) {
-        return imageUrl;
-    }
-
-    return `${API_ORIGIN}${
-        imageUrl.startsWith("/")
-            ? ""
-            : "/"
-    }${imageUrl}`;
-}
 
 function formatCurrency(
     value?: number | null,
@@ -241,6 +221,11 @@ export default function ProviderServiceDetailScreen({
         setError,
     ] =
         useState<string | null>(null);
+    
+        const [
+        deletingService,
+        setDeletingService,
+    ] = useState(false);
 
     const loadDetail =
         useCallback(async () => {
@@ -339,6 +324,48 @@ export default function ProviderServiceDetailScreen({
         );
     };
 
+    const handleDeleteService = () => {
+        if (!service || deletingService) {
+            return;
+        }
+
+        Alert.alert(
+            "Xóa dịch vụ",
+            `Xóa "${service.name}"? Các gói bên trong cũng sẽ bị gỡ.`,
+            [
+                {
+                    text: "Hủy",
+                    style: "cancel",
+                },
+                {
+                    text: "Xóa",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            setDeletingService(true);
+
+                            await deleteService(service.serviceId);
+
+                            Alert.alert("Thành công", "Đã xóa dịch vụ.");
+
+                            navigation.goBack();
+                        } catch (deleteError: any) {
+                            console.error("DELETE SERVICE ERROR:", deleteError);
+
+                            Alert.alert(
+                                "Không thể xóa",
+                                deleteError?.response?.data?.message ??
+                                    "Dịch vụ có thể đang gắn với đơn hoặc dữ liệu khác. Hãy chuyển sang Tạm dừng thay vì xóa.",
+                            );
+
+                            setDeletingService(false);
+                        }
+                    },
+                },
+            ],
+        );
+    };
+
     /*
      * Khi quay lại từ màn chỉnh sửa,
      * tự tải lại dữ liệu mới.
@@ -352,20 +379,20 @@ export default function ProviderServiceDetailScreen({
     if (loading && !service) {
         return (
             <ProviderLayout>
-                <View className="flex-row items-center bg-primary px-4 py-3">
+                <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                     <Pressable
                         onPress={() =>
                             navigation.goBack()
                         }
-                        className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+                        className="h-9 w-9 items-center justify-center rounded-xl bg-white/10"
                     >
                         <ArrowLeft
-                            size={21}
+                            size={18}
                             color="#FFFFFF"
                         />
                     </Pressable>
 
-                    <Text className="ml-3 text-[17px] font-black text-white">
+                    <Text className="ml-3 text-[17px] font-semibold text-white">
                         Chi tiết dịch vụ
                     </Text>
                 </View>
@@ -376,7 +403,7 @@ export default function ProviderServiceDetailScreen({
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[11px] text-text-secondary">
+                    <Text className="mt-3 text-[11px] text-[#475569]">
                         Đang tải dịch vụ...
                     </Text>
                 </View>
@@ -387,26 +414,26 @@ export default function ProviderServiceDetailScreen({
     if (!service) {
         return (
             <ProviderLayout>
-                <View className="flex-row items-center bg-primary px-4 py-3">
+                <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                     <Pressable
                         onPress={() =>
                             navigation.goBack()
                         }
-                        className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+                        className="h-9 w-9 items-center justify-center rounded-xl bg-white/10"
                     >
                         <ArrowLeft
-                            size={21}
+                            size={18}
                             color="#FFFFFF"
                         />
                     </Pressable>
 
-                    <Text className="ml-3 text-[17px] font-black text-white">
+                    <Text className="ml-3 text-[17px] font-semibold text-white">
                         Chi tiết dịch vụ
                     </Text>
                 </View>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-6">
-                    <Text className="text-center text-[12px] font-semibold text-red-500">
+                    <Text className="text-center text-[12px] font-semibold text-red-700">
                         {error ??
                             "Không tìm thấy dịch vụ."}
                     </Text>
@@ -415,9 +442,9 @@ export default function ProviderServiceDetailScreen({
                         onPress={() =>
                             void loadDetail()
                         }
-                        className="mt-4 rounded-xl bg-primary px-5 py-3"
+                        className="mt-4 rounded-xl bg-[#2F416D] px-4 py-3"
                     >
-                        <Text className="text-[11px] font-bold text-white">
+                        <Text className="text-[11px] font-semibold text-white">
                             Thử lại
                         </Text>
                     </Pressable>
@@ -427,7 +454,7 @@ export default function ProviderServiceDetailScreen({
     }
 
     const imageUrl =
-        getImageUrl(
+        getServiceImageUrl(
             service.imageUrl,
         );
 
@@ -444,7 +471,7 @@ export default function ProviderServiceDetailScreen({
     return (
         <ProviderLayout>
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
@@ -460,7 +487,7 @@ export default function ProviderServiceDetailScreen({
                     "
                 >
                     <ArrowLeft
-                        size={21}
+                        size={18}
                         color="#FFFFFF"
                     />
                 </Pressable>
@@ -472,7 +499,7 @@ export default function ProviderServiceDetailScreen({
 
                     <Text
                         numberOfLines={1}
-                        className="mt-0.5 text-[17px] font-black text-white"
+                        className="mt-0.5 text-[17px] font-semibold text-white"
                     >
                         {service.name}
                     </Text>
@@ -492,12 +519,12 @@ export default function ProviderServiceDetailScreen({
                 >
                     <Text
                         className={`
-                            text-[9px]
-                            font-bold
+                            text-[10px]
+                            font-semibold
                             ${
                                 service.isActive
-                                    ? "text-emerald-600"
-                                    : "text-slate-500"
+                                    ? "text-emerald-700"
+                                    : "text-slate-600"
                             }
                         `}
                     >
@@ -518,43 +545,43 @@ export default function ProviderServiceDetailScreen({
                 }}
             >
                 {/* HERO */}
-                <View className="px-5 pt-5">
-                    <View className="overflow-hidden rounded-2xl border border-border bg-white">
+                <View className="px-4 pt-4">
+                    <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                         {imageUrl ? (
                             <Image
                                 source={{
                                     uri: imageUrl,
                                 }}
-                                className="h-[185px] w-full bg-slate-100"
+                                className="h-[160px] w-full bg-slate-100"
                                 resizeMode="cover"
                             />
                         ) : (
-                            <View className="h-[185px] w-full items-center justify-center bg-slate-100">
+                            <View className="h-[160px] w-full items-center justify-center bg-slate-100">
                                 <Package
-                                    size={38}
+                                    size={30}
                                     color="#94A3B8"
                                 />
 
-                                <Text className="mt-2 text-[10px] text-slate-400">
+                                <Text className="mt-2 text-[10px] text-slate-600">
                                     Chưa có ảnh dịch vụ
                                 </Text>
                             </View>
                         )}
 
-                        <View className="p-4">
+                        <View className="p-3.5">
                             <View className="flex-row items-start justify-between">
                                 <View className="flex-1 pr-3">
                                     <View className="self-start rounded-full bg-[#EEF2F7] px-2.5 py-1">
-                                        <Text className="text-[9px] font-bold text-primary">
+                                        <Text className="text-[10px] font-semibold text-[#2F416D]">
                                             {service.categoryName}
                                         </Text>
                                     </View>
 
-                                    <Text className="mt-2.5 text-[19px] font-black text-text">
+                                    <Text className="mt-2.5 text-[17px] font-semibold text-[#2F416D]">
                                         {service.name}
                                     </Text>
 
-                                    <Text className="mt-1.5 text-[11px] leading-5 text-text-secondary">
+                                    <Text className="mt-1.5 text-[11px] leading-5 text-[#475569]">
                                         {displayText(
                                             service.shortDescription,
                                         )}
@@ -568,14 +595,14 @@ export default function ProviderServiceDetailScreen({
                                             color="#D97706"
                                         />
 
-                                        <Text className="ml-1 text-[14px] font-black text-text">
+                                        <Text className="ml-1 text-[15px] font-bold text-[#2F416D]">
                                             {rating.toFixed(
                                                 1,
                                             )}
                                         </Text>
                                     </View>
 
-                                    <Text className="mt-1 text-[9px] text-text-secondary">
+                                    <Text className="mt-1 text-[10px] text-[#475569]">
                                         {reviewCount} đánh giá
                                     </Text>
                                 </View>
@@ -585,7 +612,7 @@ export default function ProviderServiceDetailScreen({
                 </View>
 
                 {/* THÔNG TIN */}
-                <View className="mt-6 px-5">
+                <View className="mt-4 px-4">
                     <Pressable
                         onPress={() =>
                             setShowServiceInfo(
@@ -601,19 +628,19 @@ export default function ProviderServiceDetailScreen({
                             justify-between
                             rounded-2xl
                             border
-                            border-border
+                            border-[#D9E6F2]
                             bg-white
                             px-4
-                            py-3.5
+                            py-3
                             active:opacity-80
                         "
                     >
                         <View className="flex-1 pr-3">
-                            <Text className="text-[15px] font-black text-text">
+                            <Text className="text-[14px] font-semibold text-[#2F416D]">
                                 Thông tin dịch vụ
                             </Text>
 
-                            <Text className="mt-1 text-[10px] text-text-secondary">
+                            <Text className="mt-1 text-[10px] text-[#475569]">
                                 Mô tả, quy trình, chính sách và điều kiện
                             </Text>
                         </View>
@@ -634,7 +661,7 @@ export default function ProviderServiceDetailScreen({
                     </Pressable>
 
                     {showServiceInfo && (
-                        <View className="mt-2 rounded-2xl border border-border bg-white p-4">
+                        <View className="mt-2 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                             <DetailBlock
                                 title="Mô tả chi tiết"
                                 value={displayText(
@@ -682,14 +709,14 @@ export default function ProviderServiceDetailScreen({
                 </View>
 
                 {/* PACKAGES */}
-                <View className="mt-6">
-                    <View className="mb-3 flex-row items-center justify-between px-5">
+                <View className="mt-4">
+                    <View className="mb-3 flex-row items-center justify-between px-4">
                         <View>
-                            <Text className="text-[16px] font-black text-text">
+                            <Text className="text-[14px] font-semibold text-[#2F416D]">
                                 Gói dịch vụ
                             </Text>
 
-                            <Text className="mt-1 text-[10px] text-text-secondary">
+                            <Text className="mt-1 text-[10px] text-[#475569]">
                                 {packages.length} gói đang được cấu hình
                             </Text>
                         </View>
@@ -709,14 +736,14 @@ export default function ProviderServiceDetailScreen({
                                     },
                                 );
                             }}
-                            className="flex-row items-center rounded-xl bg-primary px-3 py-2.5 active:opacity-80"
+                            className="flex-row items-center rounded-xl bg-[#2F416D] px-3 py-2.5 active:opacity-80"
                         >
                             <Plus
                                 size={15}
                                 color="#FFFFFF"
                             />
 
-                            <Text className="ml-1.5 text-[10px] font-bold text-white">
+                            <Text className="ml-1.5 text-[10px] font-semibold text-white">
                                 Thêm gói
                             </Text>
                         </Pressable>
@@ -724,7 +751,7 @@ export default function ProviderServiceDetailScreen({
 
                     {packages.length >
                     0 ? (
-                        <View className="gap-3 px-5">
+                        <View className="gap-2.5 px-4">
                             {packages.map(
                                 (
                                     item,
@@ -754,17 +781,17 @@ export default function ProviderServiceDetailScreen({
                             )}
                         </View>
                     ) : (
-                        <View className="mx-5 items-center rounded-2xl border border-border bg-white px-4 py-8">
+                        <View className="mx-4 items-center rounded-2xl border border-[#D9E6F2] bg-white px-4 py-8">
                             <Package
                                 size={30}
                                 color="#94A3B8"
                             />
 
-                            <Text className="mt-2 text-[11px] font-semibold text-text">
+                            <Text className="mt-2 text-[11px] font-semibold text-[#2F416D]">
                                 Chưa có gói dịch vụ
                             </Text>
 
-                            <Text className="mt-1 text-center text-[9px] text-text-secondary">
+                            <Text className="mt-1 text-center text-[10px] text-[#475569]">
                                 Hãy thêm gói đầu tiên cho dịch vụ này.
                             </Text>
                         </View>
@@ -803,7 +830,13 @@ export default function ProviderServiceDetailScreen({
                             />
                         }
                         title="Giảm giá"
-                        description="Thiết lập ưu đãi cho dịch vụ"
+                        description="Giảm theo gói hoặc toàn dịch vụ"
+                        onPress={() =>
+                            navigation.navigate("ProviderServiceDiscounts", {
+                                serviceId: service.serviceId,
+                                serviceName: service.name,
+                            })
+                        }
                     />
 
                     <Divider />
@@ -817,23 +850,34 @@ export default function ProviderServiceDetailScreen({
                         }
                         title="Đánh giá"
                         description={`${reviewCount} đánh giá từ khách hàng`}
+                        onPress={() =>
+                            navigation.navigate("ProviderServiceReviews", {
+                                serviceId: service.serviceId,
+                                serviceName: service.name,
+                                providerId: service.providerId,
+                            })
+                        }
                     />
                 </Section>
 
                 {/* DANGER */}
-                <View className="mt-5 px-5">
-                    <Pressable className="flex-row items-center justify-center rounded-2xl border border-red-200 bg-white py-3.5 active:bg-red-50">
+                <View className="mt-5 px-4">
+                    <Pressable
+                        onPress={handleDeleteService}
+                        disabled={deletingService}
+                        className="flex-row items-center justify-center rounded-2xl border border-[#E8C9CE] bg-white py-3 active:bg-[#FFF4F5]"
+                    >                        
                         <Trash2
                             size={17}
-                            color="#EF4444"
+                            color="#B45360"
                         />
 
-                        <Text className="ml-2 text-[12px] font-bold text-red-500">
-                            Xóa dịch vụ
+                        <Text className="ml-2 text-[12px] font-semibold text-red-700">
+                            {deletingService ? "Đang xóa..." : "Xóa dịch vụ"}
                         </Text>
                     </Pressable>
 
-                    <Text className="mt-2 px-2 text-center text-[9px] leading-4 text-text-secondary">
+                    <Text className="mt-2 px-2 text-center text-[11px] leading-4 text-[#475569]">
                         Chỉ xóa khi dịch vụ không còn được sử dụng
                         trong các đơn hàng liên quan.
                     </Text>
@@ -853,12 +897,12 @@ function Section({
     children,
 }: SectionProps) {
     return (
-        <View className="mt-6 px-5">
-            <Text className="mb-3 text-[16px] font-black text-text">
+        <View className="mt-4 px-4">
+            <Text className="mb-3 text-[14px] font-semibold text-[#2F416D]">
                 {title}
             </Text>
 
-            <View className="rounded-2xl border border-border bg-white p-4">
+            <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                 {children}
             </View>
         </View>
@@ -874,11 +918,11 @@ function DetailBlock({
 }) {
     return (
         <View>
-            <Text className="text-[11px] font-bold text-text">
+            <Text className="text-[11px] font-semibold text-[#2F416D]">
                 {title}
             </Text>
 
-            <Text className="mt-1.5 text-[11px] leading-5 text-text-secondary">
+            <Text className="mt-1.5 text-[11px] leading-5 text-[#475569]">
                 {value}
             </Text>
         </View>
@@ -901,10 +945,10 @@ function PackageCard({
             : item.basePrice;
 
     return (
-        <Pressable className="rounded-2xl border border-border bg-white p-4 active:opacity-85">
+        <Pressable className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5 active:opacity-85">
             <View className="flex-row items-start">
                 {/* ICON */}
-                <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
                     <Package
                         size={20}
                         color="#2F416D"
@@ -915,14 +959,14 @@ function PackageCard({
                 <View className="ml-3 flex-1">
                     <Text
                         numberOfLines={1}
-                        className="text-[13px] font-black text-text"
+                        className="text-[13px] font-semibold text-[#2F416D]"
                     >
                         {item.name}
                     </Text>
 
                     <Text
                         numberOfLines={2}
-                        className="mt-1 text-[10px] leading-4 text-text-secondary"
+                        className="mt-1 text-[11px] leading-4 text-[#475569]"
                     >
                         {displayText(
                             item.description,
@@ -941,10 +985,10 @@ function PackageCard({
                         }`}
                     >
                         <Text
-                            className={`text-[8px] font-bold ${
+                            className={`text-[10px] font-semibold ${
                                 item.isActive
-                                    ? "text-emerald-600"
-                                    : "text-slate-500"
+                                    ? "text-emerald-700"
+                                    : "text-slate-600"
                             }`}
                         >
                             {item.isActive
@@ -958,7 +1002,7 @@ function PackageCard({
                         <Pressable
                             onPress={onEdit}
                             hitSlop={8}
-                            className="h-7 w-7 items-center justify-center rounded-lg border border-border bg-[#F8FAFC]"
+                            className="h-8 w-8 items-center justify-center rounded-lg border border-[#D9E6F2] bg-[#F8FAFC]"
                         >
                             <Edit3
                                 size={12}
@@ -969,25 +1013,25 @@ function PackageCard({
                         <Pressable
                             onPress={onDelete}
                             hitSlop={8}
-                            className="h-7 w-7 items-center justify-center rounded-lg border border-red-100 bg-red-50"
+                            className="h-8 w-8 items-center justify-center rounded-lg border border-[#F0DDE0] bg-[#FFF4F5]"
                         >
                             <Trash2
                                 size={12}
-                                color="#EF4444"
+                                color="#B45360"
                             />
                         </Pressable>
                     </View>
                 </View>
             </View>
 
-            <View className="mt-4 flex-row items-center justify-between border-t border-border pt-3">
+            <View className="mt-3 flex-row items-center justify-between border-t border-[#D9E6F2] pt-2.5">
                 <View className="flex-row items-center">
                     <Clock3
                         size={14}
                         color="#587C8D"
                     />
 
-                    <Text className="ml-1.5 text-[10px] font-semibold text-text-secondary">
+                    <Text className="ml-1.5 text-[10px] font-semibold text-[#475569]">
                         {formatDuration(
                             item.durationMinutes,
                         )}
@@ -1000,14 +1044,14 @@ function PackageCard({
                             null &&
                         item.originalPrice !==
                             price && (
-                            <Text className="text-[9px] text-text-secondary line-through">
+                            <Text className="text-[10px] text-[#475569] line-through">
                                 {formatCurrency(
                                     item.originalPrice,
                                 )}
                             </Text>
                         )}
 
-                    <Text className="text-[14px] font-black text-primary">
+                    <Text className="text-[16px] font-bold text-[#2F416D]">
                         {formatCurrency(
                             price,
                         )}
@@ -1034,18 +1078,18 @@ function ManagementItem({
             onPress={onPress}
             className="flex-row items-center py-1 active:opacity-60"
         >
-            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
                 {icon}
             </View>
 
             <View className="ml-3 flex-1">
-                <Text className="text-[12px] font-bold text-text">
+                <Text className="text-[12px] font-semibold text-[#2F416D]">
                     {title}
                 </Text>
 
                 <Text
                     numberOfLines={1}
-                    className="mt-0.5 text-[9px] text-text-secondary"
+                    className="mt-0.5 text-[10px] text-[#475569]"
                 >
                     {description}
                 </Text>
@@ -1061,6 +1105,6 @@ function ManagementItem({
 
 function Divider() {
     return (
-        <View className="my-3.5 h-px bg-border" />
+        <View className="my-2.5 h-px bg-[#EDF2F5]" />
     );
 }

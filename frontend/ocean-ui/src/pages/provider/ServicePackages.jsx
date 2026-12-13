@@ -1,3 +1,4 @@
+import { formatApiDate, formatApiDateTime, parseApiTimestamp, BOOKING_SCHEDULE_OFFSET } from "../../utils/dateTime";
 import {
     AlignLeft,
     ArrowLeft,
@@ -54,6 +55,11 @@ import {
     replyReview
 } from "../../api/ReviewApi";
 
+import {
+    formatDiscountBadge,
+    formatLocalDateTime,
+    formatVnd
+} from "../../utils/discountPrice";
 
 // ─── AUTO RESIZE TEXTAREA ─────────────────────────────────────────────────────
 function AutoResizeTextarea({ value, onChange, placeholder, rows = 2, className = "" }) {
@@ -296,8 +302,7 @@ function ReviewView({ service, onBack }) {
     };
 
     const formatDate = (iso) => {
-        const d = new Date(iso);
-        return `${d.getDate().toString().padStart(2, "0")}/${(d.getMonth() + 1).toString().padStart(2, "0")}/${d.getFullYear()}`;
+        return formatApiDate(iso);
     };
 
     const avatarColor = (name) => {
@@ -978,8 +983,8 @@ function DiscountView({
         }
 
         if (
-            new Date(form.endAt) <=
-            new Date(form.startAt)
+            parseApiTimestamp(form.endAt, BOOKING_SCHEDULE_OFFSET) <=
+            parseApiTimestamp(form.startAt, BOOKING_SCHEDULE_OFFSET)
         ) {
             alert(
                 "Thời gian kết thúc phải sau thời gian bắt đầu."
@@ -1156,8 +1161,7 @@ function DiscountView({
             return "---";
         }
 
-        return new Date(value)
-            .toLocaleString("vi-VN");
+        return formatApiDateTime(value, BOOKING_SCHEDULE_OFFSET);
     };
 
     const getPackageName = (
@@ -1713,6 +1717,49 @@ function DiscountView({
                     )}
                 </section>
             )}
+        </div>
+    );
+}
+
+function PackagePrice({ pkg }) {
+    const basePrice = Number(pkg.originalPrice ?? pkg.basePrice ?? 0);
+    const finalPrice = Number(pkg.discountedPrice ?? basePrice);
+
+    // Backend chỉ trả hasDiscount = true khi giảm giá đang bật
+    // VÀ đang trong khoảng thời gian áp dụng.
+    const showDiscount = pkg.hasDiscount === true && finalPrice < basePrice;
+
+    if (!showDiscount) {
+        return (
+            <span className="whitespace-nowrap text-[12px] font-bold text-navy">
+                {formatVnd(basePrice)}
+            </span>
+        );
+    }
+
+    const endText = pkg.discountEndAt
+        ? `Giảm đến ${formatLocalDateTime(pkg.discountEndAt)}`
+        : "Đang giảm giá";
+
+    return (
+        <div
+            title={endText}
+            className="flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap"
+        >
+            <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 rounded bg-red-50 px-1.5 py-px text-[9px] font-bold text-red-500">
+                    <BadgePercent size={9} />
+                    {formatDiscountBadge(pkg.discountType, pkg.discountValue)}
+                </span>
+
+                <span className="text-[10px] text-slate-400 line-through">
+                    {formatVnd(basePrice)}
+                </span>
+            </div>
+
+            <span className="text-[13px] font-bold text-red-500">
+                {formatVnd(finalPrice)}
+            </span>
         </div>
     );
 }
@@ -2480,9 +2527,7 @@ function MainServiceView({
                                                                 </div>
                                                             </div>
                                                             <div className="flex sm:flex-col items-end justify-between sm:justify-center gap-1.5 w-full sm:w-auto shrink-0 border-t sm:border-0 pt-2 sm:pt-0 border-slate-100">
-                                                                <span className="text-[11px] font-bold text-navy">
-                                                                    {Number(pkg.basePrice).toLocaleString("vi-VN")} ₫
-                                                                </span>
+                                                                <PackagePrice pkg={pkg} />
                                                                 <div className="flex items-center gap-1">
                                                                     <button onClick={(e) => openEditPackageForm(pkg, e)}
                                                                         className={`w-6 h-6 rounded border flex items-center justify-center transition ${isEditingThis ? "bg-navy text-white border-navy" : "bg-white border-sky text-navy hover:bg-beige"}`}>

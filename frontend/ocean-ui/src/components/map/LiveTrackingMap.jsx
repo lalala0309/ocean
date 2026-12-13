@@ -17,6 +17,7 @@ import {
     useMap,
     useMapEvents,
 } from "react-leaflet";
+import { parseApiTimestamp } from "../../utils/dateTime";
 
 import { getTrackingInit } from "../../api/MapTrackingApi";
 import {
@@ -144,7 +145,7 @@ if (
 function isRedisLocationFresh(updatedAt) {
     if (!updatedAt) return false;
 
-    const updatedTime = Date.parse(updatedAt);
+    const updatedTime = parseApiTimestamp(updatedAt);
     if (!Number.isFinite(updatedTime)) return false;
 
     const ageMs = Date.now() - updatedTime;

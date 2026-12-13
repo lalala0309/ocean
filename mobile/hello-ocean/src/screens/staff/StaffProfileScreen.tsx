@@ -12,6 +12,7 @@ import {
     Star,
     Store,
     UserRound,
+    X,
 } from "lucide-react-native";
 
 import {
@@ -21,6 +22,9 @@ import {
     Text,
     View,
     ActivityIndicator,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
 } from "react-native";
 
 import {
@@ -50,10 +54,15 @@ import {
 } from "../../api/ProviderApi";
 
 import {
+    getStaffRatingSummary,
+} from "../../api/ReviewApi";
+
+import {
     useAuth,
 } from "../../hooks/useAuth";
 
 import StaffHeader from "../../components/staff/StaffHeader";
+import ChangePasswordSection from "../../components/profile/ChangePasswordSection";
 
 export default function StaffProfileScreen() {
     const navigation =
@@ -64,6 +73,11 @@ export default function StaffProfileScreen() {
     const {
         user,
     } = useAuth();
+
+    const [
+        showPasswordModal,
+        setShowPasswordModal,
+    ] = useState(false);
 
     const [
         staff,
@@ -106,7 +120,29 @@ export default function StaffProfileScreen() {
                     data,
                 );
 
-                setStaff(data);
+                let rating = {
+                    ratingAvg: Number(data?.ratingAvg ?? 0),
+                    ratingCount: Number(data?.ratingCount ?? 0),
+                };
+
+                try {
+                    const summary =
+                        await getStaffRatingSummary(user.authId);
+
+                    if (summary.ratingCount > 0) {
+                        rating = summary;
+                    }
+                } catch (reviewErr) {
+                    console.warn(
+                        "LOAD STAFF RATING ERROR:",
+                        reviewErr,
+                    );
+                }
+
+                setStaff({
+                    ...data,
+                    ...rating,
+                });
             } catch (err: any) {
                 console.error(
                     "LOAD STAFF PROFILE ERROR:",
@@ -136,7 +172,8 @@ export default function StaffProfileScreen() {
         return (
             <SafeAreaView
                 edges={["top"]}
-                className="flex-1 bg-[#F5EFEB]"
+                className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
             >
                 <StaffHeader />
 
@@ -158,7 +195,8 @@ export default function StaffProfileScreen() {
         return (
             <SafeAreaView
                 edges={["top"]}
-                className="flex-1 bg-[#F5EFEB]"
+                className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
             >
                 <StaffHeader />
 
@@ -175,11 +213,13 @@ export default function StaffProfileScreen() {
     return (
         <SafeAreaView
             edges={["top"]}
-            className="flex-1 bg-[#F5EFEB]"
+            className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
         >
             <StaffHeader />
 
             <ScrollView
+                style={{ backgroundColor: "#F5EFEB" }}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
                     paddingBottom: 36,
@@ -188,8 +228,8 @@ export default function StaffProfileScreen() {
                 {/* =========================
                     PROFILE HERO
                 ========================= */}
-                <View className="px-5 pt-5">
-                    <View className="overflow-hidden rounded-[22px] border border-[#D9E1E7] bg-white">
+                <View className="px-4 pt-4">
+                    <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                         {/* COVER */}
                         <View className="relative">
                             <Image
@@ -198,14 +238,13 @@ export default function StaffProfileScreen() {
                                         staff.coverUrl,
                                     ),
                                 }}
-                                className="h-[148px] w-full bg-slate-200"
+                                className="h-[155px] w-full bg-slate-200"
                                 resizeMode="cover"
                             />
 
-                            <View className="absolute inset-0 bg-black/10" />
 
                             {/* SHOP BADGE */}
-                            <View className="absolute right-3 top-3 flex-row items-center rounded-full bg-black/35 px-2.5 py-1.5">
+                            <View className="absolute right-3 top-3 flex-row items-center rounded-full bg-[#2F416D]/90 px-2.5 py-1.5">
                                 <Store
                                     size={11}
                                     color="#FFFFFF"
@@ -213,7 +252,7 @@ export default function StaffProfileScreen() {
 
                                 <Text
                                     numberOfLines={1}
-                                    className="ml-1.5 max-w-[150px] text-[9px] font-medium text-white"
+                                    className="ml-1.5 max-w-[150px] text-[10px] font-medium text-white"
                                 >
                                     {staff.shopName}
                                 </Text>
@@ -223,38 +262,38 @@ export default function StaffProfileScreen() {
                         <View className="px-4 pb-4">
                             {/* AVATAR + BASIC INFO */}
                             <View className="-mt-10 flex-row items-end">
-                                <View className="rounded-[20px] bg-white p-1 shadow-sm">
+                                <View className="rounded-[20px] bg-white p-1">
                                     <Image
                                         source={{
                                             uri: resolveImageUrl(
                                                 staff.avatarUrl,
                                             ),
                                         }}
-                                        className="h-[76px] w-[76px] rounded-[16px] bg-slate-100"
+                                        className="h-[80px] w-[80px] rounded-[16px] bg-slate-100"
                                         resizeMode="cover"
                                     />
                                 </View>
 
                                 <View className="ml-3 flex-1 pb-1">
                                     <Text
-                                        numberOfLines={1}
-                                        className="text-[18px] font-bold text-[#1E293B]"
+                                        numberOfLines={2}
+                                        className="text-[19px] font-bold text-[#1E293B]"
                                     >
                                         {staff.fullName}
                                     </Text>
 
-                                    <Text className="mt-1 text-[10px] text-[#587C8D]">
+                                    <Text className="mt-1 text-[12px] text-[#587C8D]">
                                         Nhân viên dịch vụ
                                     </Text>
                                 </View>
                             </View>
 
                             {/* STATUS */}
-                            <View className="mt-4 flex-row flex-wrap gap-2">
+                            <View className="mt-3 flex-row flex-wrap gap-2">
                                 <View className="flex-row items-center rounded-full bg-emerald-50 px-2.5 py-1.5">
                                     <View className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
 
-                                    <Text className="ml-1.5 text-[9px] font-semibold text-emerald-700">
+                                    <Text className="ml-1.5 text-[11px] font-semibold text-emerald-700">
                                         Đang hoạt động
                                     </Text>
                                 </View>
@@ -265,7 +304,7 @@ export default function StaffProfileScreen() {
                                         color="#2F416D"
                                     />
 
-                                    <Text className="ml-1.5 text-[9px] font-semibold text-[#2F416D]">
+                                    <Text className="ml-1.5 text-[11px] font-semibold text-[#2F416D]">
                                         {staff.employeeCode}
                                     </Text>
                                 </View>
@@ -278,7 +317,7 @@ export default function StaffProfileScreen() {
 
                                     <Text
                                         numberOfLines={1}
-                                        className="ml-1.5 max-w-[145px] text-[9px] font-medium text-[#7A5A3D]"
+                                        className="ml-1.5 max-w-[145px] text-[10px] font-medium text-[#7A5A3D]"
                                     >
                                         {staff.shopName}
                                     </Text>
@@ -286,7 +325,7 @@ export default function StaffProfileScreen() {
                             </View>
 
                             {/* ACTIONS */}
-                            <View className="mt-4 flex-row gap-2.5">
+                            <View className="mt-3 flex-row gap-2.5">
                                 <Pressable
                                     onPress={() =>
                                         navigation.navigate(
@@ -315,6 +354,10 @@ export default function StaffProfileScreen() {
                                 </Pressable>
 
                                 <Pressable
+                                    onPress={() =>
+                                        setShowPasswordModal(true)
+                                    }
+                                    accessibilityLabel="Đổi mật khẩu"
                                     className="
                                         h-[42px]
                                         w-[46px]
@@ -322,7 +365,7 @@ export default function StaffProfileScreen() {
                                         justify-center
                                         rounded-xl
                                         border
-                                        border-[#DDE5EC]
+                                        border-[#D9E6F2]
                                         bg-[#F8FAFC]
                                         active:bg-slate-100
                                     "
@@ -340,17 +383,26 @@ export default function StaffProfileScreen() {
                 {/* =========================
                     QUICK STATS
                 ========================= */}
-                <View className="px-5 pt-4">
+                <View className="px-4 pt-3">
                     <View className="flex-row gap-2.5">
                         <StatCard
+                            iconBackground="#FFF5E6"
                             icon={
                                 <Star
                                     size={15}
                                     color="#D97706"
                                 />
                             }
-                            value={staff.ratingAvg}
-                            label="Đánh giá"
+                            value={
+                                Number(staff.ratingCount || 0) > 0
+                                    ? Number(staff.ratingAvg || 0).toFixed(1)
+                                    : "—"
+                            }
+                            label={
+                                Number(staff.ratingCount || 0) > 0
+                                    ? `${staff.ratingCount} lượt đánh giá`
+                                    : "Chưa có đánh giá"
+                            }
                         />
 
                         <StatCard
@@ -365,6 +417,7 @@ export default function StaffProfileScreen() {
                         />
 
                         <StatCard
+                            iconBackground="#EAF7F1"
                             icon={
                                 <ShieldCheck
                                     size={15}
@@ -506,37 +559,106 @@ export default function StaffProfileScreen() {
                     />
                 </ProfileSection>
             </ScrollView>
+
+            <Modal
+                visible={showPasswordModal}
+                transparent
+                animationType="slide"
+                statusBarTranslucent
+                onRequestClose={() =>
+                    setShowPasswordModal(false)
+                }
+            >
+                <KeyboardAvoidingView
+                    behavior={
+                        Platform.OS === "ios"
+                            ? "padding"
+                            : undefined
+                    }
+                    style={{
+                        flex: 1,
+                        justifyContent: "flex-end",
+                        backgroundColor: "rgba(0,0,0,0.4)",
+                    }}
+                >
+                    <View
+                        className="max-h-[85%] rounded-t-[26px] bg-white"
+                        style={{
+                            backgroundColor: "#FFFFFF",
+                        }}
+                    >
+                        <View className="flex-row items-center border-b border-[#EDF1F4] px-5 pb-4 pt-4">
+                            <Text className="flex-1 text-[16px] font-bold text-[#2F416D]">
+                                Đổi mật khẩu
+                            </Text>
+
+                            <Pressable
+                                onPress={() =>
+                                    setShowPasswordModal(false)
+                                }
+                                className="h-9 w-9 items-center justify-center rounded-xl"
+                                style={{
+                                    backgroundColor: "#F5F7FA",
+                                }}
+                            >
+                                <X
+                                    size={18}
+                                    color="#587C8D"
+                                />
+                            </Pressable>
+                        </View>
+
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{
+                                padding: 20,
+                                paddingBottom: 36,
+                            }}
+                        >
+                            <ChangePasswordSection />
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </SafeAreaView>
     );
 }
 
+// Ô thống kê nhỏ, đồng bộ với trang tổng quan.
 function StatCard({
     icon,
     value,
     label,
+    iconBackground = "#EDF3F8",
 }: {
     icon: React.ReactNode;
-    value: string;
+    value: string | number;
     label: string;
+    iconBackground?: string;
 }) {
     return (
-        <View className="flex-1 rounded-2xl border border-[#DDE5EC] bg-white px-2 py-3.5">
-            <View className="items-center">
-                <View className="h-8 w-8 items-center justify-center rounded-xl bg-[#F8FAFC]">
+        <View className="min-h-[70px] flex-1 rounded-xl border border-[#D9E6F2] bg-white px-2 py-2.5">
+            <View className="flex-row items-center justify-center gap-1.5">
+                <View
+                    className="h-7 w-7 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: iconBackground }}
+                >
                     {icon}
                 </View>
 
-                <Text className="mt-2 text-[15px] font-bold text-[#2F416D]">
-                    {value}
-                </Text>
-
                 <Text
                     numberOfLines={1}
-                    className="mt-1 text-center text-[8px] text-[#587C8D]"
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    className="shrink text-[17px] font-bold text-[#2F416D]"
                 >
-                    {label}
+                    {value}
                 </Text>
             </View>
+
+            <Text className="mt-1.5 text-center text-[10px] leading-4 text-[#64748B]">
+                {label}
+            </Text>
         </View>
     );
 }
@@ -551,20 +673,20 @@ function ProfileSection({
     children: React.ReactNode;
 }) {
     return (
-        <View className="px-5 pt-5">
+        <View className="px-4 pt-4">
             <View className="mb-2.5">
-                <Text className="text-[14px] font-bold text-[#2F416D]">
+                <Text className="text-[15px] font-bold text-[#2F416D]">
                     {title}
                 </Text>
 
                 {subtitle && (
-                    <Text className="mt-0.5 text-[9px] text-[#7A8A9A]">
+                    <Text className="mt-0.5 text-[11px] text-[#64748B]">
                         {subtitle}
                     </Text>
                 )}
             </View>
 
-            <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white px-4">
+            <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white px-4">
                 {children}
             </View>
         </View>
@@ -581,13 +703,13 @@ function ProfileRow({
     value: string;
 }) {
     return (
-        <View className="flex-row items-center py-3.5">
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC]">
+        <View className="flex-row items-center py-2.5">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EDF3F8]">
                 {icon}
             </View>
 
             <View className="ml-3 flex-1">
-                <Text className="text-[9px] text-[#7A8A9A]">
+                <Text className="text-[11px] text-[#64748B]">
                     {label}
                 </Text>
 

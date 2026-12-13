@@ -1,5 +1,16 @@
 import {
+    DISPLAY_TIME_ZONE,
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    getBusinessDateParts,
+    parseApiTimestamp,
+    parseBookingScheduledTime,
+    parseBookingScheduledTimestamp,
+} from "../../utils/dateTime";
+
+import {
     AlertTriangle,
+    CalendarClock,
     CheckCircle2,
     ChevronDown,
     Clock,
@@ -13,11 +24,10 @@ import {
     Star,
     User,
     X,
-    ZoomIn,
-    CalendarClock
+    ZoomIn
 } from "lucide-react";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     confirmArrival,
@@ -33,9 +43,9 @@ import NoShowResolutionModal from "../../components/booking/NoShowResolutionModa
 import { createBookingStaffCustomerRoom } from "../../api/ChatApi";
 import { getReviewByBookingId } from "../../api/ReviewApi";
 import BookingCallButton from "../../components/call/BookingCallButton";
+import BookingCallHistory from "../../components/call/BookingCallHistory";
 import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
-import BookingCallHistory from "../../components/call/BookingCallHistory";
 
 const resolveImageUrl = (path) => {
     if (!path) return "";
@@ -63,13 +73,32 @@ const fmt = (value) => {
     ) + "đ";
 };
 
-const fmtDate = (iso) => {
-    if (!iso) return "—";
-    const d = new Date(iso);
-    return d.toLocaleString("vi-VN", {
-        day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit",
-    });
+// Hiển thị các mốc thời gian hệ thống theo giờ Việt Nam.
+const fmtDate = (iso) => formatApiDateTime(iso);
+
+// Đọc lịch hẹn theo loại đơn, không chuyển đổi giờ đặt trước hai lần.
+const formatOrderScheduledTime = (order) =>
+    formatBookingScheduledTime(order.scheduledAt, order.bookingType);
+
+// Tách ngày lịch hẹn để hiển thị trên thẻ lịch sắp tới.
+const getScheduledDateParts = (order) =>
+    getBusinessDateParts(
+        parseBookingScheduledTime(order.scheduledAt, order.bookingType)
+    );
+
+// Hiển thị thứ trong tuần theo lịch nghiệp vụ.
+const formatScheduledWeekday = (order) => {
+    const date = parseBookingScheduledTime(
+        order.scheduledAt,
+        order.bookingType
+    );
+
+    return date
+        ? date.toLocaleDateString("vi-VN", {
+            timeZone: DISPLAY_TIME_ZONE,
+            weekday: "long",
+        })
+        : "Ngày hẹn";
 };
 
 
@@ -168,11 +197,10 @@ function MapModal({
                     <div className="flex items-center justify-between gap-3">
                         <div>
                             <p
-                                className={`text-xs font-semibold ${
-                                    arrivalInfo.allowed
-                                        ? "text-emerald-600"
-                                        : "text-slate-700"
-                                }`}
+                                className={`text-xs font-semibold ${arrivalInfo.allowed
+                                    ? "text-emerald-600"
+                                    : "text-slate-700"
+                                    }`}
                             >
                                 {arrivalInfo.allowed
                                     ? "Đến nơi"
@@ -260,9 +288,7 @@ function ActiveOrderCard({
         }
 
         const deadlineTime =
-            new Date(
-                order.arrivalWaitingDeadline
-            ).getTime();
+            parseApiTimestamp(order.arrivalWaitingDeadline);
 
         return Number.isFinite(deadlineTime)
             && deadlineTime <= Date.now();
@@ -302,14 +328,14 @@ function ActiveOrderCard({
                         <span className={`text-[8px] font-bold px-2 py-0.5 rounded-full border ${isActive ? "bg-[#2F416D] text-white border-[#2F416D]" : "bg-white text-[#587C8D] border-[#CBD9E6]"}`}>{isActive ? "Đang thực hiện" : "Đang chờ"}</span>
                         <span className="text-[8px] font-medium text-[#587C8D] bg-white px-2 py-0.5 rounded-full border border-[#CBD9E6]">{statusLabel}</span>
                     </div>
-                    <div className="flex items-center gap-1 text-[10px] text-[#587C8D] font-medium"><Clock size={11} />{fmtDate(order.scheduledAt)}</div>
+                    <div className="flex items-center gap-1 text-[10px] text-[#587C8D] font-medium"><Clock size={11} />{formatOrderScheduledTime(order)}</div>
                 </div>
                 <div className="p-3.5 grid sm:grid-cols-2 gap-3">
                     <div className="rounded border border-[#CBD9E6]/70 bg-[#F5EFEB]/50 p-3 space-y-2.5">
                         <p className="text-[10px] uppercase font-extrabold text-[#587C8D]">Thông tin đơn</p>
                         <InfoRow icon={<User size={11} />} label="Người đặt" value={order.customerName} />
                         <InfoRow icon={<Phone size={11} />} label="Điện thoại" value={order.customerPhone} />
-                        <InfoRow icon={<Clock size={11} />} label="Giờ hẹn" value={fmtDate(order.scheduledAt)} />
+                        <InfoRow icon={<Clock size={11} />} label="Giờ hẹn" value={formatOrderScheduledTime(order)} />
                         {order.notes && (
                             <div className="text-[10px] bg-white p-2 rounded-lg border border-[#CBD9E6]/60 border-l-2 border-l-[#2F416D]">
                                 <span className="font-bold text-[#2F416D]">Ghi chú: </span>
@@ -760,7 +786,34 @@ function StarRating({ rating = 5 }) {
 }
 
 // ─── CompletedOrderListItem ───────────────────────────────────────────────────
+const HISTORY_STATUS = {
+    COMPLETED: { label: "Hoàn thành", title: "Chi tiết đơn hoàn thành", timeLabel: "Hoàn thành", icon: CheckCircle2, style: "border-emerald-100 bg-emerald-50 text-emerald-700" },
+    CANCELLED: { label: "Đã hủy", title: "Chi tiết đơn đã hủy", timeLabel: "Hủy lúc", icon: X, style: "border-rose-200 bg-rose-50 text-rose-700" },
+    REJECTED: { label: "Đã từ chối", title: "Chi tiết đơn đã từ chối", timeLabel: "Từ chối lúc", icon: X, style: "border-rose-200 bg-rose-50 text-rose-700" },
+    BOOM: { label: "BOOM", title: "Chi tiết đơn BOOM", timeLabel: "Kết thúc", icon: AlertTriangle, style: "border-rose-200 bg-rose-50 text-rose-700" },
+};
+
+const getHistoryStatus = (status) => HISTORY_STATUS[status] || {
+    label: status || "Chưa xác định",
+    title: "Chi tiết đơn dịch vụ",
+    timeLabel: "Thời điểm kết thúc",
+    icon: Info,
+    style: "border-slate-200 bg-slate-50 text-slate-600",
+};
+
+const getHistoryTime = (order) => {
+    switch (order.status) {
+        case "COMPLETED": return order.completedAt;
+        case "BOOM": return order.noShowProcessedAt;
+        case "CANCELLED": return order.cancelledAt || order.customerCancelConfirmedAt;
+        case "REJECTED": return order.rejectedAt;
+        default: return null;
+    }
+};
+
 function CompletedOrderListItem({ order, isSelected, onClick }) {
+    const status = getHistoryStatus(order.status);
+    const StatusIcon = status.icon;
     return (
         <button
             onClick={onClick}
@@ -771,23 +824,9 @@ function CompletedOrderListItem({ order, isSelected, onClick }) {
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 mb-0.5">
                     <span className="text-[9px] font-extrabold text-[#587C8D] bg-[#CBD9E6]/40 px-1.5 py-0.5 rounded border border-[#CBD9E6]/60">{order.id}</span>
-                    <span
-                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[8px] font-bold ${order.status === "BOOM"
-                            ? "border-rose-200 bg-rose-50 text-rose-700"
-                            : "border-emerald-100 bg-emerald-50 text-emerald-700"
-                            }`}
-                    >
-                        {order.status === "BOOM" ? (
-                            <>
-                                <AlertTriangle size={8} />
-                                BOOM
-                            </>
-                        ) : (
-                            <>
-                                <CheckCircle2 size={8} />
-                                Hoàn thành
-                            </>
-                        )}
+                    <span className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[8px] font-bold ${status.style}`}>
+                        <StatusIcon size={8} />
+                        {status.label}
                     </span>
                 </div>
                 <p className="text-[11px] font-extrabold text-[#2F416D] truncate">{order.serviceName}</p>
@@ -795,11 +834,7 @@ function CompletedOrderListItem({ order, isSelected, onClick }) {
                 <div className="flex items-center gap-1 mt-0.5 text-[9px] text-[#587C8D]">
                     <Clock size={9} />
 
-                    {fmtDate(
-                        order.status === "BOOM"
-                            ? order.noShowProcessedAt
-                            : order.completedAt
-                    )}
+                    {fmtDate(getHistoryTime(order))}
                 </div>
             </div>
             <ChevronDown size={13} className={`shrink-0 -rotate-90 transition-colors ${isSelected ? "text-[#2F416D]" : "text-[#CBD9E6]"}`} />
@@ -809,6 +844,8 @@ function CompletedOrderListItem({ order, isSelected, onClick }) {
 
 // ─── CompletedOrderDetail ─────────────────────────────────────────────────────
 function CompletedOrderDetail({ order }) {
+    const status = getHistoryStatus(order.status);
+    const StatusIcon = status.icon;
     const [previewSrc, setPreviewSrc] = useState(null);
 
     const review = {
@@ -827,21 +864,12 @@ function CompletedOrderDetail({ order }) {
                     <div className="flex items-center justify-between">
                         <div>
                             <p className="text-[9px] uppercase tracking-widest font-bold opacity-60">
-                                {order.status === "BOOM"
-                                    ? "Chi tiết đơn BOOM"
-                                    : "Chi tiết đơn hoàn thành"}
+                                {status.title}
                             </p>
 
                         </div>
-                        <span
-                            className={`text-[9px] font-bold px-2 py-1 rounded-full border ${order.status === "BOOM"
-                                ? "bg-rose-100 text-rose-700 border-rose-200"
-                                : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                }`}
-                        >
-                            {order.status === "BOOM"
-                                ? "BOOM"
-                                : "Hoàn thành"}
+                        <span className={`text-[9px] font-bold px-2 py-1 rounded-full border ${status.style}`}>
+                            {status.label}
                         </span>
                     </div>
                 </div>
@@ -862,19 +890,11 @@ function CompletedOrderDetail({ order }) {
                             </div>
                         </div>
                         <div className="space-y-1.5">
-                            <InfoRow icon={<Clock size={10} />} label="Giờ hẹn" value={fmtDate(order.scheduledAt)} />
+                            <InfoRow icon={<Clock size={10} />} label="Giờ hẹn" value={formatOrderScheduledTime(order)} />
                             <InfoRow
-                                icon={<CheckCircle2 size={10} />}
-                                label={
-                                    order.status === "BOOM"
-                                        ? "Kết thúc"
-                                        : "Hoàn thành"
-                                }
-                                value={fmtDate(
-                                    order.status === "BOOM"
-                                        ? order.noShowProcessedAt
-                                        : order.completedAt
-                                )}
+                                icon={<StatusIcon size={10} />}
+                                label={status.timeLabel}
+                                value={fmtDate(getHistoryTime(order))}
                             />
                         </div>
                         {order.notes && (
@@ -1056,7 +1076,21 @@ function CompletedOrderDetail({ order }) {
                         </div>
                     </div>
                 )}
-                {order.status !== "BOOM" && (
+                {["CANCELLED", "REJECTED"].includes(order.status) && (
+                    <div className="border-b border-[#CBD9E6] p-3.5">
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                            <p className="text-sm font-bold text-rose-700">
+                                {status.label}
+                            </p>
+                            <p className="mt-2 text-xs text-rose-600">
+                                {order.status === "CANCELLED"
+                                    ? "Đơn dịch vụ đã bị hủy. Không tiếp tục di chuyển hoặc thực hiện dịch vụ."
+                                    : "Đơn dịch vụ đã bị từ chối."}
+                            </p>
+                        </div>
+                    </div>
+                )}
+                {order.status === "COMPLETED" && (
                     <>
                         {/* Ảnh nghiệm thu */}
                         <div className="p-3.5 border-b border-[#CBD9E6]">
@@ -1160,7 +1194,7 @@ function ArrivalCountdown({
         }
 
         const deadlineTime =
-            new Date(deadline).getTime();
+            parseApiTimestamp(deadline);
 
         if (!Number.isFinite(deadlineTime)) {
             return 0;
@@ -1300,6 +1334,8 @@ function EmptyCompletedDetail() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function StaffOrders() {
     const [orders, setOrders] = useState([]);
+    const requestSequence = useRef(0);
+    const previousOrders = useRef([]);
     const navigate = useNavigate();
     const { user, token } = useAuth();
     const [activeTab, setActiveTab] = useState("current");
@@ -1325,7 +1361,8 @@ export default function StaffOrders() {
             && order.status === "CONFIRMED"
         )
         .sort((a, b) =>
-            new Date(a.scheduledAt) - new Date(b.scheduledAt)
+            (parseBookingScheduledTimestamp(a.scheduledAt, a.bookingType) || 0) -
+            (parseBookingScheduledTimestamp(b.scheduledAt, b.bookingType) || 0)
         );
 
     const [noShowOrder, setNoShowOrder] = useState(null);
@@ -1417,6 +1454,7 @@ export default function StaffOrders() {
                 || "Xác nhận đến nơi thất bại"
             );
 
+            await loadStaffBookings();
             throw error;
         }
     };
@@ -1647,6 +1685,7 @@ export default function StaffOrders() {
 
 
     const loadStaffBookings = async () => {
+        const requestId = ++requestSequence.current;
         try {
             const authId = user?.authId || localStorage.getItem("authId");
 
@@ -1655,7 +1694,7 @@ export default function StaffOrders() {
             const data = await getStaffBookings(authId);
 
             const mapped = data.map((booking) => ({
-                id: `#SO${booking.bookingId}`,
+                id: `#${booking.bookingId}`,
                 bookingId: booking.bookingId,
                 status: booking.status,
                 bookingType: booking.bookingType || "INSTANT",
@@ -1715,6 +1754,8 @@ export default function StaffOrders() {
 
                 scheduledAt: booking.scheduledTime,
                 completedAt: booking.completedAt || null,
+                cancelledAt: booking.cancelledAt || booking.canceledAt || null,
+                rejectedAt: booking.rejectedAt || null,
                 notes: booking.note,
                 customerMetConfirmed:
                     booking.customerMetConfirmed === true,
@@ -1764,7 +1805,22 @@ export default function StaffOrders() {
                 reviewLoaded: false,
             }));
 
-            setOrders(mapped);
+            if (requestId !== requestSequence.current) return;
+
+            setOrders((previous) => mapped.map((order) => {
+                const old = previous.find((item) => item.id === order.id);
+                if (order.status === "COMPLETED" && old?.reviewLoaded) {
+                    return {
+                        ...order,
+                        rating: old.rating,
+                        reviewComment: old.reviewComment,
+                        reviewImages: old.reviewImages,
+                        hasReview: old.hasReview,
+                        reviewLoaded: true,
+                    };
+                }
+                return order;
+            }));
         } catch (error) {
             console.error("LOAD STAFF BOOKINGS ERROR", error);
         }
@@ -1801,37 +1857,52 @@ export default function StaffOrders() {
         }
     };
 
-    const hasArrivalConfirming =
-        orders.some(
-            (order) =>
-                order.status
-                === "ARRIVAL_CONFIRMING"
-        );
+    const shouldRefreshOrders = orders.some((order) =>
+        ACTIVE_STATUSES.includes(order.status) || order.status === "CONFIRMED"
+    );
 
     useEffect(() => {
-        if (!hasArrivalConfirming) {
-            return undefined;
+        if (!shouldRefreshOrders) return;
+        const intervalId = window.setInterval(loadStaffBookings, 5000);
+        return () => window.clearInterval(intervalId);
+    }, [shouldRefreshOrders, user?.authId]);
+
+    useEffect(() => {
+        const cancelled = orders.find((order) =>
+            order.status === "CANCELLED" && previousOrders.current.some((old) =>
+                old.id === order.id && (
+                    ACTIVE_STATUSES.includes(old.status) || old.status === "CONFIRMED"
+                )
+            )
+        );
+        previousOrders.current = orders;
+        if (!cancelled) return;
+        setActiveTab("history");
+        setSelectedCompletedId(cancelled.id);
+        showToast(`Đơn ${cancelled.id} đã bị hủy.`, "info");
+    }, [orders]);
+
+    useEffect(() => {
+        const hasStatus = (order, status) => orders.some((item) =>
+            item.id === order?.id && item.status === status
+        );
+        if (mapOrder && !hasStatus(mapOrder, "ON_THE_WAY")) {
+            setMapOrder(null);
         }
-
-        const intervalId =
-            window.setInterval(() => {
-                loadStaffBookings();
-            }, 5000);
-
-        return () => {
-            window.clearInterval(
-                intervalId
-            );
-        };
-    }, [
-        hasArrivalConfirming,
-        user?.authId,
-    ]);
-
+        if (completionOrder && !hasStatus(completionOrder, "IN_PROGRESS")) {
+            setCompletionOrder(null);
+            setCompletionFiles([]);
+            setCompletionPreviews([]);
+        }
+        if (noShowOrder && !hasStatus(noShowOrder, "ARRIVAL_CONFIRMING")) {
+            setNoShowOrder(null);
+            setNoShowWarning("");
+        }
+    }, [orders, mapOrder, completionOrder, noShowOrder]);
 
     const handleSelectCompletedOrder = async (order) => {
         setSelectedCompletedId(order.id);
-        if (order.reviewLoaded) return;
+        if (order.status !== "COMPLETED" || order.reviewLoaded) return;
         try {
             const token = localStorage.getItem("token");
             const review = await getReviewByBookingId(token, order.bookingId);
@@ -1975,7 +2046,7 @@ export default function StaffOrders() {
             setActiveTab("history");
 
             setSelectedCompletedId(
-                `SO-${currentOrder.bookingId}`
+                currentOrder.id
             );
 
             setNoShowOrder(null);
@@ -2036,9 +2107,7 @@ export default function StaffOrders() {
         }
 
         const deadlineTime =
-            new Date(
-                order.arrivalWaitingDeadline
-            ).getTime();
+            parseApiTimestamp(order.arrivalWaitingDeadline);
 
         if (!Number.isFinite(deadlineTime)) {
             showToast(
@@ -2219,24 +2288,22 @@ export default function StaffOrders() {
                             <h1 className="text-sm font-extrabold text-[#2F416D] tracking-tight uppercase">Quản lý đơn</h1>
                             <p className="text-[10px] text-[#587C8D] mt-0.5">Theo dõi và cập nhật trạng thái đơn dịch vụ</p>
                         </div>
-                        <div className="flex bg-white p-0.5 rounded-xl border border-[#CBD9E6] self-start sm:self-auto shadow-sm"> 
+                        <div className="flex bg-white p-0.5 rounded-xl border border-[#CBD9E6] self-start sm:self-auto shadow-sm">
                             <button
                                 onClick={() => setActiveTab("upcoming")}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 ${
-                                    activeTab === "upcoming"
-                                        ? "bg-[#2F416D] text-white shadow-sm"
-                                        : "text-[#587C8D] hover:text-[#2F416D]"
-                                }`}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 ${activeTab === "upcoming"
+                                    ? "bg-[#2F416D] text-white shadow-sm"
+                                    : "text-[#587C8D] hover:text-[#2F416D]"
+                                    }`}
                             >
                                 <CalendarClock size={11} />
                                 Lịch sắp tới
                                 {upcomingOrders.length > 0 && (
                                     <span
-                                        className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${
-                                            activeTab === "upcoming"
-                                                ? "bg-white text-[#2F416D]"
-                                                : "bg-[#2F416D] text-white"
-                                        }`}
+                                        className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === "upcoming"
+                                            ? "bg-white text-[#2F416D]"
+                                            : "bg-[#2F416D] text-white"
+                                            }`}
                                     >
                                         {upcomingOrders.length}
                                     </span>
@@ -2262,7 +2329,7 @@ export default function StaffOrders() {
                             </button>
                         </div>
                     </div>
-                    
+
                     {/* TAB: Lịch sắp tới */}
                     {activeTab === "upcoming" && (
                         <div className="space-y-2.5">
@@ -2309,30 +2376,22 @@ export default function StaffOrders() {
                                                 Đặt lịch trước
                                             </span>
                                         </div>
-        
+
                                         {/* THÔNG TIN LỊCH HẸN */}
                                         <div className="mx-4 mt-1 flex flex-col gap-3 rounded-lg bg-[#F8F6F4] p-3 sm:flex-row sm:items-center">
 
                                             {/* Ô NGÀY HẸN */}
                                             <div className="flex w-full shrink-0 flex-col items-center justify-center rounded-xl bg-[#F0EBE7] px-3 py-2.5 sm:w-[95px]">
                                                 <span className="text-[9px] font-bold uppercase text-[#587C8D]">
-                                                    {order.scheduledAt
-                                                        ? new Date(order.scheduledAt).toLocaleDateString("vi-VN", {
-                                                            weekday: "long",
-                                                        })
-                                                        : "Ngày hẹn"}
+                                                    {formatScheduledWeekday(order)}
                                                 </span>
 
                                                 <span className="mt-1 text-[25px] font-extrabold leading-none text-[#2F416D]">
-                                                    {order.scheduledAt
-                                                        ? String(new Date(order.scheduledAt).getDate()).padStart(2, "0")
-                                                        : "--"}
+                                                    {getScheduledDateParts(order)?.day ?? "--"}
                                                 </span>
 
                                                 <span className="mt-1 text-[10px] text-[#587C8D]">
-                                                    {order.scheduledAt
-                                                        ? `${String(new Date(order.scheduledAt).getMonth() + 1).padStart(2, "0")}/${new Date(order.scheduledAt).getFullYear()}`
-                                                        : "--/----"}
+                                                    {`${getScheduledDateParts(order)?.month ?? "--"}/${getScheduledDateParts(order)?.year ?? "----"}`}
                                                 </span>
                                             </div>
 
@@ -2341,7 +2400,7 @@ export default function StaffOrders() {
                                                 <InfoRow
                                                     icon={<CalendarClock size={12} />}
                                                     label="Giờ hẹn"
-                                                    value={fmtDate(order.scheduledAt)}
+                                                    value={formatOrderScheduledTime(order)}
                                                 />
                                                 <InfoRow
                                                     icon={<Clock size={12} />}
@@ -2388,7 +2447,7 @@ export default function StaffOrders() {
                             <div className="rounded-2xl border border-dashed border-[#CBD9E6] bg-white p-10 text-center flex flex-col items-center justify-center">
                                 <CheckCircle2 size={36} className="text-[#CBD9E6] mb-2" />
                                 <h3 className="text-sm font-extrabold text-[#2F416D]">Không có đơn</h3>
-                                <p className="text-[11px] text-[#587C8D] mt-1 max-w-xs">Tất cả đơn đã hoàn thành</p>
+                                <p className="text-[11px] text-[#587C8D] mt-1 max-w-xs">Không có đơn dịch vụ đang thực hiện.</p>
                             </div>
                         ) : (
                             <div className="space-y-3">
@@ -2420,7 +2479,7 @@ export default function StaffOrders() {
                             <div className="rounded-2xl border border-dashed border-[#CBD9E6] bg-white p-10 text-center flex flex-col items-center justify-center">
                                 <History size={36} className="text-[#CBD9E6] mb-2" />
                                 <h3 className="text-sm font-extrabold text-[#2F416D]">Lịch sử trống</h3>
-                                <p className="text-[11px] text-[#587C8D] mt-1">Chưa có đơn nào hoàn thành trong ca hôm nay.</p>
+                                <p className="text-[11px] text-[#587C8D] mt-1">Chưa có đơn dịch vụ nào kết thúc.</p>
                             </div>
                         ) : (
                             <div className="flex gap-3" style={{ height: "calc(100vh - 130px)" }}>

@@ -1,3 +1,11 @@
+import {
+    formatApiDateTime,
+    formatBookingScheduledTime,
+    getBusinessDateKey,
+    getBusinessToday,
+    parseApiTimestamp,
+    parseBookingScheduledTimestamp,
+} from "../../utils/dateTime";
 
 import {
     AlertCircle,
@@ -28,6 +36,7 @@ import {
 import { Link } from "react-router-dom";
 import { API_BASE_URL } from "../../api/apiClient";
 import { getStaffBookings } from "../../api/BookingApi";
+import { getStaffReviews } from "../../api/ReviewApi";
 
 import {
     getMyEmployeeProfile,
@@ -51,57 +60,54 @@ function money(value) {
     return `${numberFormatter.format(number)}đ`;
 }
 
-function validDate(value) {
-    return (
-        !!value &&
-        !Number.isNaN(new Date(value).getTime())
+// Timestamp lịch hẹn được đọc theo loại đơn.
+function getScheduledTimestamp(order) {
+    return parseBookingScheduledTimestamp(
+        order?.scheduledTime,
+        order?.bookingType
     );
 }
 
 function formatDate(date) {
     return date.toLocaleDateString("vi-VN", {
+        timeZone: "UTC",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
     });
 }
 
+// Hiển thị thời điểm hoàn thành theo giờ Việt Nam.
 function formatDateTime(value) {
-    if (!validDate(value)) return "—";
-
-    return new Date(value).toLocaleString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+    return formatApiDateTime(value);
 }
 
+// Date ở đây chỉ biểu diễn ngày lịch, không phải timestamp API.
 function dayKey(date) {
-    const year = date.getFullYear();
+    const year = date.getUTCFullYear();
     const month = String(
-        date.getMonth() + 1
+        date.getUTCMonth() + 1
     ).padStart(2, "0");
 
     const day = String(
-        date.getDate()
+        date.getUTCDate()
     ).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
 }
 
+// Gửi LocalDateTime nghiệp vụ, backend chịu trách nhiệm đổi sang UTC.
 function localDateTime(date) {
     const hours = String(
-        date.getHours()
+        date.getUTCHours()
     ).padStart(2, "0");
 
     const minutes = String(
-        date.getMinutes()
+        date.getUTCMinutes()
     ).padStart(2, "0");
 
     const seconds = String(
-        date.getSeconds()
+        date.getUTCSeconds()
     ).padStart(2, "0");
 
     return `${dayKey(date)}T${hours}:${minutes}:${seconds}`;
@@ -123,49 +129,40 @@ function imageUrl(value) {
 // TIME RANGE - WEEK / MONTH / YEAR
 // =====================================================
 
-function getRange(period, offset = 0) {
-    const now = new Date();
-
-    const today = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate()
-    );
+function getRange(period, offset = 0, businessToday = getBusinessToday()) {
+    // Ngày lịch Việt Nam, dùng UTC làm trục tính toán lịch độc lập thiết bị.
+    const today = new Date(`${businessToday}T00:00:00Z`);
 
     let from;
     let to;
     let groupBy = "DAY";
 
     if (period === "week") {
-        const weekday = (today.getDay() + 6) % 7;
+        const weekday = (today.getUTCDay() + 6) % 7;
 
         const monday = new Date(today);
-        monday.setDate(monday.getDate() - weekday);
+        monday.setUTCDate(monday.getUTCDate() - weekday);
 
         from = new Date(monday);
-        from.setDate(from.getDate() + offset * 7);
+        from.setUTCDate(from.getUTCDate() + offset * 7);
 
         to = new Date(from);
-        to.setDate(to.getDate() + 7);
+        to.setUTCDate(to.getUTCDate() + 7);
 
     } else if (period === "month") {
-        from = new Date(
-            today.getFullYear(),
-            today.getMonth() + offset,
-            1
-        );
+        from = new Date(Date.UTC(today.getUTCFullYear(),
+            today.getUTCMonth() + offset,
+            1));
 
-        to = new Date(
-            from.getFullYear(),
-            from.getMonth() + 1,
-            1
-        );
+        to = new Date(Date.UTC(from.getUTCFullYear(),
+            from.getUTCMonth() + 1,
+            1));
 
     } else {
-        const year = today.getFullYear() + offset;
+        const year = today.getUTCFullYear() + offset;
 
-        from = new Date(year, 0, 1);
-        to = new Date(year + 1, 0, 1);
+        from = new Date(Date.UTC(year, 0, 1));
+        to = new Date(Date.UTC(year + 1, 0, 1));
 
         groupBy = "MONTH";
     }
@@ -182,7 +179,7 @@ function periodText(period, range) {
 
     if (period === "week") {
         const end = new Date(range.to);
-        end.setDate(end.getDate() - 1);
+        end.setUTCDate(end.getUTCDate() - 1);
 
         return (
             `${formatDate(range.from)} - ` +
@@ -192,12 +189,12 @@ function periodText(period, range) {
 
     if (period === "month") {
         return (
-            `Tháng ${range.from.getMonth() + 1} ` +
-            `năm ${range.from.getFullYear()}`
+            `Tháng ${range.from.getUTCMonth() + 1} ` +
+            `năm ${range.from.getUTCFullYear()}`
         );
     }
 
-    return `Năm ${range.from.getFullYear()}`;
+    return `Năm ${range.from.getUTCFullYear()}`;
 }
 
 function chartLabel(value, groupBy) {
@@ -305,8 +302,8 @@ function HistoryPanel({ history, loading }) {
     const sortedHistory = useMemo(() => {
         return [...history].sort(
             (a, b) =>
-                new Date(b.completedAt || 0).getTime() -
-                new Date(a.completedAt || 0).getTime()
+                (parseApiTimestamp(b.completedAt) || 0) -
+                (parseApiTimestamp(a.completedAt) || 0)
         );
     }, [history]);
 
@@ -450,9 +447,11 @@ export default function StaffDashboard() {
 
     const [refreshKey, setRefreshKey] = useState(0);
 
+    const today = getBusinessToday();
+
     const range = useMemo(
-        () => getRange(revenuePeriod, currentOffset),
-        [revenuePeriod, currentOffset]
+        () => getRange(revenuePeriod, currentOffset, today),
+        [revenuePeriod, currentOffset, today]
     );
 
     const currentPeriodLabel = periodText(
@@ -504,7 +503,40 @@ export default function StaffDashboard() {
 
                 if (cancelled) return;
 
-                setEmployee(employeeData);
+                // Số sao lưu sẵn có thể thiếu, tính lại từ đánh giá thật
+                let employeeWithRating = employeeData;
+
+                try {
+                    const reviews = await getStaffReviews(
+                        localStorage.getItem("token"),
+                        staffId
+                    );
+
+                    const valid = (Array.isArray(reviews) ? reviews : [])
+                        .filter((review) => {
+                            const rating = Number(review?.rating);
+                            return rating >= 1 && rating <= 5;
+                        });
+
+                    if (valid.length > 0) {
+                        employeeWithRating = {
+                            ...employeeData,
+                            ratingCount: valid.length,
+                            ratingAvg:
+                                valid.reduce(
+                                    (sum, review) =>
+                                        sum + Number(review.rating),
+                                    0
+                                ) / valid.length,
+                        };
+                    }
+                } catch (reviewError) {
+                    console.warn("LOAD STAFF RATING ERROR", reviewError);
+                }
+
+                if (cancelled) return;
+
+                setEmployee(employeeWithRating);
 
                 const [
                     storeResult,
@@ -690,8 +722,6 @@ export default function StaffDashboard() {
     // TODAY AGENDA
     // =====================================================
 
-    const today = dayKey(new Date());
-
     const todayAgenda = useMemo(() => {
         const activeStatuses = [
             "CONFIRMED",
@@ -704,19 +734,21 @@ export default function StaffDashboard() {
 
         return orders
             .filter((order) => {
-                if (!validDate(order.scheduledTime)) {
+                const scheduledTimestamp = getScheduledTimestamp(order);
+
+                if (!Number.isFinite(scheduledTimestamp)) {
                     return false;
                 }
 
                 return (
-                    dayKey(new Date(order.scheduledTime)) === today &&
+                    getBusinessDateKey(scheduledTimestamp) === today &&
                     activeStatuses.includes(order.status)
                 );
             })
             .sort(
                 (a, b) =>
-                    new Date(a.scheduledTime).getTime() -
-                    new Date(b.scheduledTime).getTime()
+                    getScheduledTimestamp(a) -
+                    getScheduledTimestamp(b)
             );
     }, [orders, today]);
 
@@ -956,11 +988,10 @@ export default function StaffDashboard() {
                                         onClick={() =>
                                             setRevenuePeriod(option.key)
                                         }
-                                        className={`rounded-md px-2.5 py-1 text-[9px] font-black transition ${
-                                            revenuePeriod === option.key
-                                                ? "bg-[#2F416D] text-white shadow-sm"
-                                                : "text-[#587C8D] hover:bg-white/70"
-                                        }`}
+                                        className={`rounded-md px-2.5 py-1 text-[9px] font-black transition ${revenuePeriod === option.key
+                                            ? "bg-[#2F416D] text-white shadow-sm"
+                                            : "text-[#587C8D] hover:bg-white/70"
+                                            }`}
                                     >
                                         {option.label}
                                     </button>
@@ -1125,9 +1156,8 @@ export default function StaffDashboard() {
                                                     <div
                                                         key={point.period}
                                                         className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-                                                        title={`${point.period}: ${
-                                                            point.completedBookings || 0
-                                                        } đơn · ${money(value)}`}
+                                                        title={`${point.period}: ${point.completedBookings || 0
+                                                            } đơn · ${money(value)}`}
                                                     >
                                                         <div className="flex h-[75%] w-full items-end rounded-t bg-[#CBD9E6]/30">
                                                             <div
@@ -1268,7 +1298,7 @@ export default function StaffDashboard() {
                                             {employee?.workStatus === "AVAILABLE"
                                                 ? "Sẵn sàng"
                                                 : employee?.workStatus ||
-                                                  "Chưa có dữ liệu"}
+                                                "Chưa có dữ liệu"}
                                         </span>
                                     </span>
                                 </div>
@@ -1306,11 +1336,10 @@ export default function StaffDashboard() {
                                         className="relative flex items-start gap-3"
                                     >
                                         <div
-                                            className={`z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${
-                                                item.status === "CONFIRMED"
-                                                    ? "border-amber-200 bg-amber-50 text-amber-600"
-                                                    : "border-indigo-200 bg-indigo-50 text-indigo-600"
-                                            }`}
+                                            className={`z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${item.status === "CONFIRMED"
+                                                ? "border-amber-200 bg-amber-50 text-amber-600"
+                                                : "border-indigo-200 bg-indigo-50 text-indigo-600"
+                                                }`}
                                         >
                                             <Clock size={11} />
                                         </div>
@@ -1329,7 +1358,10 @@ export default function StaffDashboard() {
                                             </div>
 
                                             <p className="mt-0.5 truncate text-[9px] font-bold text-slate-500">
-                                                {formatDateTime(item.scheduledTime)}
+                                                {formatBookingScheduledTime(
+                                                    item.scheduledTime,
+                                                    item.bookingType
+                                                )}
                                                 {" · "}
                                                 {item.customerName || "Khách hàng"}
                                             </p>

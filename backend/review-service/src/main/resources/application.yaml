@@ -19,6 +19,11 @@ spring:
       ddl-auto: ${JPA_DDL_AUTO:update}
     show-sql: ${JPA_SHOW_SQL:true}
 
+  servlet:
+    multipart:
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:5MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:25MB}
+
   web:
     resources:
       static-locations:
@@ -27,17 +32,6 @@ spring:
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}
-
-# eureka:
-#   client:
-#     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
-#     fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
-#     service-url:
-#       defaultZone: ${EUREKA_URL}
-
-#   instance:
-#     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
-#     instance-id: ${EUREKA_INSTANCE_ID:${spring.application.name}:${server.port}}
 
 eureka:
   client:

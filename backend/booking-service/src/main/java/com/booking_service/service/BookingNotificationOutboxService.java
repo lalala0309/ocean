@@ -6,37 +6,35 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
-
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.booking_service.client.ProviderClient;
+import com.booking_service.config.BusinessTime;
+import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.entity.Booking;
+import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingNotificationOutbox;
 import com.booking_service.entity.BookingType;
 import com.booking_service.entity.OutboxStatus;
-
-import com.booking_service.client.ProviderClient;
-import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.entity.PaymentStatus;
 import com.booking_service.repository.BookingAssignmentRepository;
-import com.booking_service.entity.BookingAssignment;
 import com.booking_service.repository.BookingNotificationOutboxRepository;
 
-import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookingNotificationOutboxService {
 
-    private static final String
-            NOTIFICATION_ACTION_COMPLETED =
-                    "NOTIFICATION_ACTION_COMPLETED";
+    // Nguồn thời gian nghiệp vụ và chuyển đổi thời điểm lưu trữ.
+    private final BusinessTime businessTime;
 
+    private static final String NOTIFICATION_ACTION_COMPLETED = "NOTIFICATION_ACTION_COMPLETED";
 
-    private final BookingNotificationOutboxRepository
-            outboxRepository;
+    private final BookingNotificationOutboxRepository outboxRepository;
 
     private final ProviderClient providerClient;
     private final BookingAssignmentRepository bookingAssignmentRepository;
@@ -45,8 +43,7 @@ public class BookingNotificationOutboxService {
             "BOOKING_CREATED", "PROVIDER_BOOKING_NEW",
             "BOOKING_CANCELLED", "PROVIDER_BOOKING_CANCELLED_BY_CUSTOMER",
             "BOOKING_BOOM", "PROVIDER_BOOKING_BOOM",
-            "BOOKING_COMPLETED", "PROVIDER_BOOKING_COMPLETED"
-    );
+            "BOOKING_COMPLETED", "PROVIDER_BOOKING_COMPLETED");
 
     // =========================================================
     // EVENT GỬI NGAY
@@ -57,21 +54,16 @@ public class BookingNotificationOutboxService {
      *
      * Dùng khi event không cần metadata bổ sung.
      */
-    @Transactional(
-            propagation = Propagation.MANDATORY
-    )
+    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueImmediate(
             Booking booking,
-            String eventType
-    ) {
+            String eventType) {
 
         enqueueImmediate(
                 booking,
                 eventType,
-                null
-        );
+                null);
     }
-
 
     /**
      * Event gửi ngay có metadata bổ sung.
@@ -91,26 +83,18 @@ public class BookingNotificationOutboxService {
      * - noShowResult
      * - validCallCount
      */
-    @Transactional(
-            propagation = Propagation.MANDATORY
-    )
+    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueImmediate(
             Booking booking,
             String eventType,
-            Map<String, Object> extraData
-    ) {
+            Map<String, Object> extraData) {
 
-        Map<String, Object> data =
-                buildBasePayload(
-                        booking
-                );
-
+        Map<String, Object> data = buildBasePayload(
+                booking);
 
         mergeExtraData(
                 data,
-                extraData
-        );
-
+                extraData);
 
         createOutboxIfAbsent(
 
@@ -123,16 +107,13 @@ public class BookingNotificationOutboxService {
                                 ? booking.getBookingId()
                                 : null,
 
-                        eventType
-                ),
+                        eventType),
 
                 LocalDateTime.now(),
 
-                data
-        );
+                data);
         enqueueProviderMirror(booking, eventType, data);
     }
-
 
     // =========================================================
     // NOTIFICATION ACTION COMPLETED
@@ -159,17 +140,13 @@ public class BookingNotificationOutboxService {
      * Propagation.MANDATORY đảm bảo command này
      * phải nằm trong transaction nghiệp vụ hiện tại.
      */
-    @Transactional(
-            propagation = Propagation.MANDATORY
-    )
+    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueActionCompleted(
             Booking booking,
             String notificationType,
-            String actionType
-    ) {
+            String actionType) {
 
-        if (
-                booking == null
+        if (booking == null
                 ||
                 booking.getBookingId() == null
                 ||
@@ -181,30 +158,21 @@ public class BookingNotificationOutboxService {
                 ||
                 actionType == null
                 ||
-                actionType.isBlank()
-        ) {
+                actionType.isBlank()) {
 
             return;
         }
 
-
-        Map<String, Object> data =
-                buildBasePayload(
-                        booking
-                );
-
+        Map<String, Object> data = buildBasePayload(
+                booking);
 
         data.put(
                 "notificationType",
-                notificationType
-        );
-
+                notificationType);
 
         data.put(
                 "actionType",
-                actionType
-        );
-
+                actionType);
 
         createOutboxIfAbsent(
 
@@ -215,25 +183,21 @@ public class BookingNotificationOutboxService {
                 buildActionCompletedDedupKey(
                         booking.getBookingId(),
                         notificationType,
-                        actionType
-                ),
+                        actionType),
 
                 LocalDateTime.now(),
 
-                data
-        );
+                data);
     }
 
-
-
-        @Transactional(propagation = Propagation.MANDATORY)
-        public void scheduleReminders(Booking booking) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void scheduleReminders(Booking booking) {
 
         // Chỉ tạo lời nhắc cho đơn đặt lịch trước.
         if (booking == null
                 || booking.getBookingType() != BookingType.SCHEDULED
                 || booking.getScheduledTime() == null) {
-                return;
+            return;
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -245,101 +209,84 @@ public class BookingNotificationOutboxService {
         // ================================================
         // 1. NHẮC TRƯỚC 12 GIỜ
         // ================================================
-        LocalDateTime reminder12h = scheduledTime.minusHours(12);
+        LocalDateTime reminder12h = businessTime.toStorageTime(scheduledTime).minusHours(12);
 
         if (!reminder12h.isBefore(now)) {
-                createOutboxIfAbsent(
-                        booking,
-                        "BOOKING_REMINDER_12H",
-                        buildReminderDedupKey(
-                                booking,
-                                "BOOKING_REMINDER_12H"
-                        ),
-                        reminder12h,
-                        data
-                );
+            createOutboxIfAbsent(
+                    booking,
+                    "BOOKING_REMINDER_12H",
+                    buildReminderDedupKey(
+                            booking,
+                            "BOOKING_REMINDER_12H"),
+                    reminder12h,
+                    data);
         }
 
         // ================================================
         // 2. NHẮC TRƯỚC 4 GIỜ
         // ================================================
-        LocalDateTime reminder4h = scheduledTime.minusHours(4);
+        LocalDateTime reminder4h = businessTime.toStorageTime(scheduledTime).minusHours(4);
 
         if (!reminder4h.isBefore(now)) {
-                createOutboxIfAbsent(
-                        booking,
-                        "BOOKING_REMINDER_4H",
-                        buildReminderDedupKey(
-                                booking,
-                                "BOOKING_REMINDER_4H"
-                        ),
-                        reminder4h,
-                        data
-                );
+            createOutboxIfAbsent(
+                    booking,
+                    "BOOKING_REMINDER_4H",
+                    buildReminderDedupKey(
+                            booking,
+                            "BOOKING_REMINDER_4H"),
+                    reminder4h,
+                    data);
         }
 
         // ================================================
         // 3. NHẮC TRƯỚC 1 GIỜ
         // Giữ eventType cũ để tương thích.
         // ================================================
-        LocalDateTime reminder1h = scheduledTime.minusHours(1);
+        LocalDateTime reminder1h = businessTime.toStorageTime(scheduledTime).minusHours(1);
 
         if (!reminder1h.isBefore(now)) {
-                createOutboxIfAbsent(
+            createOutboxIfAbsent(
+                    booking,
+                    "BOOKING_REMINDER_SOON",
+                    buildReminderDedupKey(
+                            booking,
+                            "BOOKING_REMINDER_SOON"),
+                    reminder1h,
+                    data);
+
+            Long ownerUserId = resolveProviderOwnerUserId(booking.getProviderId());
+
+            if (ownerUserId != null) {
+                createOutboxForRecipient(
                         booking,
-                        "BOOKING_REMINDER_SOON",
-                        buildReminderDedupKey(
-                                booking,
-                                "BOOKING_REMINDER_SOON"
-                        ),
+                        ownerUserId,
+                        "PROVIDER_BOOKING_REMINDER_SOON",
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":PROVIDER_BOOKING_REMINDER_SOON:"
+                                + booking.getScheduledTime(),
                         reminder1h,
-                        data
-                );
-
-                Long ownerUserId =
-                        resolveProviderOwnerUserId(booking.getProviderId());
-
-                if (ownerUserId != null) {
-                        createOutboxForRecipient(
-                                booking,
-                                ownerUserId,
-                                "PROVIDER_BOOKING_REMINDER_SOON",
-                                "PROVIDER:" + booking.getBookingId()
-                                        + ":PROVIDER_BOOKING_REMINDER_SOON:"
-                                        + booking.getScheduledTime(),
-                                reminder1h,
-                                data
-                        );
-                }
+                        data);
+            }
         }
-        }
-
+    }
 
     // =========================================================
     // HỦY REMINDER
     // =========================================================
 
-    @Transactional(
-            propagation = Propagation.MANDATORY
-    )
+    @Transactional(propagation = Propagation.MANDATORY)
     public void cancelPendingReminders(
-            Long bookingId
-    ) {
+            Long bookingId) {
 
-        if (
-                bookingId == null
-        ) {
+        if (bookingId == null) {
 
             return;
         }
 
-
         outboxRepository
                 .cancelPendingReminders(
-                        bookingId
-                );
+                        bookingId);
     }
-
 
     // =========================================================
     // TẠO OUTBOX
@@ -350,11 +297,9 @@ public class BookingNotificationOutboxService {
             String eventType,
             String dedupKey,
             LocalDateTime availableAt,
-            Map<String, Object> data
-    ) {
+            Map<String, Object> data) {
 
-        if (
-                booking == null
+        if (booking == null
                 ||
                 booking.getBookingId() == null
                 ||
@@ -366,12 +311,10 @@ public class BookingNotificationOutboxService {
                 ||
                 dedupKey == null
                 ||
-                dedupKey.isBlank()
-        ) {
+                dedupKey.isBlank()) {
 
             return;
         }
-
 
         /*
          * Tránh tạo lại cùng business event.
@@ -379,82 +322,61 @@ public class BookingNotificationOutboxService {
          * Database còn có UNIQUE(dedup_key),
          * nên đây là thêm một lớp idempotency.
          */
-        if (
-                outboxRepository
-                        .existsByDedupKey(
-                                dedupKey
-                        )
-        ) {
+        if (outboxRepository
+                .existsByDedupKey(
+                        dedupKey)) {
 
             return;
         }
 
+        LocalDateTime now = LocalDateTime.now();
 
-        LocalDateTime now =
-                LocalDateTime.now();
+        BookingNotificationOutbox event = BookingNotificationOutbox
+                .builder()
 
+                .eventId(
+                        UUID.randomUUID()
+                                .toString())
 
-        BookingNotificationOutbox event =
-                BookingNotificationOutbox
-                        .builder()
+                .dedupKey(
+                        dedupKey)
 
-                        .eventId(
-                                UUID.randomUUID()
-                                        .toString()
-                        )
+                .bookingId(
+                        booking.getBookingId())
 
-                        .dedupKey(
-                                dedupKey
-                        )
+                .recipientUserId(
+                        booking.getCustomerId())
 
-                        .bookingId(
-                                booking.getBookingId()
-                        )
+                .eventType(
+                        eventType)
 
-                        .recipientUserId(
-                                booking.getCustomerId()
-                        )
+                .occurredAt(
+                        now)
 
-                        .eventType(
-                                eventType
-                        )
+                .availableAt(
+                        availableAt != null
+                                ? availableAt
+                                : now)
 
-                        .occurredAt(
-                                now
-                        )
+                .payload(
+                        data != null
 
-                        .availableAt(
-                                availableAt != null
-                                        ? availableAt
-                                        : now
-                        )
+                                ? new HashMap<>(
+                                        data)
 
-                        .payload(
-                                data != null
+                                : new HashMap<>())
 
-                                        ? new HashMap<>(
-                                                data
-                                        )
+                .status(
+                        OutboxStatus.PENDING)
 
-                                        : new HashMap<>()
-                        )
+                .attemptCount(
+                        0)
 
-                        .status(
-                                OutboxStatus.PENDING
-                        )
-
-                        .attemptCount(
-                                0
-                        )
-
-                        .build();
-
+                .build();
 
         outboxRepository.save(
-                event
-        );
+                event);
     }
-
 
     // =========================================================
     // BASE PAYLOAD
@@ -462,77 +384,51 @@ public class BookingNotificationOutboxService {
 
     private Map<String, Object> buildBasePayload(Booking booking) {
 
-        Map<String, Object> data =
-                new HashMap<>();
+        Map<String, Object> data = new HashMap<>();
 
-
-        if (
-                booking == null
-        ) {
+        if (booking == null) {
 
             return data;
         }
 
-
-        if (
-                booking.getBookingId()
-                != null
-        ) {
+        if (booking.getBookingId() != null) {
 
             data.put(
                     "bookingId",
-                    booking.getBookingId()
-            );
+                    booking.getBookingId());
         }
 
-
-        if (
-                booking.getServiceName()
-                != null
-        ) {
+        if (booking.getServiceName() != null) {
 
             data.put(
                     "serviceName",
-                    booking.getServiceName()
-            );
+                    booking.getServiceName());
         }
 
-
-        if (
-                booking.getPackageName()
-                != null
-        ) {
+        if (booking.getPackageName() != null) {
 
             data.put(
                     "packageName",
-                    booking.getPackageName()
-            );
+                    booking.getPackageName());
         }
 
-
-        if (
-                booking.getBookingType()
-                != null
-        ) {
+        if (booking.getBookingType() != null) {
 
             data.put(
                     "bookingType",
                     booking.getBookingType()
-                            .name()
-            );
+                            .name());
         }
 
         if (booking.getCancellationReason() != null) {
 
-        data.put(
-                "cancellationReason",
-                booking.getCancellationReason()
-        );
+            data.put(
+                    "cancellationReason",
+                    booking.getCancellationReason());
         }
 
         return data;
     }
-
 
     // =========================================================
     // EXTRA PAYLOAD
@@ -540,46 +436,35 @@ public class BookingNotificationOutboxService {
 
     private void mergeExtraData(
             Map<String, Object> target,
-            Map<String, Object> extraData
-    ) {
+            Map<String, Object> extraData) {
 
-        if (
-                target == null
+        if (target == null
                 ||
                 extraData == null
                 ||
-                extraData.isEmpty()
-        ) {
+                extraData.isEmpty()) {
 
             return;
         }
 
-
         extraData.forEach(
                 (key, value) -> {
 
-                    if (
-                            key == null
+                    if (key == null
                             ||
                             key.isBlank()
                             ||
                             "bookingId".equals(
-                                    key
-                            )
-                    ) {
+                                    key)) {
 
                         return;
                     }
 
-
                     target.put(
                             key,
-                            value
-                    );
-                }
-        );
+                            value);
+                });
     }
-
 
     // =========================================================
     // DEDUP KEY BUSINESS EVENT
@@ -587,27 +472,22 @@ public class BookingNotificationOutboxService {
 
     private String buildStatusDedupKey(
             Long bookingId,
-            String eventType
-    ) {
+            String eventType) {
 
-        if (
-                bookingId == null
+        if (bookingId == null
                 ||
                 eventType == null
                 ||
-                eventType.isBlank()
-        ) {
+                eventType.isBlank()) {
 
             return null;
         }
-
 
         return "BOOKING:"
                 + bookingId
                 + ":"
                 + eventType;
     }
-
 
     // =========================================================
     // DEDUP KEY ACTION COMPLETED
@@ -616,11 +496,9 @@ public class BookingNotificationOutboxService {
     private String buildActionCompletedDedupKey(
             Long bookingId,
             String notificationType,
-            String actionType
-    ) {
+            String actionType) {
 
-        if (
-                bookingId == null
+        if (bookingId == null
                 ||
                 notificationType == null
                 ||
@@ -628,12 +506,10 @@ public class BookingNotificationOutboxService {
                 ||
                 actionType == null
                 ||
-                actionType.isBlank()
-        ) {
+                actionType.isBlank()) {
 
             return null;
         }
-
 
         return "BOOKING:"
                 + bookingId
@@ -643,33 +519,26 @@ public class BookingNotificationOutboxService {
                 + actionType;
     }
 
-
     // =========================================================
     // DEDUP KEY REMINDER
     // =========================================================
 
     private String buildReminderDedupKey(
             Booking booking,
-            String eventType
-    ) {
+            String eventType) {
 
-        if (
-                booking == null
+        if (booking == null
                 ||
-                booking.getBookingId()
-                        == null
+                booking.getBookingId() == null
                 ||
-                booking.getScheduledTime()
-                        == null
+                booking.getScheduledTime() == null
                 ||
                 eventType == null
                 ||
-                eventType.isBlank()
-        ) {
+                eventType.isBlank()) {
 
             return null;
         }
-
 
         return "BOOKING:"
                 + booking.getBookingId()
@@ -686,8 +555,7 @@ public class BookingNotificationOutboxService {
     private void enqueueProviderMirror(
             Booking booking,
             String eventType,
-            Map<String, Object> data
-    ) {
+            Map<String, Object> data) {
 
         String providerEvent = PROVIDER_EVENT_MAP.get(eventType);
 
@@ -723,8 +591,7 @@ public class BookingNotificationOutboxService {
                 providerEvent,
                 "PROVIDER:" + booking.getBookingId() + ":" + providerEvent,
                 LocalDateTime.now(),
-                data
-        );
+                data);
 
         if ("BOOKING_CANCELLED".equals(eventType)) {
             enqueueStaffCancelled(booking, data);
@@ -744,8 +611,7 @@ public class BookingNotificationOutboxService {
         }
 
         try {
-            ProviderProfileResponseDTO provider =
-                    providerClient.getProvider(providerProfileId);
+            ProviderProfileResponseDTO provider = providerClient.getProvider(providerProfileId);
 
             return provider == null ? null : provider.getUserId();
 
@@ -753,12 +619,10 @@ public class BookingNotificationOutboxService {
             log.warn(
                     "Không lấy được userId provider | providerId={} | error={}",
                     providerProfileId,
-                    exception.getMessage()
-            );
+                    exception.getMessage());
             return null;
         }
     }
-
 
     /** Giống createOutboxIfAbsent nhưng chọn người nhận. */
     private void createOutboxForRecipient(
@@ -767,8 +631,7 @@ public class BookingNotificationOutboxService {
             String eventType,
             String dedupKey,
             LocalDateTime availableAt,
-            Map<String, Object> data
-    ) {
+            Map<String, Object> data) {
 
         if (booking == null
                 || booking.getBookingId() == null
@@ -795,8 +658,7 @@ public class BookingNotificationOutboxService {
                                 : new HashMap<>())
                         .status(OutboxStatus.PENDING)
                         .attemptCount(0)
-                        .build()
-        );
+                        .build());
     }
 
     /** Thông báo cho NHÂN VIÊN khi được giao đơn. */
@@ -816,15 +678,13 @@ public class BookingNotificationOutboxService {
                 "PROVIDER:" + booking.getBookingId()
                         + ":PROVIDER_STAFF_ASSIGNED:" + staffUserId,
                 LocalDateTime.now(),
-                buildBasePayload(booking)
-        );
+                buildBasePayload(booking));
 
         // Nhắc nhân viên trước giờ hẹn 1 giờ (chỉ đơn đặt lịch trước).
         if (booking.getBookingType() == BookingType.SCHEDULED
                 && booking.getScheduledTime() != null) {
 
-            LocalDateTime reminder1h =
-                    booking.getScheduledTime().minusHours(1);
+            LocalDateTime reminder1h = businessTime.toStorageTime(booking.getScheduledTime()).minusHours(1);
 
             if (!reminder1h.isBefore(LocalDateTime.now())) {
 
@@ -842,8 +702,7 @@ public class BookingNotificationOutboxService {
                                 + staffUserId + ":"
                                 + booking.getScheduledTime(),
                         reminder1h,
-                        reminderData
-                );
+                        reminderData);
             }
         }
     }
@@ -851,12 +710,10 @@ public class BookingNotificationOutboxService {
     /** Báo cho NHÂN VIÊN đang được giao đơn khi đơn bị hủy. */
     private void enqueueStaffCancelled(
             Booking booking,
-            Map<String, Object> data
-    ) {
+            Map<String, Object> data) {
         try {
-            for (BookingAssignment assignment :
-                    bookingAssignmentRepository
-                            .findByBooking_BookingId(booking.getBookingId())) {
+            for (BookingAssignment assignment : bookingAssignmentRepository
+                    .findByBooking_BookingId(booking.getBookingId())) {
 
                 Long staffUserId = assignment.getStaffUserId();
 
@@ -871,15 +728,13 @@ public class BookingNotificationOutboxService {
                         "PROVIDER:" + booking.getBookingId()
                                 + ":PROVIDER_STAFF_BOOKING_CANCELLED:" + staffUserId,
                         LocalDateTime.now(),
-                        data
-                );
+                        data);
             }
         } catch (Exception exception) {
             log.warn(
                     "Không tạo được thông báo hủy cho nhân viên | bookingId={} | error={}",
                     booking.getBookingId(),
-                    exception.getMessage()
-            );
+                    exception.getMessage());
         }
     }
 
@@ -887,12 +742,10 @@ public class BookingNotificationOutboxService {
     private void enqueueStaffEvent(
             Booking booking,
             Map<String, Object> data,
-            String staffEventType
-    ) {
+            String staffEventType) {
         try {
-            for (BookingAssignment assignment :
-                    bookingAssignmentRepository
-                            .findByBooking_BookingId(booking.getBookingId())) {
+            for (BookingAssignment assignment : bookingAssignmentRepository
+                    .findByBooking_BookingId(booking.getBookingId())) {
 
                 Long staffUserId = assignment.getStaffUserId();
 
@@ -907,16 +760,14 @@ public class BookingNotificationOutboxService {
                         "PROVIDER:" + booking.getBookingId()
                                 + ":" + staffEventType + ":" + staffUserId,
                         LocalDateTime.now(),
-                        data
-                );
+                        data);
             }
         } catch (Exception exception) {
             log.warn(
                     "Không tạo được thông báo cho nhân viên | bookingId={} | eventType={} | error={}",
                     booking.getBookingId(),
                     staffEventType,
-                    exception.getMessage()
-            );
+                    exception.getMessage());
         }
     }
 
@@ -930,8 +781,7 @@ public class BookingNotificationOutboxService {
 
         Map<String, Object> data = buildBasePayload(booking);
 
-        Long ownerUserId =
-                resolveProviderOwnerUserId(booking.getProviderId());
+        Long ownerUserId = resolveProviderOwnerUserId(booking.getProviderId());
 
         if (ownerUserId != null) {
             createOutboxForRecipient(
@@ -941,14 +791,12 @@ public class BookingNotificationOutboxService {
                     "PROVIDER:" + booking.getBookingId()
                             + ":PROVIDER_ARRIVAL_CONFIRMED:" + ownerUserId,
                     LocalDateTime.now(),
-                    data
-            );
+                    data);
         }
 
         try {
-            for (BookingAssignment assignment :
-                    bookingAssignmentRepository
-                            .findByBooking_BookingId(booking.getBookingId())) {
+            for (BookingAssignment assignment : bookingAssignmentRepository
+                    .findByBooking_BookingId(booking.getBookingId())) {
 
                 Long staffUserId = assignment.getStaffUserId();
 
@@ -964,16 +812,14 @@ public class BookingNotificationOutboxService {
                         "PROVIDER:" + booking.getBookingId()
                                 + ":PROVIDER_ARRIVAL_CONFIRMED:" + staffUserId,
                         LocalDateTime.now(),
-                        data
-                );
+                        data);
             }
         } catch (Exception exception) {
             log.warn(
                     "Không tạo được thông báo xác nhận đến nơi cho nhân viên"
                             + " | bookingId={} | error={}",
                     booking.getBookingId(),
-                    exception.getMessage()
-            );
+                    exception.getMessage());
         }
     }
 
@@ -982,8 +828,7 @@ public class BookingNotificationOutboxService {
     public void enqueueReviewCreated(
             Booking booking,
             Long reviewId,
-            Integer rating
-    ) {
+            Integer rating) {
 
         if (booking == null
                 || booking.getBookingId() == null
@@ -995,8 +840,7 @@ public class BookingNotificationOutboxService {
         data.put("reviewId", reviewId);
         data.put("rating", rating);
 
-        Long ownerUserId =
-                resolveProviderOwnerUserId(booking.getProviderId());
+        Long ownerUserId = resolveProviderOwnerUserId(booking.getProviderId());
 
         if (ownerUserId != null) {
             createOutboxForRecipient(
@@ -1006,14 +850,12 @@ public class BookingNotificationOutboxService {
                     "PROVIDER:" + booking.getBookingId()
                             + ":PROVIDER_REVIEW_NEW:" + reviewId,
                     LocalDateTime.now(),
-                    data
-            );
+                    data);
         }
 
         try {
-            for (BookingAssignment assignment :
-                    bookingAssignmentRepository
-                            .findByBooking_BookingId(booking.getBookingId())) {
+            for (BookingAssignment assignment : bookingAssignmentRepository
+                    .findByBooking_BookingId(booking.getBookingId())) {
 
                 Long staffUserId = assignment.getStaffUserId();
 
@@ -1030,15 +872,13 @@ public class BookingNotificationOutboxService {
                                 + ":PROVIDER_STAFF_REVIEW_NEW:" + reviewId
                                 + ":" + staffUserId,
                         LocalDateTime.now(),
-                        data
-                );
+                        data);
             }
         } catch (Exception exception) {
             log.warn(
                     "Không tạo được thông báo đánh giá cho nhân viên | bookingId={} | error={}",
                     booking.getBookingId(),
-                    exception.getMessage()
-            );
+                    exception.getMessage());
         }
     }
 }

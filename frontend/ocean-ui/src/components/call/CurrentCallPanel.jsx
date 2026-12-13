@@ -1,3 +1,5 @@
+import { parseApiTimestamp } from "../../utils/dateTime";
+
 import {
     useEffect,
     useMemo,
@@ -106,10 +108,15 @@ const CurrentCallPanel = ({
         const updateDuration =
             () => {
                 const acceptedAt =
-                    new Date(
-                        activeCall
-                            .acceptedAt
-                    ).getTime();
+                    parseApiTimestamp(
+                        activeCall.acceptedAt
+                    );
+
+                // Không tính thời lượng khi timestamp không hợp lệ.
+                if (!Number.isFinite(acceptedAt)) {
+                    setDuration(0);
+                    return;
+                }
 
                 const seconds =
                     Math.floor(
@@ -157,10 +164,15 @@ const CurrentCallPanel = ({
         const updateRemaining =
             () => {
                 const expiresAt =
-                    new Date(
-                        outgoingCall
-                            .ringExpiresAt
-                    ).getTime();
+                    parseApiTimestamp(
+                        outgoingCall.ringExpiresAt
+                    );
+
+                // Không hiển thị NaN khi thời hạn từ API không hợp lệ.
+                if (!Number.isFinite(expiresAt)) {
+                    setRingRemaining(0);
+                    return;
+                }
 
                 const remaining =
                     Math.ceil(
@@ -316,84 +328,83 @@ const CurrentCallPanel = ({
         CLOSED:
             "Kết nối âm thanh đã đóng",
     }[connectionState]
-    || "Đang thiết lập âm thanh";
+        || "Đang thiết lập âm thanh";
 
-const handleEnd =
-    async () => {
-        if (
-            ending
-            || callActionLoading
-        ) {
-            return;
-        }
+    const handleEnd =
+        async () => {
+            if (
+                ending
+                || callActionLoading
+            ) {
+                return;
+            }
 
-        if (!call?.callSessionId) {
-            console.error(
-                "[CALL PANEL] Thiếu callSessionId:",
-                call
-            );
+            if (!call?.callSessionId) {
+                console.error(
+                    "[CALL PANEL] Thiếu callSessionId:",
+                    call
+                );
 
-            return;
-        }
+                return;
+            }
 
-        try {
-            setEnding(true);
+            try {
+                setEnding(true);
 
-            console.log(
-                "[CALL PANEL] Thao tác tắt:",
-                {
-                    callSessionId:
-                        call.callSessionId,
+                console.log(
+                    "[CALL PANEL] Thao tác tắt:",
+                    {
+                        callSessionId:
+                            call.callSessionId,
 
-                    status:
-                        callStatus,
+                        status:
+                            callStatus,
 
-                    hasOutgoingCall:
-                        Boolean(
-                            outgoingCall
-                        ),
+                        hasOutgoingCall:
+                            Boolean(
+                                outgoingCall
+                            ),
 
-                    hasActiveCall:
-                        Boolean(
-                            activeCall
-                        ),
+                        hasActiveCall:
+                            Boolean(
+                                activeCall
+                            ),
+                    }
+                );
+
+                if (isRinging) {
+                    await Promise.resolve(
+                        cancelCall()
+                    );
+
+                    return;
                 }
-            );
 
-            if (isRinging) {
-                await Promise.resolve(
-                    cancelCall()
-                );
+                if (isAccepted) {
+                    await Promise.resolve(
+                        endCall()
+                    );
 
-                return;
-            }
+                    return;
+                }
 
-            if (isAccepted) {
-                await Promise.resolve(
-                    endCall()
-                );
-
-                return;
-            }
-
-            throw new Error(
-                `Không thể tắt cuộc gọi ở trạng thái ${
-                    callStatus
+                throw new Error(
+                    `Không thể tắt cuộc gọi ở trạng thái ${callStatus
                     || "không xác định"
-                }`
-            );
-        } catch (error) {
-            console.error(
-                "[CALL PANEL] Tắt cuộc gọi thất bại:",
-                error
-            );
-        } finally {
-            setEnding(false);
-        }
-    };
+                    }`
+                );
+            } catch (error) {
+                console.error(
+                    "[CALL PANEL] Tắt cuộc gọi thất bại:",
+                    error
+                );
+            } finally {
+                setEnding(false);
+            }
+        };
 
     return (
-        <div 
+        <div
             style={{ backgroundColor: "#CBD9E6" }}
             className="
                 fixed bottom-5 right-5
@@ -420,7 +431,7 @@ const handleEnd =
                         "
                     />
                 ) : (
-                    <div 
+                    <div
                         style={{ backgroundColor: "#2C3E46" }}
                         className="
                             flex h-12 w-12
@@ -458,7 +469,7 @@ const handleEnd =
                     </p>
                 </div>
 
-                <div 
+                <div
                     style={{ backgroundColor: "#2C3E46" }}
                     className="
                         flex h-9 w-9
@@ -524,13 +535,13 @@ const handleEnd =
             {audioBlocked
                 && activeCall
                 && (
-                <button
-                    type="button"
-                    onClick={
-                        playRemoteAudio
-                    }
-                    style={{ backgroundColor: "#2C3E46" }}
-                    className="
+                    <button
+                        type="button"
+                        onClick={
+                            playRemoteAudio
+                        }
+                        style={{ backgroundColor: "#2C3E46" }}
+                        className="
                         mt-4 flex w-full
                         items-center justify-center
                         gap-2 rounded-xl
@@ -539,12 +550,12 @@ const handleEnd =
                         transition
                         hover:opacity-90
                     "
-                >
-                    <Volume2 size={17} />
+                    >
+                        <Volume2 size={17} />
 
-                    Bật âm thanh
-                </button>
-            )}
+                        Bật âm thanh
+                    </button>
+                )}
 
             {activeCall && (
                 <div className="
@@ -567,10 +578,9 @@ const handleEnd =
                             rounded-xl py-2.5
                             text-sm font-bold
                             transition
-                            ${
-                                isMuted
-                                    ? "bg-amber-600 hover:bg-amber-700 text-white"
-                                    : "text-white hover:opacity-90"
+                            ${isMuted
+                                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                                : "text-white hover:opacity-90"
                             }
                         `}
                     >
@@ -627,7 +637,7 @@ const handleEnd =
                     onClick={
                         handleEnd
                     }
-                     disabled={
+                    disabled={
                         ending
                         || callActionLoading
                     }

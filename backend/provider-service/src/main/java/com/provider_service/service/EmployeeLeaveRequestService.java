@@ -3,15 +3,15 @@ package com.provider_service.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.List;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.provider_service.client.AuthClient;
-import com.provider_service.dto.AuthUserInfoDTO;
+import com.provider_service.config.BusinessTime;
 import com.provider_service.dto.CreateEmployeeLeaveRequestDTO;
 import com.provider_service.dto.EmployeeLeaveRequestResponseDTO;
 import com.provider_service.dto.ReviewEmployeeLeaveRequestDTO;
@@ -33,9 +33,10 @@ public class EmployeeLeaveRequestService {
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
     private final LeaveNotificationService leaveNotificationService;
+    private final BusinessTime businessTime;
 
     // =========================================================
-    // 1. NHÂN VIÊN GỬI YÊU CẦU NGHỈ
+    // NHÂN VIÊN GỬI YÊU CẦU NGHỈ
     // =========================================================
     @Transactional
     public EmployeeLeaveRequestResponseDTO createLeaveRequest(
@@ -44,9 +45,8 @@ public class EmployeeLeaveRequestService {
 
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
         validateBasicRequest(request);
 
@@ -77,7 +77,7 @@ public class EmployeeLeaveRequestService {
                         "Ngày kết thúc không được trước ngày bắt đầu");
             }
 
-            if (!startDate.isAfter(LocalDate.now())) {
+            if (!startDate.isAfter(businessTime.today())) {
                 throw new RuntimeException(
                         "Yêu cầu nghỉ cả ngày phải bắt đầu từ ngày mai trở đi");
             }
@@ -118,7 +118,7 @@ public class EmployeeLeaveRequestService {
                         "Giờ kết thúc phải sau giờ bắt đầu");
             }
 
-            if (startDateTime.isBefore(LocalDateTime.now())) {
+            if (startDateTime.isBefore(businessTime.now())) {
                 throw new RuntimeException(
                         "Thời gian bắt đầu nghỉ không được trước thời điểm hiện tại");
             }
@@ -131,11 +131,10 @@ public class EmployeeLeaveRequestService {
         // =====================================================
         // KIỂM TRA YÊU CẦU NGHỈ BỊ TRÙNG
         // =====================================================
-        boolean overlapping =
-                leaveRequestRepository.existsOverlappingLeaveRequest(
-                        employee.getEmployeeId(),
-                        startDateTime,
-                        endDateTime);
+        boolean overlapping = leaveRequestRepository.existsOverlappingLeaveRequest(
+                employee.getEmployeeId(),
+                startDateTime,
+                endDateTime);
 
         if (overlapping) {
             throw new RuntimeException(
@@ -145,18 +144,16 @@ public class EmployeeLeaveRequestService {
         // =====================================================
         // TẠO ĐƠN
         // =====================================================
-        EmployeeLeaveRequest leaveRequest =
-                EmployeeLeaveRequest.builder()
-                        .employee(employee)
-                        .leaveType(leaveType)
-                        .startDateTime(startDateTime)
-                        .endDateTime(endDateTime)
-                        .reason(request.getReason().trim())
-                        .status("PENDING")
-                        .build();
+        EmployeeLeaveRequest leaveRequest = EmployeeLeaveRequest.builder()
+                .employee(employee)
+                .leaveType(leaveType)
+                .startDateTime(startDateTime)
+                .endDateTime(endDateTime)
+                .reason(request.getReason().trim())
+                .status("PENDING")
+                .build();
 
-        EmployeeLeaveRequest saved =
-                leaveRequestRepository.save(leaveRequest);
+        EmployeeLeaveRequest saved = leaveRequestRepository.save(leaveRequest);
 
         leaveNotificationService.notifyProviderNewRequest(saved);
 
@@ -164,16 +161,15 @@ public class EmployeeLeaveRequestService {
     }
 
     // =========================================================
-    // 2. NHÂN VIÊN XEM CÁC ĐƠN NGHỈ CỦA MÌNH
+    // NHÂN VIÊN XEM CÁC ĐƠN NGHỈ CỦA MÌNH
     // =========================================================
     public List<EmployeeLeaveRequestResponseDTO> getMyLeaveRequests(
             Long userId) {
 
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
         Map<Long, String> avatarCache = new HashMap<>();
 
@@ -186,57 +182,53 @@ public class EmployeeLeaveRequestService {
     }
 
     // =========================================================
-    // 3. NHÂN VIÊN HỦY YÊU CẦU NGHỈ
+    // NHÂN VIÊN HỦY YÊU CẦU NGHỈ
     // =========================================================
     @Transactional
-        public EmployeeLeaveRequestResponseDTO cancelLeaveRequest(
-                Long userId,
-                Long leaveRequestId) {
+    public EmployeeLeaveRequestResponseDTO cancelLeaveRequest(
+            Long userId,
+            Long leaveRequestId) {
 
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
         EmployeeLeaveRequest leaveRequest = leaveRequestRepository
                 .findById(leaveRequestId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Không tìm thấy yêu cầu nghỉ"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy yêu cầu nghỉ"));
 
         if (!leaveRequest.getEmployee()
                 .getEmployeeId()
                 .equals(employee.getEmployeeId())) {
 
-                throw new RuntimeException(
-                        "Bạn không có quyền hủy yêu cầu nghỉ này");
+            throw new RuntimeException(
+                    "Bạn không có quyền hủy yêu cầu nghỉ này");
         }
 
         if (!"PENDING".equals(leaveRequest.getStatus())) {
-                throw new RuntimeException(
-                        "Chỉ có thể hủy yêu cầu đang chờ duyệt");
+            throw new RuntimeException(
+                    "Chỉ có thể hủy yêu cầu đang chờ duyệt");
         }
 
         leaveRequest.setStatus("CANCELLED");
 
-        EmployeeLeaveRequest saved =
-                leaveRequestRepository.save(leaveRequest);
+        EmployeeLeaveRequest saved = leaveRequestRepository.save(leaveRequest);
 
         return toResponseDTO(saved);
     }
 
     // =========================================================
-    // 3. PROVIDER XEM DANH SÁCH YÊU CẦU NGHỈ
+    // PROVIDER XEM DANH SÁCH YÊU CẦU NGHỈ
     // =========================================================
     public List<EmployeeLeaveRequestResponseDTO> getProviderLeaveRequests(
             Long providerUserId) {
 
         ProviderProfile provider = providerProfileRepository
                 .findByUserId(providerUserId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Không tìm thấy hồ sơ nhà cung cấp"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy hồ sơ nhà cung cấp"));
 
         Map<Long, String> avatarCache = new HashMap<>();
 
@@ -249,7 +241,7 @@ public class EmployeeLeaveRequestService {
     }
 
     // =========================================================
-    // 4. PROVIDER DUYỆT / TỪ CHỐI
+    // PROVIDER DUYỆT / TỪ CHỐI
     // =========================================================
     @Transactional
     public EmployeeLeaveRequestResponseDTO reviewLeaveRequest(
@@ -259,21 +251,17 @@ public class EmployeeLeaveRequestService {
 
         ProviderProfile provider = providerProfileRepository
                 .findByUserId(providerUserId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Không tìm thấy hồ sơ nhà cung cấp"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy hồ sơ nhà cung cấp"));
 
-        EmployeeLeaveRequest leaveRequest =
-                leaveRequestRepository.findById(leaveRequestId)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Không tìm thấy yêu cầu nghỉ"));
+        EmployeeLeaveRequest leaveRequest = leaveRequestRepository.findById(leaveRequestId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy yêu cầu nghỉ"));
 
         // Không cho provider khác duyệt đơn
-        Long requestProviderId =
-                leaveRequest.getEmployee()
-                        .getProvider()
-                        .getProfileId();
+        Long requestProviderId = leaveRequest.getEmployee()
+                .getProvider()
+                .getProfileId();
 
         if (!provider.getProfileId()
                 .equals(requestProviderId)) {
@@ -289,7 +277,7 @@ public class EmployeeLeaveRequestService {
         }
 
         if (leaveRequest.getEndDateTime()
-                .isBefore(LocalDateTime.now())) {
+                .isBefore(businessTime.now())) {
 
             throw new RuntimeException(
                     "Yêu cầu nghỉ đã hết thời gian hiệu lực");
@@ -301,10 +289,9 @@ public class EmployeeLeaveRequestService {
                     "Vui lòng chọn trạng thái xử lý");
         }
 
-        String newStatus =
-                request.getStatus()
-                        .trim()
-                        .toUpperCase();
+        String newStatus = request.getStatus()
+                .trim()
+                .toUpperCase();
 
         if (!"APPROVED".equals(newStatus)
                 && !"REJECTED".equals(newStatus)) {
@@ -317,11 +304,11 @@ public class EmployeeLeaveRequestService {
         leaveRequest.setReviewNote(
                 request.getReviewNote());
 
+        // Thời điểm xét duyệt.
         leaveRequest.setReviewedAt(
                 LocalDateTime.now());
 
-        EmployeeLeaveRequest saved =
-                leaveRequestRepository.save(leaveRequest);
+        EmployeeLeaveRequest saved = leaveRequestRepository.save(leaveRequest);
 
         leaveNotificationService.notifyEmployeeReviewed(saved);
 
@@ -370,8 +357,7 @@ public class EmployeeLeaveRequestService {
             EmployeeLeaveRequest leaveRequest,
             Map<Long, String> avatarCache) {
 
-        ProviderEmployee employee =
-                leaveRequest.getEmployee();
+        ProviderEmployee employee = leaveRequest.getEmployee();
 
         String avatarUrl = employee.getAvatarUrl();
 

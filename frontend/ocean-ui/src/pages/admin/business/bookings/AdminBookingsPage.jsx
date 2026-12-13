@@ -1,3 +1,4 @@
+import { formatBookingScheduledTime } from "../../../../utils/dateTime";
 import { useEffect, useState } from "react";
 
 import { ChevronRight, Search } from "lucide-react";
@@ -39,16 +40,7 @@ const TONES = {
 const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString("vi-VN")}đ`;
 
-const formatDateTime = (value) => {
-    if (!value) return "—";
-    return new Date(value).toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
-};
+const formatDateTime = (value, bookingType) => formatBookingScheduledTime(value, bookingType);
 
 const StatusBadge = ({ status }) => {
     const config = BOOKING_STATUS[status] || {
@@ -304,7 +296,7 @@ const AdminBookingsPage = () => {
                                             </td>
 
                                             <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">
-                                                {formatDateTime(b.scheduledTime)}
+                                                {formatDateTime(b.scheduledTime, b.bookingType)}
                                             </td>
 
                                             <td className="px-4 py-3.5">

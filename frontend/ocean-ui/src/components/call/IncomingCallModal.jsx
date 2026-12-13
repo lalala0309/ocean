@@ -1,3 +1,5 @@
+import { parseApiTimestamp } from "../../utils/dateTime";
+
 import {
     useEffect,
     useMemo,
@@ -73,10 +75,15 @@ const IncomingCallModal = ({
         const updateRemaining =
             () => {
                 const expiresAt =
-                    new Date(
-                        incomingCall
-                            .ringExpiresAt
-                    ).getTime();
+                    parseApiTimestamp(
+                        incomingCall.ringExpiresAt
+                    );
+
+                // Không hiển thị NaN khi thời hạn từ API không hợp lệ.
+                if (!Number.isFinite(expiresAt)) {
+                    setRemainingSeconds(0);
+                    return;
+                }
 
                 const remaining =
                     Math.ceil(
@@ -276,16 +283,16 @@ const IncomingCallModal = ({
                 {connectionState
                     === "PREPARING"
                     && (
-                    <p className="
+                        <p className="
                         mt-3 rounded-lg
                         bg-blue-50
                         px-3 py-2
                         text-xs font-medium
                         text-blue-600
                     ">
-                        Đang chuẩn bị microphone...
-                    </p>
-                )}
+                            Đang chuẩn bị microphone...
+                        </p>
+                    )}
 
                 {callError && (
                     <p className="

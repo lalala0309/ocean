@@ -1,41 +1,64 @@
 import {
+    formatPaymentDateTime,
+    parsePaymentTimestamp,
+} from "../../utils/paymentTime";
+
+import {
+    BOOKING_SCHEDULE_OFFSET,
+    DISPLAY_TIME_ZONE,
+    formatApiDate,
+    formatApiDateTime,
+    formatBookingScheduledParts,
+    parseApiDateTime,
+    parseApiTimestamp,
+    parseBookingScheduledTime,
+} from "../../utils/dateTime";
+
+import {
     AlertCircle,
     ArrowLeft,
     CalendarDays,
-    Clock3,
-    Layers3,
-    MapPin,
-    Zap,
-    WalletCards,
+    Check,
     CheckCircle2,
     ChevronDown,
     ChevronRight,
+    Clock3,
     CreditCard,
     FileText,
+    Images,
+    Layers3,
+    MapPin,
     MessageSquare,
     RefreshCw,
     Search,
     SlidersHorizontal,
     Star,
+    WalletCards,
     X,
-    Check,
-    Images,
+    Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import {
-    createReview,
-    getMyReviewByBookingId,
-    getReviewEligibility,
-    getReviewRemainingMs,
-    formatReviewRemaining,
-} from "../../api/ReviewApi";
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { useNavigate } from "react-router-dom";
 import {
     cancelBooking,
     confirmCompletion,
     getCustomerBookings,
     getInstantAvailability,
+    getPaymentByBookingId,
 } from "../../api/BookingApi";
+import {
+    createReview,
+    formatReviewRemaining,
+    getMyReviewByBookingId,
+    getReviewEligibility,
+    getReviewRemainingMs,
+} from "../../api/ReviewApi";
 import {
     getPackagesByService,
     getServiceById,
@@ -78,7 +101,7 @@ const ACTION_BUTTON_DANGER =
     `${ACTION_BUTTON_BASE} border-[#F2D5D8] bg-[#FFF5F5] ` +
     "text-[#B45359] hover:border-[#E6A9AF] hover:bg-[#FDEBEC]";
 
-    // =====================================================
+// =====================================================
 // THỜI GIAN CẬP NHẬT ĐƠN GẦN NHẤT
 // =====================================================
 
@@ -92,7 +115,7 @@ const getBookingUpdatedTime = (booking) => {
     for (const value of dates) {
         if (!value) continue;
 
-        const timestamp = new Date(value).getTime();
+        const timestamp = parseApiTimestamp(value);
 
         if (Number.isFinite(timestamp)) {
             return timestamp;
@@ -146,7 +169,18 @@ const normalizeStatus = (rawStatus = "") => {
     }
 };
 
-const getStatusConfig = (status) => {
+const getStatusConfig = (status, rawStatus = "") => {
+    const actualStatus = String(rawStatus || "").toUpperCase();
+
+    // Đơn đã được xác nhận nhưng chưa bắt đầu di chuyển.
+    if (["CONFIRMED", "ASSIGNED"].includes(actualStatus)) {
+        return {
+            label: "Đã xác nhận",
+            bg: "bg-slate-100 text-slate-700 border-slate-200",
+            dotBg: "bg-sky-500",
+        };
+    }
+
     switch (status) {
         case "pending_payment":
             return {
@@ -423,45 +457,11 @@ async function fetchBookingRefundDetail(
 // ĐỊNH DẠNG NGÀY GIỜ
 // =========================================================
 
-const formatBookingDateTime = (value) => {
-    if (!value) return "—";
+const formatBookingDateTime = (value) => formatApiDateTime(value);
 
-    const date = new Date(
-        String(value).replace(" ", "T")
-    );
-
-    if (Number.isNaN(date.getTime())) {
-        return "—";
-    }
-
-    return date.toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour12: false,
-    });
-};
-
-const formatScheduledTime = (isoString) => {
-    if (!isoString) return { date: "—", time: "—" };
-
-    const d = new Date(isoString);
-
-    return {
-        date: d.toLocaleDateString("vi-VN", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-        }),
-        time: d.toLocaleTimeString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-        }),
-    };
-};
+// Hiển thị ngày giờ hẹn theo loại đơn dịch vụ.
+const formatScheduledTime = (isoString, bookingType) =>
+    formatBookingScheduledParts(isoString, bookingType);
 
 const formatVND = (amount) =>
     amount != null ? Number(amount).toLocaleString("vi-VN") + "đ" : "—";
@@ -513,6 +513,7 @@ const canCancelBooking = (booking) => {
     ).toUpperCase();
 
     return [
+        "PENDING_PAYMENT",
         "PENDING",
         "CONFIRMED",
         "ON_THE_WAY",
@@ -556,7 +557,7 @@ const canComplain = (booking, now = Date.now()) => {
     }
 
     const completedTime =
-        new Date(booking.completedAt).getTime();
+        parseApiTimestamp(booking.completedAt);
 
     if (!Number.isFinite(completedTime)) {
         return false;
@@ -722,11 +723,9 @@ const getReviewInfo = (
     };
 };
 
-const formatReviewDate = (value) => {
-    if (!value) return "";
-    const date = new Date(String(value).replace(" ", "T"));
-    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("vi-VN");
-};
+// Hiển thị ngày đánh giá theo múi giờ nghiệp vụ.
+const formatReviewDate = (value) =>
+    parseApiDateTime(value) ? formatApiDate(value) : "";
 
 function CompactStars({ rating, onChange, size = 13 }) {
     return (
@@ -757,7 +756,11 @@ function BookingCardContent({
     refundDetail = null,
 }) {
     const status = normalizeStatus(booking.status);
-    const cfg = getStatusConfig(status);
+
+    const cfg = getStatusConfig(
+        status,
+        booking.status
+    );
     const priceInfo = getBookingPriceInfo(booking);
 
     const isScheduled =
@@ -765,7 +768,8 @@ function BookingCardContent({
             .toUpperCase() === "SCHEDULED";
 
     const { date, time } = formatScheduledTime(
-        booking.scheduledTime
+        booking.scheduledTime,
+        booking.bookingType
     );
 
     return (
@@ -801,7 +805,7 @@ function BookingCardContent({
                         group-hover:border-[#8CA7D0]
                     ">
                         {booking.providerAvatar ||
-                        booking.providerAvatarUrl ? (
+                            booking.providerAvatarUrl ? (
                             <img
                                 src={resolveApiUrl(
                                     booking.providerAvatar ||
@@ -850,14 +854,13 @@ function BookingCardContent({
                     {showStatus ? (
                         <span className={`
                             text-[11px] font-bold
-                            ${
-                                ["cancelled", "boom"].includes(status)
-                                    ? "text-[#DC2626]"
-                                    : status === "completed"
-                                        ? "text-[#059669]"
-                                        : ["pending", "pending_payment"].includes(status)
-                                            ? "text-[#D97706]"
-                                            : "text-[#2563EB]"
+                            ${["cancelled", "boom"].includes(status)
+                                ? "text-[#DC2626]"
+                                : status === "completed"
+                                    ? "text-[#059669]"
+                                    : ["pending", "pending_payment"].includes(status)
+                                        ? "text-[#D97706]"
+                                        : "text-[#2563EB]"
                             }
                         `}>
                             {cfg.label}
@@ -928,10 +931,10 @@ function BookingCardContent({
                             truncate text-[10px]
                             text-[#8A98AC]
                         ">
-                            · {new Date(
-                                booking.createdAt ||
-                                booking.scheduledTime
-                            ).toLocaleDateString("vi-VN")}
+                            · {(booking.createdAt
+                                ? parseApiDateTime(booking.createdAt)
+                                : parseBookingScheduledTime(booking.scheduledTime, booking.bookingType)
+                            )?.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE }) || "—"}
                         </span>
                     </div>
 
@@ -1212,11 +1215,11 @@ function ReviewBookingCard({
                                     expanded
                                         ? undefined
                                         : {
-                                              display: "-webkit-box",
-                                              WebkitLineClamp: 2,
-                                              WebkitBoxOrient: "vertical",
-                                              overflow: "hidden",
-                                          }
+                                            display: "-webkit-box",
+                                            WebkitLineClamp: 2,
+                                            WebkitBoxOrient: "vertical",
+                                            overflow: "hidden",
+                                        }
                                 }
                             >
                                 {review.content}
@@ -1248,7 +1251,7 @@ function ReviewBookingCard({
                             )}
                         </div>
                     )}
- 
+
                     {/* Ảnh đánh giá: xổ ảnh nhỏ 40 x 40 px khi cần */}
                     {imageCount > 0 && (
                         <div className="mt-1.5 shrink-0">
@@ -1395,11 +1398,10 @@ function ReviewBookingCard({
                         className={`
                             inline-flex min-w-0 items-center gap-1
                             text-[10px] font-medium
-                            ${
-                                review.remainingMs !== null &&
+                            ${review.remainingMs !== null &&
                                 review.remainingMs <= 24 * 60 * 60 * 1000
-                                    ? "text-amber-600"
-                                    : "text-[#718198]"
+                                ? "text-amber-600"
+                                : "text-[#718198]"
                             }
                         `}
                     >
@@ -1967,10 +1969,9 @@ function ReviewModal({
                                         className={`
                                             transition-colors
                                             duration-150
-                                            ${
-                                                star <= displayRating
-                                                    ? "fill-amber-400 text-amber-400"
-                                                    : "fill-transparent text-[#CBD5E1]"
+                                            ${star <= displayRating
+                                                ? "fill-amber-400 text-amber-400"
+                                                : "fill-transparent text-[#CBD5E1]"
                                             }
                                         `}
                                     />
@@ -2087,10 +2088,9 @@ function ReviewModal({
                             bg-[#F8FAFD]
                             px-3 py-3
                             transition-colors duration-150
-                            ${
-                                submitting
-                                    ? "cursor-not-allowed opacity-60"
-                                    : "cursor-pointer hover:border-[#8CA7D0] hover:bg-[#EDF3FB]"
+                            ${submitting
+                                ? "cursor-not-allowed opacity-60"
+                                : "cursor-pointer hover:border-[#8CA7D0] hover:bg-[#EDF3FB]"
                             }
                         `}>
                             <Images
@@ -2273,7 +2273,179 @@ function ReviewModal({
         </div>
     );
 }
+
+// =====================================================
+// ĐẾM NGƯỢC THỜI GIAN THANH TOÁN
+// =====================================================
+
+function PaymentCountdown({
+    bookingId,
+    onExpired,
+}) {
+    const [expiredAt, setExpiredAt] = useState(null);
+    const [now, setNow] = useState(Date.now);
+    const [failed, setFailed] = useState(false);
+
+    const notifiedRef = useRef(false);
+    const onExpiredRef = useRef(onExpired);
+
+    useEffect(() => {
+        onExpiredRef.current = onExpired;
+    }, [onExpired]);
+
+    // Lấy thời hạn thanh toán thực tế từ Backend.
+    useEffect(() => {
+        let active = true;
+
+        notifiedRef.current = false;
+
+        setExpiredAt(null);
+        setFailed(false);
+        setNow(Date.now());
+
+        const loadPayment = async () => {
+            try {
+                const payment =
+                    await getPaymentByBookingId(bookingId);
+
+                if (!active) return;
+
+                const status = String(
+                    payment?.status || ""
+                ).toUpperCase();
+
+                if (status !== "PENDING") {
+                    setFailed(true);
+
+                    if (!notifiedRef.current) {
+                        notifiedRef.current = true;
+                        onExpiredRef.current?.();
+                    }
+
+                    return;
+                }
+
+                const deadline = parsePaymentTimestamp(payment?.expiredAt);
+
+                if (!Number.isFinite(deadline)) {
+                    throw new Error(
+                        "Thời hạn thanh toán không hợp lệ."
+                    );
+                }
+
+                setExpiredAt(deadline);
+                setNow(Date.now());
+
+            } catch (error) {
+                if (!active) return;
+
+                setFailed(true);
+
+                console.error(
+                    "LOAD PAYMENT DEADLINE ERROR:",
+                    error
+                );
+            }
+        };
+
+        void loadPayment();
+
+        return () => {
+            active = false;
+        };
+    }, [bookingId]);
+
+    // Chỉ cập nhật đồng hồ trên Frontend.
+    useEffect(() => {
+        if (expiredAt === null) return;
+
+        const timer = window.setInterval(() => {
+            setNow(Date.now());
+        }, 1000);
+
+        return () => {
+            window.clearInterval(timer);
+        };
+    }, [expiredAt]);
+
+    const remaining =
+        expiredAt === null
+            ? null
+            : Math.max(
+                0,
+                Math.ceil((expiredAt - now) / 1000)
+            );
+
+    // Tải lại trạng thái đơn khi hết hạn.
+    useEffect(() => {
+        if (
+            remaining !== 0 ||
+            notifiedRef.current
+        ) {
+            return;
+        }
+
+        notifiedRef.current = true;
+
+        onExpiredRef.current?.();
+    }, [remaining]);
+
+    const urgent =
+        remaining !== null &&
+        remaining <= 60;
+
+    const countdown =
+        remaining === null
+            ? "--:--"
+            : `${String(
+                Math.floor(remaining / 60)
+            ).padStart(2, "0")}:${String(
+                remaining % 60
+            ).padStart(2, "0")}`;
+
+    return (
+        <div
+            className={`
+                mr-auto inline-flex shrink-0
+                items-center gap-1.5
+                text-[11px] font-medium
+                ${urgent
+                    ? "text-red-600"
+                    : "text-amber-600"}
+            `}
+        >
+            <Clock3
+                size={14}
+                strokeWidth={1.9}
+            />
+
+            {failed ? (
+                <span className="text-slate-400">
+                    Chưa cập nhật thời hạn
+                </span>
+            ) : remaining === 0 ? (
+                <span className="font-semibold">
+                    Đã hết thời gian
+                </span>
+            ) : (
+                <>
+                    <span>Còn</span>
+
+                    <span className="
+                        font-bold tabular-nums
+                    ">
+                        {countdown}
+                    </span>
+                </>
+            )}
+        </div>
+    );
+}
+
 const HISTORY_BATCH = 12;
+
+// Thời gian tự động cập nhật danh sách đơn.
+const BOOKING_REFRESH_INTERVAL = 10000;
 
 function HistoryLoadMore({ onClick }) {
     return (
@@ -2401,69 +2573,91 @@ function BookingHistoryContent() {
     const [selectedComplaintBooking, setSelectedComplaintBooking] = useState(null);
 
     // =====================================================
-    // TẢI LỊCH SỬ — HỦY REQUEST CŨ KHI TẢI LẠI
+    // TẢI DANH SÁCH ĐƠN VÀ TỰ ĐỘNG CẬP NHẬT
     // =====================================================
 
-    const requestBookings = async () => {
-        if (!customerId) return;
+    const requestBookings = useCallback(
+        async ({ silent = false } = {}) => {
+            if (!customerId || !token) return;
 
-        bookingRequestRef.current?.abort();
-        const controller = new AbortController();
-        bookingRequestRef.current = controller;
-
-        try {
-            const data = await getCustomerBookings(customerId, {
-                signal: controller.signal,
-            });
-
-            if (controller.signal.aborted) return;
-
-            if (!Array.isArray(data)) {
-                throw new Error("Dữ liệu booking không hợp lệ.");
+            // Không gửi request ngầm khi đang có request khác.
+            if (silent && bookingRequestRef.current) {
+                return;
             }
 
-            setBookings(data);
-        } catch (error) {
-            if (!controller.signal.aborted) {
-                console.error("Load bookings error:", error);
-                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
-            }
-        } finally {
-            if (!controller.signal.aborted) {
-                setLoading(false);
-            }
-            if (bookingRequestRef.current === controller) {
-                bookingRequestRef.current = null;
-            }
-        }
-    };
+            // Yêu cầu tải chủ động được ưu tiên.
+            bookingRequestRef.current?.abort();
 
-    useEffect(() => {
-        if (!customerId) return;
+            const controller = new AbortController();
 
-        bookingRequestRef.current?.abort();
-        const controller = new AbortController();
-        bookingRequestRef.current = controller;
+            bookingRequestRef.current = controller;
 
-        getCustomerBookings(customerId, {
-            signal: controller.signal,
-        })
-            .then((data) => {
+            // Chỉ hiển thị loading khi tải chủ động.
+            if (!silent) {
+                setLoading(true);
+                setError("");
+            }
+
+            try {
+                const data = await getCustomerBookings(
+                    customerId,
+                    {
+                        signal: controller.signal,
+                    }
+                );
+
                 if (controller.signal.aborted) return;
 
                 if (!Array.isArray(data)) {
-                    throw new Error("Dữ liệu booking không hợp lệ.");
+                    throw new Error(
+                        "Dữ liệu booking không hợp lệ."
+                    );
                 }
 
-                setBookings(data);
-            })
-            .catch((error) => {
+                // Giữ nguyên dữ liệu cũ nếu không có thay đổi.
+                // Tránh tải lại thông tin đánh giá và hoàn tiền.
+                setBookings((previous) => {
+                    const previousSignature = JSON.stringify(
+                        [...previous].sort(
+                            (a, b) =>
+                                Number(a.bookingId) -
+                                Number(b.bookingId)
+                        )
+                    );
+
+                    const nextSignature = JSON.stringify(
+                        [...data].sort(
+                            (a, b) =>
+                                Number(a.bookingId) -
+                                Number(b.bookingId)
+                        )
+                    );
+
+                    if (previousSignature === nextSignature) {
+                        return previous;
+                    }
+
+                    return data;
+                });
+
+                setError("");
+
+            } catch (error) {
                 if (controller.signal.aborted) return;
 
-                console.error("Load bookings error:", error);
-                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
-            })
-            .finally(() => {
+                console.error(
+                    "Load bookings error:",
+                    error
+                );
+
+                // Lỗi cập nhật ngầm không làm mất danh sách hiện tại.
+                if (!silent) {
+                    setError(
+                        "Không thể tải dữ liệu. Vui lòng thử lại."
+                    );
+                }
+
+            } finally {
                 if (!controller.signal.aborted) {
                     setLoading(false);
                 }
@@ -2471,20 +2665,79 @@ function BookingHistoryContent() {
                 if (bookingRequestRef.current === controller) {
                     bookingRequestRef.current = null;
                 }
-            });
+            }
+        },
+        [customerId, token]
+    );
 
+    // =====================================================
+    // TẢI DỮ LIỆU VÀ POLLING ĐỊNH KỲ
+    // =====================================================
+
+    useEffect(() => {
+        if (!customerId || !token) return;
+
+        // Tải danh sách khi mở trang.
+        void requestBookings();
+
+        // Cập nhật ngầm khi trang đang được hiển thị.
+        const refreshBookings = () => {
+            if (document.hidden) return;
+
+            void requestBookings({
+                silent: true,
+            });
+        };
+
+        // Tự động cập nhật định kỳ.
+        const timer = window.setInterval(
+            refreshBookings,
+            BOOKING_REFRESH_INTERVAL
+        );
+
+        // Cập nhật khi người dùng quay lại cửa sổ.
+        window.addEventListener(
+            "focus",
+            refreshBookings
+        );
+
+        // Cập nhật khi người dùng quay lại tab trình duyệt.
+        document.addEventListener(
+            "visibilitychange",
+            refreshBookings
+        );
+
+        // Dọn dẹp khi rời trang hoặc thay đổi tài khoản.
         return () => {
-            controller.abort();
+            window.clearInterval(timer);
+
+            window.removeEventListener(
+                "focus",
+                refreshBookings
+            );
+
+            document.removeEventListener(
+                "visibilitychange",
+                refreshBookings
+            );
+
             bookingRequestRef.current?.abort();
             bookingRequestRef.current = null;
         };
-    }, [customerId, token]);
+    }, [
+        customerId,
+        token,
+        requestBookings,
+    ]);
+
+    // =====================================================
+    // TẢI LẠI SAU KHI THỰC HIỆN NGHIỆP VỤ
+    // =====================================================
 
     const loadBookings = async () => {
-        if (!customerId) return;
-        setLoading(true);
-        setError("");
-        await requestBookings();
+        await requestBookings({
+            silent: false,
+        });
     };
 
     const handleConfirmCompletion = async (bookingId) => {
@@ -2571,7 +2824,7 @@ function BookingHistoryContent() {
             if (
                 !service?.serviceId ||
                 Number(service.providerId) !==
-                    Number(booking.providerId)
+                Number(booking.providerId)
             ) {
                 throw new Error(
                     "Dịch vụ này không còn khả dụng."
@@ -2638,7 +2891,7 @@ function BookingHistoryContent() {
                 selectedPackage.endAt;
 
             const discountEndTime = discountEndRaw
-                ? new Date(discountEndRaw).getTime()
+                ? parseApiTimestamp(discountEndRaw, BOOKING_SCHEDULE_OFFSET)
                 : null;
 
             const isDiscountExpired =
@@ -2913,7 +3166,7 @@ function BookingHistoryContent() {
                                 if (
                                     !data ||
                                     String(data.userId) !==
-                                        String(customerId)
+                                    String(customerId)
                                 ) {
 
                                     return [
@@ -3043,150 +3296,150 @@ function BookingHistoryContent() {
     ]);
 
 
-// =====================================================
-// GỬI ĐÁNH GIÁ DỊCH VỤ
-// =====================================================
+    // =====================================================
+    // GỬI ĐÁNH GIÁ DỊCH VỤ
+    // =====================================================
 
-const submitBookingReview = async ({
-    booking,
-    rating,
-    comment = "",
-    images = [],
-}) => {
-    if (reviewSubmittingRef.current) {
-        return {
-            success: false,
-            message: "Đánh giá đang được gửi. Vui lòng chờ.",
-        };
-    }
-
-    if (!token || !user?.authId) {
-        return {
-            success: false,
-            message: "Vui lòng đăng nhập lại trước khi đánh giá.",
-        };
-    }
-
-    if (
-        !booking?.bookingId ||
-        normalizeStatus(booking.status) !== "completed"
-    ) {
-        return {
-            success: false,
-            message: "Đơn dịch vụ không đủ điều kiện đánh giá.",
-        };
-    }
-
-    if (
-        !Number.isInteger(rating) ||
-        rating < 1 ||
-        rating > 5
-    ) {
-        return {
-            success: false,
-            message: "Vui lòng chọn từ 1 đến 5 sao.",
-        };
-    }
-
-    // Kiểm tra thời hạn đánh giá hiện tại
-    const reviewInfo = getReviewInfo(
+    const submitBookingReview = async ({
         booking,
-        reviewResults,
-        Date.now()
-    );
-
-    if (reviewInfo.reviewExpired) {
-        return {
-            success: false,
-            message: "Đã hết thời hạn đánh giá dịch vụ.",
-        };
-    }
-
-    if (!reviewInfo.canReview) {
-        return {
-            success: false,
-            message: "Đơn dịch vụ không còn đủ điều kiện đánh giá.",
-        };
-    }
-
-    reviewSubmittingRef.current = true;
-
-    setSubmittingReview(true);
-
-    try {
-        // Kiểm tra lại điều kiện từ backend trước khi gửi
-        const eligibility = await getReviewEligibility(
-            token,
-            booking.bookingId
-        );
-
-        if (
-            eligibility?.reviewed === true ||
-            eligibility?.reviewExpired === true ||
-            eligibility?.canReview !== true
-        ) {
-            setReviewLookupVersion((v) => v + 1);
-
+        rating,
+        comment = "",
+        images = [],
+    }) => {
+        if (reviewSubmittingRef.current) {
             return {
                 success: false,
-                message: eligibility?.reviewed
-                    ? "Đơn dịch vụ đã được đánh giá."
-                    : eligibility?.reviewExpired
-                        ? "Đã hết thời hạn đánh giá."
-                        : "Đơn không còn đủ điều kiện đánh giá.",
+                message: "Đánh giá đang được gửi. Vui lòng chờ.",
             };
         }
 
-        const response = await createReview(token, {
-            bookingId: booking.bookingId,
-            rating,
-            comment: comment.trim(),
-            images,
-        });
-
-        // Cập nhật dữ liệu đánh giá
-        setReviewResults((previous) => ({
-            ...previous,
-            [String(booking.bookingId)]: {
-                state: "rated",
-                data: response,
-                justSubmitted: true,
-            },
-        }));
-
-        // Đóng modal nếu đang mở
-        setReviewModalBooking(null);
-        setReviewSubmitError("");
-
-        // Chuyển sang danh sách đã đánh giá
-        setActiveTab("reviews");
-        setReviewTab("rated");
-        setSelectedBooking(null);
-
-        return {
-            success: true,
-        };
-
-    } catch (error) {
-        console.error("CREATE REVIEW ERROR:", error);
-
-        if (error?.response?.status === 409) {
-            setReviewLookupVersion((v) => v + 1);
+        if (!token || !user?.authId) {
+            return {
+                success: false,
+                message: "Vui lòng đăng nhập lại trước khi đánh giá.",
+            };
         }
 
-        return {
-            success: false,
-            message:
-                error?.response?.data?.message ||
-                error?.response?.data?.detail ||
-                "Gửi đánh giá thất bại. Vui lòng thử lại.",
-        };
+        if (
+            !booking?.bookingId ||
+            normalizeStatus(booking.status) !== "completed"
+        ) {
+            return {
+                success: false,
+                message: "Đơn dịch vụ không đủ điều kiện đánh giá.",
+            };
+        }
 
-    } finally {
-        reviewSubmittingRef.current = false;
-        setSubmittingReview(false);
-    }
-};
+        if (
+            !Number.isInteger(rating) ||
+            rating < 1 ||
+            rating > 5
+        ) {
+            return {
+                success: false,
+                message: "Vui lòng chọn từ 1 đến 5 sao.",
+            };
+        }
+
+        // Kiểm tra thời hạn đánh giá hiện tại
+        const reviewInfo = getReviewInfo(
+            booking,
+            reviewResults,
+            Date.now()
+        );
+
+        if (reviewInfo.reviewExpired) {
+            return {
+                success: false,
+                message: "Đã hết thời hạn đánh giá dịch vụ.",
+            };
+        }
+
+        if (!reviewInfo.canReview) {
+            return {
+                success: false,
+                message: "Đơn dịch vụ không còn đủ điều kiện đánh giá.",
+            };
+        }
+
+        reviewSubmittingRef.current = true;
+
+        setSubmittingReview(true);
+
+        try {
+            // Kiểm tra lại điều kiện từ backend trước khi gửi
+            const eligibility = await getReviewEligibility(
+                token,
+                booking.bookingId
+            );
+
+            if (
+                eligibility?.reviewed === true ||
+                eligibility?.reviewExpired === true ||
+                eligibility?.canReview !== true
+            ) {
+                setReviewLookupVersion((v) => v + 1);
+
+                return {
+                    success: false,
+                    message: eligibility?.reviewed
+                        ? "Đơn dịch vụ đã được đánh giá."
+                        : eligibility?.reviewExpired
+                            ? "Đã hết thời hạn đánh giá."
+                            : "Đơn không còn đủ điều kiện đánh giá.",
+                };
+            }
+
+            const response = await createReview(token, {
+                bookingId: booking.bookingId,
+                rating,
+                comment: comment.trim(),
+                images,
+            });
+
+            // Cập nhật dữ liệu đánh giá
+            setReviewResults((previous) => ({
+                ...previous,
+                [String(booking.bookingId)]: {
+                    state: "rated",
+                    data: response,
+                    justSubmitted: true,
+                },
+            }));
+
+            // Đóng modal nếu đang mở
+            setReviewModalBooking(null);
+            setReviewSubmitError("");
+
+            // Chuyển sang danh sách đã đánh giá
+            setActiveTab("reviews");
+            setReviewTab("rated");
+            setSelectedBooking(null);
+
+            return {
+                success: true,
+            };
+
+        } catch (error) {
+            console.error("CREATE REVIEW ERROR:", error);
+
+            if (error?.response?.status === 409) {
+                setReviewLookupVersion((v) => v + 1);
+            }
+
+            return {
+                success: false,
+                message:
+                    error?.response?.data?.message ||
+                    error?.response?.data?.detail ||
+                    "Gửi đánh giá thất bại. Vui lòng thử lại.",
+            };
+
+        } finally {
+            reviewSubmittingRef.current = false;
+            setSubmittingReview(false);
+        }
+    };
 
 
     // =====================================================
@@ -3238,8 +3491,8 @@ const submitBookingReview = async ({
 
         setReviewInitialRating(
             Number.isInteger(rating) &&
-            rating >= 1 &&
-            rating <= 5
+                rating >= 1 &&
+                rating <= 5
                 ? rating
                 : 5
         );
@@ -3575,7 +3828,7 @@ const submitBookingReview = async ({
                                 { id: "all", label: "Tất cả" },
                                 { id: "pending_payment", label: "Chờ thanh toán" },
                                 { id: "pending", label: "Chờ xác nhận" },
-                                { id: "arriving", label: "Đang đến" },
+                                { id: "arriving", label: "Đã xác nhận / Đang đến" },
                                 { id: "inprogress", label: "Đang thực hiện" },
                                 { id: "completed", label: "Hoàn thành" },
                                 { id: "cancelled", label: "Đã hủy" },
@@ -3595,16 +3848,15 @@ const submitBookingReview = async ({
                                         border-b-[3px] px-1 pb-3 pt-2
                                         transition-all duration-200 ease-out
 
-                                        ${
-                                            activeTab === tab.id
-                                                ? `
+                                        ${activeTab === tab.id
+                                            ? `
                                                     -translate-y-[2px]
                                                     border-[#2F416D]
                                                     text-[12px] sm:text-[13px]
                                                     font-bold
                                                     text-[#2F416D]
                                                 `
-                                                : `
+                                            : `
                                                     translate-y-0
                                                     border-transparent
                                                     text-[12px] sm:text-[13px]
@@ -3619,10 +3871,9 @@ const submitBookingReview = async ({
 
                                     <span className={`
                                         tabular-nums transition-colors duration-200
-                                        ${
-                                            activeTab === tab.id
-                                                ? "font-semibold text-[#2F416D]"
-                                                : "font-normal text-[#8693A5]"
+                                        ${activeTab === tab.id
+                                            ? "font-semibold text-[#2F416D]"
+                                            : "font-normal text-[#8693A5]"
                                         }
                                     `}>
                                         {" "}({tabCounts[tab.id] || 0})
@@ -3634,7 +3885,7 @@ const submitBookingReview = async ({
                         {/* DROPDOWN LOẠI ĐẶT - GÓC PHẢI */}
                         <div
                             ref={typeMenuRef}
-                            className="relative z-50 w-[185px] shrink-0 pb-1"
+                            className="relative z-50 w-[150px] shrink-0 pb-1"
                         >
                             {/* NÚT CHÍNH */}
                             <button
@@ -3643,18 +3894,18 @@ const submitBookingReview = async ({
                                 aria-expanded={typeMenuOpen}
                                 aria-label="Lọc theo loại đặt dịch vụ"
                                 className="
-                                    flex h-[44px] w-full items-center
-                                    gap-2.5 rounded-[14px]
-                                    bg-[#2F416D] px-3.5
+                                    flex h-[36px] w-full items-center
+                                    gap-2 rounded-[10px]
+                                    bg-[#2F416D] px-3
                                     text-white
                                     shadow-[0_3px_8px_rgba(47,65,109,0.12)]
                                     transition-colors duration-200
                                     hover:bg-[#3C5182]
                                 "
                             >
-                                <SlidersHorizontal size={17} strokeWidth={1.9} />
+                                <SlidersHorizontal size={15} strokeWidth={1.9} />
 
-                                <span className="flex-1 text-left text-[13px] font-semibold">
+                                <span className="flex-1 text-left text-[12px] font-semibold">
                                     {activeType === "ALL"
                                         ? "Tất cả"
                                         : activeType === "INSTANT"
@@ -3730,8 +3981,8 @@ const submitBookingReview = async ({
 
                                                 <span
                                                     className={`flex-1 text-[13px] ${isActive
-                                                            ? "font-semibold"
-                                                            : "font-normal"
+                                                        ? "font-semibold"
+                                                        : "font-normal"
                                                         }`}
                                                 >
                                                     {label}
@@ -3756,7 +4007,7 @@ const submitBookingReview = async ({
             </div>
 
             {activeTab === "reviews" ? (
-                    <main className="
+                <main className="
                         mx-auto flex flex-col
                         w-full max-w-[1300px]
                         min-h-0 flex-1
@@ -3956,15 +4207,15 @@ const submitBookingReview = async ({
                                     key={booking.bookingId}
                                     className={`min-w-0 overflow-hidden rounded-[17px] border bg-white transition ${selected ? "border-[#2F416D] shadow-[0_0_0_1px_#2F416D]" : "border-[#DCE5F1] shadow-[0_4px_18px_rgba(47,65,109,0.045)] hover:border-[#A8B9D1]"}`}
                                 >
-                                <BookingCardContent
-                                    booking={booking}
-                                    onOpenBooking={setSelectedBooking}
-                                    onOpenProvider={handleOpenProvider}
-                                    showStatus={activeTab === "all"}
-                                    refundDetail={
-                                        refundResults[String(booking.bookingId)]?.data
-                                    }
-                                />
+                                    <BookingCardContent
+                                        booking={booking}
+                                        onOpenBooking={setSelectedBooking}
+                                        onOpenProvider={handleOpenProvider}
+                                        showStatus={activeTab === "all"}
+                                        refundDetail={
+                                            refundResults[String(booking.bookingId)]?.data
+                                        }
+                                    />
                                     {/* =============================================
                                         NÚT THAO TÁC ĐƠN DỊCH VỤ
                                         Luôn hiển thị khi đủ điều kiện
@@ -3981,6 +4232,19 @@ const submitBookingReview = async ({
                                             "
                                             onClick={(event) => event.stopPropagation()}
                                         >
+
+                                            {/* THỜI GIAN THANH TOÁN CÒN LẠI */}
+
+                                            {showPayment && (
+                                                <PaymentCountdown
+                                                    bookingId={booking.bookingId}
+                                                    onExpired={() =>
+                                                        requestBookings({
+                                                            silent: true,
+                                                        })
+                                                    }
+                                                />
+                                            )}
 
                                             {/* HỦY ĐƠN */}
 
@@ -4122,7 +4386,7 @@ const submitBookingReview = async ({
 
                                 refundResult={
                                     refundResults[
-                                        String(activeBooking.bookingId)
+                                    String(activeBooking.bookingId)
                                     ]
                                 }
 
@@ -4443,9 +4707,7 @@ function BookingRefundSummary({
                     <DetailInfoRow
                         label="Thời gian yêu cầu"
                         value={
-                            formatBookingDateTime(
-                                refund.createdAt
-                            )
+                            formatPaymentDateTime(refund.createdAt)
                         }
                     />
                 )}
@@ -4454,9 +4716,7 @@ function BookingRefundSummary({
                     <DetailInfoRow
                         label="Thời gian hoàn tiền"
                         value={
-                            formatBookingDateTime(
-                                refund.completedAt
-                            )
+                            formatPaymentDateTime(refund.completedAt)
                         }
                     />
                 )}
@@ -4568,7 +4828,8 @@ function BookingDetail({
     onViewComplaint,
 }) {
     const { date, time } = formatScheduledTime(
-        booking.scheduledTime
+        booking.scheduledTime,
+        booking.bookingType
     );
 
     const status = normalizeStatus(
@@ -4576,7 +4837,8 @@ function BookingDetail({
     );
 
     const statusCfg = getStatusConfig(
-        status
+        status,
+        booking.status
     );
 
     const paymentCfg = getPaymentStatusConfig(
@@ -4610,9 +4872,9 @@ function BookingDetail({
 
     const paymentMethod =
         paymentMethodLabels[
-            String(
-                booking.paymentMethod || ""
-            ).toUpperCase()
+        String(
+            booking.paymentMethod || ""
+        ).toUpperCase()
         ] || booking.paymentMethod;
 
     return (
@@ -4655,24 +4917,23 @@ function BookingDetail({
                         inline-flex shrink-0
                         items-center gap-1.5
                         text-[11px] font-semibold
-                        ${
-                            ["cancelled", "boom"]
-                                .includes(status)
-                                ? "text-rose-600"
-                                : status === "completed"
-                                    ? "text-emerald-600"
-                                    : [
-                                        "pending",
-                                        "pending_payment",
-                                      ].includes(status)
-                                        ? "text-amber-600"
-                                        : "text-blue-600"
+                        ${["cancelled", "boom"]
+                            .includes(status)
+                            ? "text-rose-600"
+                            : status === "completed"
+                                ? "text-emerald-600"
+                                : [
+                                    "pending",
+                                    "pending_payment",
+                                ].includes(status)
+                                    ? "text-amber-600"
+                                    : "text-blue-600"
                         }
                     `}>
                         <span className={`
                             h-1.5 w-1.5 rounded-full
                             ${statusCfg.dotBg}
-                        `}/>
+                        `} />
 
                         {statusCfg.label}
                     </span>
@@ -4763,18 +5024,18 @@ function BookingDetail({
                         ">
                             {(booking.providerAvatar ||
                                 booking.providerAvatarUrl) && (
-                                <img
-                                    src={resolveApiUrl(
-                                        booking.providerAvatar ||
-                                        booking.providerAvatarUrl
-                                    )}
-                                    alt="Nhà cung cấp"
-                                    className="
+                                    <img
+                                        src={resolveApiUrl(
+                                            booking.providerAvatar ||
+                                            booking.providerAvatarUrl
+                                        )}
+                                        alt="Nhà cung cấp"
+                                        className="
                                         h-4 w-4 shrink-0
                                         rounded-full object-cover
                                     "
-                                />
-                            )}
+                                    />
+                                )}
 
                             <span className="
                                 truncate text-[11px]
@@ -4933,34 +5194,34 @@ function BookingDetail({
 
                 {status === "cancelled" &&
                     booking.cancelReason && (
-                    <div className="
+                        <div className="
                         mt-1 rounded-xl
                         border border-[#E6EAF0]
                         bg-[#F8FAFC] p-3
                     ">
-                        <div className="
+                            <div className="
                             flex items-center gap-1.5
                             text-[11px] font-semibold
                             text-[#2F416D]
                         ">
-                            <AlertCircle
-                                size={14}
-                                className="text-[#718198]"
-                            />
+                                <AlertCircle
+                                    size={14}
+                                    className="text-[#718198]"
+                                />
 
-                            Lý do hủy đơn
-                        </div>
+                                Lý do hủy đơn
+                            </div>
 
-                        <p className="
+                            <p className="
                             mt-1 whitespace-pre-wrap
                             break-words text-[11px]
                             leading-[18px]
                             text-[#64748B]
                         ">
-                            {booking.cancelReason}
-                        </p>
-                    </div>
-                )}
+                                {booking.cancelReason}
+                            </p>
+                        </div>
+                    )}
 
                 {/* =====================================
                     THÔNG TIN HOÀN TIỀN

@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE } from "../../../../utils/dateTime";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -53,13 +54,13 @@ const unwrapResponse = (response) => {
 const formatDateTime = (value) => {
     if (!value) return "—";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) {
         return String(value);
     }
 
-    return date.toLocaleString("vi-VN", {
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
         hour: "2-digit",
         minute: "2-digit",
         day: "2-digit",

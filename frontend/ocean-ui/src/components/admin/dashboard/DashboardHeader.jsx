@@ -1,3 +1,4 @@
+import { formatApiDate } from "../../../utils/dateTime";
 
 import {
     CalendarDays,
@@ -5,11 +6,7 @@ import {
 } from "lucide-react";
 
 const formatToday = () => {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, "0");
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-
-    return `Hôm nay, ${dd}/${mm}/${now.getFullYear()}`;
+    return `Hôm nay, ${formatApiDate(Date.now())}`;
 };
 
 const DashboardHeader = ({

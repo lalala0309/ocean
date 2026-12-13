@@ -1,3 +1,9 @@
+import {
+    formatApiDate,
+    formatApiDateTime,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -17,48 +23,40 @@ import {
     X,
 } from "lucide-react";
 
-import useCustomerNotifications from "../../hooks/useCustomerNotifications";
 import { API_BASE_URL } from "../../api/apiClient";
+import useCustomerNotifications from "../../hooks/useCustomerNotifications";
 
 // =========================================================
 // HELPERS
 // =========================================================
 
+// Hiển thị thời điểm thông báo theo giờ Việt Nam.
 function formatTime(value) {
-    if (!value) return "";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "";
-
-    return date.toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    const formatted = formatApiDateTime(value);
+    return formatted === "—" ? "" : formatted;
 }
 
+// Phân nhóm thông báo theo ngày nghiệp vụ Việt Nam.
 function formatDate(value) {
-    if (!value) return "Thông báo khác";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "Thông báo khác";
-
-    return date.toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    const formatted = formatApiDate(value);
+    return formatted === "—" ? "Thông báo khác" : formatted;
 }
 
 function groupByDate(notifications) {
     const groups = new Map();
 
-    notifications.forEach((notification) => {
-        const date = formatDate(notification?.createdAt);
+    const sorted = [...notifications].sort((a, b) => {
+        const aTime = parseApiTimestamp(a?.eventOccurredAt || a?.createdAt);
+        const bTime = parseApiTimestamp(b?.eventOccurredAt || b?.createdAt);
+
+        return (Number.isFinite(bTime) ? bTime : 0) -
+            (Number.isFinite(aTime) ? aTime : 0);
+    });
+
+    sorted.forEach((notification) => {
+        const date = formatDate(
+            notification?.eventOccurredAt || notification?.createdAt
+        );
 
         if (!groups.has(date)) {
             groups.set(date, []);
@@ -121,7 +119,7 @@ function getCategory(notification) {
     if (type.includes("REVIEW")) return "REVIEW";
     if (type.includes("PAYROLL")) return "PAYROLL";
     if (type.includes("WALLET")) return "WALLET";
-   
+
     return "ORDER";
 }
 
@@ -210,10 +208,9 @@ function NotificationItem({ notification, onClick }) {
                 border-b-[1.5px] border-[#A8B8C9]
                 px-4 py-3 text-left
                 transition-colors last:border-b-0
-                ${
-                    isUnread
-                        ? "bg-[#E5F0FF] hover:bg-[#D9E9FF]"
-                        : "bg-white hover:bg-[#F9FAFC]"
+                ${isUnread
+                    ? "bg-[#E5F0FF] hover:bg-[#D9E9FF]"
+                    : "bg-white hover:bg-[#F9FAFC]"
                 }
             `}
         >
@@ -236,9 +233,8 @@ function NotificationItem({ notification, onClick }) {
 
                     <div className="flex items-start gap-1">
                         <h4
-                            className={`min-w-0 flex-1 text-[13px] leading-[19px] text-[#2F416D] ${
-                                isUnread ? "font-medium" : "font-normal"
-                            }`}
+                            className={`min-w-0 flex-1 text-[13px] leading-[19px] text-[#2F416D] ${isUnread ? "font-medium" : "font-normal"
+                                }`}
                         >
                             {notification?.title}
                         </h4>
@@ -274,7 +270,7 @@ function NotificationItem({ notification, onClick }) {
                         <span className="truncate">
                             {formatTime(
                                 notification?.eventOccurredAt ||
-                                    notification?.createdAt
+                                notification?.createdAt
                             )}
                         </span>
                     </div>
@@ -549,21 +545,19 @@ export default function NotificationBell({ ordersPath, leavePath, complaintPath,
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setFilter(tab.key)}
-                                className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                                    active
-                                        ? "border-[#2F416D] bg-[#2F416D] text-white"
-                                        : "border-[#E5EAF0] bg-white text-[#587C8D] hover:bg-[#F1F5F9]"
-                                }`}
+                                className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${active
+                                    ? "border-[#2F416D] bg-[#2F416D] text-white"
+                                    : "border-[#E5EAF0] bg-white text-[#587C8D] hover:bg-[#F1F5F9]"
+                                    }`}
                             >
                                 {tab.label}
 
                                 {unread > 0 && (
                                     <span
-                                        className={`rounded-full px-1.5 text-[9px] font-bold ${
-                                            active
-                                                ? "bg-white text-[#2F416D]"
-                                                : "bg-red-500 text-white"
-                                        }`}
+                                        className={`rounded-full px-1.5 text-[9px] font-bold ${active
+                                            ? "bg-white text-[#2F416D]"
+                                            : "bg-red-500 text-white"
+                                            }`}
                                     >
                                         {unread > 99 ? "99+" : unread}
                                     </span>
@@ -679,9 +673,8 @@ export default function NotificationBell({ ordersPath, leavePath, complaintPath,
                         : "Thông báo"
                 }
                 aria-expanded={open}
-                className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
-                    open ? "bg-white shadow-sm" : "hover:bg-white/60"
-                }`}
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${open ? "bg-white shadow-sm" : "hover:bg-white/60"
+                    }`}
             >
                 <Bell
                     size={20}

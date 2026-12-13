@@ -1,6 +1,3 @@
-
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
     Check,
     CheckCircle2,
@@ -10,6 +7,9 @@ import {
     RefreshCw,
     X,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { parsePaymentTimestamp } from "../../utils/paymentTime";
 
 import {
     getPaymentByBookingId,
@@ -26,15 +26,14 @@ const formatMoney = (value) =>
 const secondsLeft = (value) => {
     if (!value) return null;
 
-    const target = new Date(
-        String(value).replace(" ", "T")
-    ).getTime();
+    // Đọc thời hạn theo múi giờ của Payment Service, không theo giờ trình duyệt.
+    const target = parsePaymentTimestamp(value);
 
     return Number.isFinite(target)
         ? Math.max(
-              0,
-              Math.ceil((target - Date.now()) / 1000)
-          )
+            0,
+            Math.ceil((target - Date.now()) / 1000)
+        )
         : null;
 };
 
@@ -458,10 +457,9 @@ export default function PaymentQrModal({
                     rounded-[20px] bg-white
                     shadow-[0_20px_60px_rgba(15,23,42,0.28)]
                     transition duration-300
-                    ${
-                        success
-                            ? "scale-[0.985] blur-[2px] brightness-95"
-                            : ""
+                    ${success
+                        ? "scale-[0.985] blur-[2px] brightness-95"
+                        : ""
                     }
                 `}
             >

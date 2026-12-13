@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE, parseApiTimestamp } from "../../utils/dateTime";
 
 import {
     useCallback,
@@ -132,11 +133,11 @@ function extractImagePath(data) {
 function formatDate(value) {
     if (!value) return "-";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) return "-";
 
-    return date.toLocaleString("vi-VN");
+    return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE });
 }
 
 function getErrorMessage(error, fallback) {
@@ -334,7 +335,7 @@ function getNotificationTime(notification) {
 function toTimestamp(value) {
     if (!value) return null;
 
-    const time = new Date(value).getTime();
+    const time = parseApiTimestamp(value);
 
     return Number.isFinite(time) ? time : null;
 }

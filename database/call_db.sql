@@ -1,240 +1,393 @@
--- MySQL dump 10.13  Distrib 8.0.45, for Win64 (x86_64)
---
--- Host: localhost    Database: call_db
--- ------------------------------------------------------
--- Server version	8.0.45
+-- ============================================================
+-- OCEAN PLATFORM
+-- Database: call_db
+-- Service: CALL-SERVICE
+-- Character Set: utf8mb4
+-- Description: Clean database schema
+-- ============================================================
 
-/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
-/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
-/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
-/*!50503 SET NAMES utf8 */;
-/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
-/*!40103 SET TIME_ZONE='+00:00' */;
-/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
-/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
-/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
-/*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
+SET NAMES utf8mb4;
+SET TIME_ZONE = '+00:00';
 
---
--- Table structure for table `call_ice_candidates`
---
+SET @OLD_FOREIGN_KEY_CHECKS = @@FOREIGN_KEY_CHECKS;
+SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS `call_ice_candidates`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `call_ice_candidates` (
-  `candidate_id` bigint NOT NULL AUTO_INCREMENT,
-  `call_id` bigint NOT NULL,
-  `sender_id` bigint NOT NULL,
-  `candidate` text NOT NULL,
-  `sdp_mid` varchar(255) DEFAULT NULL,
-  `sdp_mline_index` int DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`candidate_id`),
-  KEY `fk_candidate_call` (`call_id`),
-  CONSTRAINT `fk_candidate_call` FOREIGN KEY (`call_id`) REFERENCES `call_sessions` (`call_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
+-- ============================================================
+-- DROP EXISTING OBJECTS
+-- Chỉ thực hiện khi khởi tạo lại database sạch.
+-- ============================================================
 
---
--- Dumping data for table `call_ice_candidates`
---
-
-LOCK TABLES `call_ice_candidates` WRITE;
-/*!40000 ALTER TABLE `call_ice_candidates` DISABLE KEYS */;
-/*!40000 ALTER TABLE `call_ice_candidates` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `call_notifications`
---
-
-DROP TABLE IF EXISTS `call_notifications`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `call_notifications` (
-  `notification_id` bigint NOT NULL AUTO_INCREMENT,
-  `user_id` bigint NOT NULL,
-  `call_id` bigint NOT NULL,
-  `type` enum('MISSED_CALL','INCOMING_CALL','CALL_ENDED') NOT NULL,
-  `is_read` tinyint(1) DEFAULT '0',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`notification_id`),
-  KEY `fk_notification_call` (`call_id`),
-  CONSTRAINT `fk_notification_call` FOREIGN KEY (`call_id`) REFERENCES `call_sessions` (`call_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `call_notifications`
---
-
-LOCK TABLES `call_notifications` WRITE;
-/*!40000 ALTER TABLE `call_notifications` DISABLE KEYS */;
-/*!40000 ALTER TABLE `call_notifications` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `call_participants`
---
-
-DROP TABLE IF EXISTS `call_participants`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `call_participants` (
-  `participant_id` bigint NOT NULL AUTO_INCREMENT,
-  `call_id` bigint NOT NULL,
-  `user_id` bigint NOT NULL,
-  `joined_at` timestamp NULL DEFAULT NULL,
-  `left_at` timestamp NULL DEFAULT NULL,
-  `is_caller` tinyint(1) DEFAULT '0',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`participant_id`),
-  KEY `fk_participant_call` (`call_id`),
-  CONSTRAINT `fk_participant_call` FOREIGN KEY (`call_id`) REFERENCES `call_sessions` (`call_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `call_participants`
---
-
-LOCK TABLES `call_participants` WRITE;
-/*!40000 ALTER TABLE `call_participants` DISABLE KEYS */;
-/*!40000 ALTER TABLE `call_participants` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `call_sessions`
---
-
+DROP VIEW IF EXISTS `v_call_history`;
+DROP TABLE IF EXISTS `call_events`;
 DROP TABLE IF EXISTS `call_sessions`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
+
+-- ============================================================
+-- TABLE: call_sessions
+-- Quản lý phiên gọi và trạng thái cuộc gọi.
+-- ============================================================
+
 CREATE TABLE `call_sessions` (
-  `call_id` bigint NOT NULL AUTO_INCREMENT,
-  `caller_id` bigint NOT NULL,
-  `receiver_id` bigint NOT NULL,
-  `call_type` enum('AUDIO','VIDEO') DEFAULT 'AUDIO',
-  `status` enum('RINGING','ACCEPTED','REJECTED','MISSED','CANCELLED','ENDED') DEFAULT 'RINGING',
-  `started_at` timestamp NULL DEFAULT NULL,
-  `answered_at` timestamp NULL DEFAULT NULL,
-  `ended_at` timestamp NULL DEFAULT NULL,
-  `duration_seconds` int DEFAULT '0',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`call_id`),
-  KEY `idx_caller` (`caller_id`),
-  KEY `idx_receiver` (`receiver_id`),
-  KEY `idx_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 
+    `call_session_id` bigint NOT NULL AUTO_INCREMENT,
+
+    `booking_id` bigint NOT NULL,
+
+    `caller_id` bigint NOT NULL,
+
+    `receiver_id` bigint NOT NULL,
+
+    `call_type` varchar(20)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        NOT NULL DEFAULT 'AUDIO',
+
+    `status` varchar(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        NOT NULL DEFAULT 'RINGING',
+
+    `started_at` datetime(6) NOT NULL,
+
+    `ring_expires_at` datetime(6) NOT NULL,
+
+    `accepted_at` datetime(6) DEFAULT NULL,
+
+    `ended_at` datetime(6) DEFAULT NULL,
+
+    `ended_by_id` bigint DEFAULT NULL,
+
+    `duration_seconds` bigint DEFAULT NULL,
+
+    `created_at` datetime(6) NOT NULL,
+
+    `updated_at` datetime(6) NOT NULL,
+
+    `version` bigint NOT NULL DEFAULT '0',
+
+    -- Mỗi đơn dịch vụ chỉ được có một cuộc gọi
+    -- đang đổ chuông hoặc đang diễn ra.
+
+    `active_booking_id` bigint
+        GENERATED ALWAYS AS (
+            CASE
+                WHEN `status` IN ('RINGING', 'ACCEPTED')
+                THEN `booking_id`
+                ELSE NULL
+            END
+        ) STORED,
+
+    `caller_socket_session_id` varchar(128)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        DEFAULT NULL,
+
+    `receiver_socket_session_id` varchar(128)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        DEFAULT NULL,
+
+    -- ========================================================
+    -- PRIMARY KEY
+    -- ========================================================
+
+    PRIMARY KEY (`call_session_id`),
+
+    -- ========================================================
+    -- UNIQUE KEY
+    -- ========================================================
+
+    UNIQUE KEY `uk_call_session_active_booking`
+        (`active_booking_id`),
+
+    -- ========================================================
+    -- INDEXES
+    -- ========================================================
+
+    KEY `idx_call_session_created_at`
+        (`created_at`),
+
+    KEY `idx_call_booking`
+        (`booking_id`),
+
+    KEY `idx_call_caller`
+        (`caller_id`),
+
+    KEY `idx_call_receiver`
+        (`receiver_id`),
+
+    KEY `idx_call_status`
+        (`status`),
+
+    KEY `idx_call_ring_expires`
+        (`ring_expires_at`),
+
+    KEY `idx_call_booking_created`
+        (`booking_id`, `created_at`),
+
+    KEY `idx_call_arrival_evidence`
+        (
+            `booking_id`,
+            `caller_id`,
+            `receiver_id`,
+            `started_at`
+        ),
+
+    -- ========================================================
+    -- CHECK CONSTRAINTS
+    -- ========================================================
+
+    CONSTRAINT `chk_call_session_accepted_time`
+        CHECK (
+            `status` <> 'ACCEPTED'
+            OR `accepted_at` IS NOT NULL
+        ),
+
+    CONSTRAINT `chk_call_session_duration`
+        CHECK (
+            `duration_seconds` IS NULL
+            OR `duration_seconds` >= 0
+        ),
+
+    CONSTRAINT `chk_call_session_ended_time`
+        CHECK (
+            `status` NOT IN (
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+            OR `ended_at` IS NOT NULL
+        ),
+
+    CONSTRAINT `chk_call_session_participants`
+        CHECK (
+            `caller_id` <> `receiver_id`
+        ),
+
+    CONSTRAINT `chk_call_session_status`
+        CHECK (
+            `status` IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        ),
+
+    CONSTRAINT `chk_call_session_type`
+        CHECK (
+            `call_type` IN (
+                'AUDIO',
+                'VIDEO'
+            )
+        )
+
+) ENGINE=InnoDB
+  AUTO_INCREMENT=1
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+
+-- ============================================================
+-- TABLE: call_events
+-- Lưu lịch sử sự kiện và thay đổi trạng thái cuộc gọi.
+-- ============================================================
+
+CREATE TABLE `call_events` (
+
+    `call_event_id` bigint NOT NULL AUTO_INCREMENT,
+
+    `call_session_id` bigint NOT NULL,
+
+    `booking_id` bigint NOT NULL,
+
+    `actor_user_id` bigint DEFAULT NULL,
+
+    `target_user_id` bigint DEFAULT NULL,
+
+    `event_type` varchar(40)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        NOT NULL,
+
+    `from_status` varchar(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        DEFAULT NULL,
+
+    `to_status` varchar(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        NOT NULL,
+
+    `message` varchar(255)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci
+        DEFAULT NULL,
+
+    `metadata` json DEFAULT NULL,
+
+    `created_at` datetime(6) NOT NULL,
+
+    -- ========================================================
+    -- PRIMARY KEY
+    -- ========================================================
+
+    PRIMARY KEY (`call_event_id`),
+
+    -- ========================================================
+    -- INDEXES
+    -- ========================================================
+
+    KEY `idx_call_event_session`
+        (`call_session_id`),
+
+    KEY `idx_call_event_booking`
+        (`booking_id`),
+
+    KEY `idx_call_event_actor`
+        (`actor_user_id`),
+
+    KEY `idx_call_event_type`
+        (`event_type`),
+
+    KEY `idx_call_event_created_at`
+        (`created_at`),
+
+    -- ========================================================
+    -- FOREIGN KEY
+    -- ========================================================
+
+    CONSTRAINT `fk_call_event_session`
+        FOREIGN KEY (`call_session_id`)
+        REFERENCES `call_sessions` (`call_session_id`)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    -- ========================================================
+    -- CHECK CONSTRAINTS
+    -- ========================================================
+
+    CONSTRAINT `chk_call_event_from_status`
+        CHECK (
+            `from_status` IS NULL
+            OR `from_status` IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        ),
+
+    CONSTRAINT `chk_call_event_to_status`
+        CHECK (
+            `to_status` IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        ),
+
+    CONSTRAINT `chk_call_event_type`
+        CHECK (
+            `event_type` IN (
+                'CALL_CREATED',
+                'CALL_ACCEPTED',
+                'CALL_REJECTED',
+                'CALL_MISSED',
+                'CALL_CANCELLED',
+                'CALL_ENDED'
+            )
+        )
+
+) ENGINE=InnoDB
+  AUTO_INCREMENT=1
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+
+-- ============================================================
+-- VIEW: v_call_history
+-- Hiển thị lịch sử cuộc gọi và trạng thái tiếng Việt.
 --
--- Dumping data for table `call_sessions`
---
+-- SQL SECURITY INVOKER giúp tránh phụ thuộc vào tài khoản
+-- DEFINER root@localhost của môi trường phát triển.
+-- ============================================================
 
-LOCK TABLES `call_sessions` WRITE;
-/*!40000 ALTER TABLE `call_sessions` DISABLE KEYS */;
-/*!40000 ALTER TABLE `call_sessions` ENABLE KEYS */;
-UNLOCK TABLES;
+CREATE ALGORITHM=UNDEFINED
+SQL SECURITY INVOKER
+VIEW `v_call_history` AS
 
---
--- Table structure for table `call_signaling_logs`
---
+SELECT
 
-DROP TABLE IF EXISTS `call_signaling_logs`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `call_signaling_logs` (
-  `log_id` bigint NOT NULL AUTO_INCREMENT,
-  `call_id` bigint NOT NULL,
-  `sender_id` bigint NOT NULL,
-  `receiver_id` bigint NOT NULL,
-  `signal_type` enum('OFFER','ANSWER','ICE','HANGUP') NOT NULL,
-  `payload` json DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`log_id`),
-  KEY `fk_signal_call` (`call_id`),
-  CONSTRAINT `fk_signal_call` FOREIGN KEY (`call_id`) REFERENCES `call_sessions` (`call_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
+    `cs`.`call_session_id` AS `call_session_id`,
 
---
--- Dumping data for table `call_signaling_logs`
---
+    `cs`.`booking_id` AS `booking_id`,
 
-LOCK TABLES `call_signaling_logs` WRITE;
-/*!40000 ALTER TABLE `call_signaling_logs` DISABLE KEYS */;
-/*!40000 ALTER TABLE `call_signaling_logs` ENABLE KEYS */;
-UNLOCK TABLES;
+    `cs`.`caller_id` AS `caller_id`,
 
---
--- Table structure for table `user_call_statistics`
---
+    `cs`.`receiver_id` AS `receiver_id`,
 
-DROP TABLE IF EXISTS `user_call_statistics`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `user_call_statistics` (
-  `user_id` bigint NOT NULL,
-  `total_calls` int DEFAULT '0',
-  `total_outgoing_calls` int DEFAULT '0',
-  `total_incoming_calls` int DEFAULT '0',
-  `missed_calls` int DEFAULT '0',
-  `rejected_calls` int DEFAULT '0',
-  `total_call_duration_seconds` bigint DEFAULT '0',
-  `longest_call_seconds` int DEFAULT '0',
-  `average_call_seconds` int DEFAULT '0',
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
+    `cs`.`call_type` AS `call_type`,
 
---
--- Dumping data for table `user_call_statistics`
---
+    `cs`.`status` AS `status`,
 
-LOCK TABLES `user_call_statistics` WRITE;
-/*!40000 ALTER TABLE `user_call_statistics` DISABLE KEYS */;
-/*!40000 ALTER TABLE `user_call_statistics` ENABLE KEYS */;
-UNLOCK TABLES;
+    `cs`.`started_at` AS `started_at`,
 
---
--- Table structure for table `user_presence`
---
+    `cs`.`ring_expires_at` AS `ring_expires_at`,
 
-DROP TABLE IF EXISTS `user_presence`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `user_presence` (
-  `presence_id` bigint NOT NULL AUTO_INCREMENT,
-  `user_id` bigint NOT NULL,
-  `socket_id` varchar(255) DEFAULT NULL,
-  `is_online` tinyint(1) DEFAULT '0',
-  `last_seen` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`presence_id`),
-  UNIQUE KEY `user_id` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
+    `cs`.`accepted_at` AS `accepted_at`,
 
---
--- Dumping data for table `user_presence`
---
+    `cs`.`ended_at` AS `ended_at`,
 
-LOCK TABLES `user_presence` WRITE;
-/*!40000 ALTER TABLE `user_presence` DISABLE KEYS */;
-/*!40000 ALTER TABLE `user_presence` ENABLE KEYS */;
-UNLOCK TABLES;
-/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
+    `cs`.`ended_by_id` AS `ended_by_id`,
 
-/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
-/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
-/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
-/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
-/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
-/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+    `cs`.`duration_seconds` AS `duration_seconds`,
 
--- Dump completed on 2026-05-23 19:43:40
+    `cs`.`created_at` AS `created_at`,
+
+    `cs`.`updated_at` AS `updated_at`,
+
+    CASE
+
+        WHEN `cs`.`status` = 'RINGING'
+            THEN 'Đang đổ chuông'
+
+        WHEN `cs`.`status` = 'ACCEPTED'
+            THEN 'Đang trong cuộc gọi'
+
+        WHEN `cs`.`status` = 'REJECTED'
+            THEN 'Đã từ chối'
+
+        WHEN `cs`.`status` = 'MISSED'
+            THEN 'Cuộc gọi nhỡ'
+
+        WHEN `cs`.`status` = 'CANCELLED'
+            THEN 'Người gọi đã hủy'
+
+        WHEN `cs`.`status` = 'ENDED'
+            THEN 'Đã kết thúc'
+
+        ELSE `cs`.`status`
+
+    END AS `status_display`
+
+FROM `call_sessions` AS `cs`;
+
+
+-- ============================================================
+-- RESTORE FOREIGN KEY CHECKS
+-- ============================================================
+
+SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;
+
+-- ============================================================
+-- END OF CALL DATABASE SCHEMA
+-- ============================================================

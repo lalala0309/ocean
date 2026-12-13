@@ -1,27 +1,28 @@
 package com.provider_service.service;
 
-import java.util.List;
-import java.util.HashSet;
-import java.util.Set;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.provider_service.client.AuthClient;
 import com.provider_service.client.BookingClient;
+import com.provider_service.config.BusinessTime;
 import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.CreateEmployeeRequestDTO;
 import com.provider_service.dto.CreateEmployeeResponseDTO;
+import com.provider_service.dto.EmployeeAssignmentStatusDTO;
 import com.provider_service.dto.ProviderEmployeeResponseDTO;
 import com.provider_service.dto.UpdateProviderEmployeeRequestDTO;
 import com.provider_service.dto.UpdateUserInfoRequestDTO;
-import com.provider_service.dto.EmployeeAssignmentStatusDTO;
 import com.provider_service.entity.ProviderEmployee;
 import com.provider_service.entity.ProviderProfile;
+import com.provider_service.repository.EmployeeLeaveRequestRepository;
 import com.provider_service.repository.ProviderEmployeeRepository;
 import com.provider_service.repository.ProviderProfileRepository;
-import com.provider_service.repository.EmployeeLeaveRequestRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -34,6 +35,7 @@ public class ProviderEmployeeService {
     private final AuthClient authClient;
     private final BookingClient bookingClient;
     private final EmployeeLeaveRequestRepository leaveRequestRepository;
+    private final BusinessTime businessTime;
 
     public List<ProviderEmployeeResponseDTO> getEmployeesByProviderUserId(Long providerUserId) {
         ProviderProfile profile = providerProfileRepository.findByUserId(providerUserId)
@@ -51,9 +53,11 @@ public class ProviderEmployeeService {
                 .map(ProviderEmployeeResponseDTO::getEmployeeId)
                 .toList();
 
-        LocalDateTime currentTime = LocalDateTime.now();
+        // Thời gian kiểm tra trạng thái nghỉ phép.
+        LocalDateTime currentTime = businessTime.now();
 
-        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân viên
+        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân
+        // viên
         Set<Long> offIds = employeeIds.isEmpty()
                 ? Set.of()
                 : new HashSet<>(leaveRequestRepository
@@ -112,9 +116,11 @@ public class ProviderEmployeeService {
                 .map(ProviderEmployeeResponseDTO::getEmployeeId)
                 .toList();
 
-        LocalDateTime currentTime = LocalDateTime.now();
+        // Thời gian kiểm tra trạng thái nghỉ phép.
+        LocalDateTime currentTime = businessTime.now();
 
-        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân viên
+        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân
+        // viên
         Set<Long> offIds = employeeIds.isEmpty()
                 ? Set.of()
                 : new HashSet<>(leaveRequestRepository
@@ -247,7 +253,7 @@ public class ProviderEmployeeService {
                         employee.getBookingCount() != null
                                 ? employee.getBookingCount()
                                 : 0L)
-                
+
                 .commissionRate(
                         employee.getCommissionRate() != null
                                 ? employee.getCommissionRate()
@@ -314,16 +320,14 @@ public class ProviderEmployeeService {
 
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() ->
-                        new RuntimeException(
-                                "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
         ProviderEmployeeResponseDTO dto = toResponseDTO(employee);
 
-        boolean isOff =
-                leaveRequestRepository.isEmployeeCurrentlyOff(
-                        employee.getEmployeeId(),
-                        LocalDateTime.now());
+        boolean isOff = leaveRequestRepository.isEmployeeCurrentlyOff(
+                employee.getEmployeeId(),
+                businessTime.now());
 
         if (isOff) {
             dto.setWorkStatus("OFF");
@@ -337,8 +341,7 @@ public class ProviderEmployeeService {
             Long employeeId) {
 
         ProviderEmployee employee = providerEmployeeRepository.findById(employeeId)
-                .orElseThrow(() ->
-                        new RuntimeException("Không tìm thấy nhân viên"));
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy nhân viên"));
 
         // Kiểm tra nhân viên có thuộc đúng provider hay không
         if (!employee.getProvider()
@@ -363,10 +366,9 @@ public class ProviderEmployeeService {
         }
 
         // Kiểm tra nhân viên có đang trong thời gian nghỉ không
-        boolean isOff =
-                leaveRequestRepository.isEmployeeCurrentlyOff(
-                        employee.getEmployeeId(),
-                        LocalDateTime.now());
+        boolean isOff = leaveRequestRepository.isEmployeeCurrentlyOff(
+                employee.getEmployeeId(),
+                businessTime.now());
 
         if (isOff) {
 
@@ -395,8 +397,7 @@ public class ProviderEmployeeService {
             Long providerId,
             Long employeeId,
             LocalDateTime scheduledTime,
-            Integer durationMinutes
-    ) {
+            Integer durationMinutes) {
 
         if (scheduledTime == null
                 || durationMinutes == null
@@ -407,9 +408,8 @@ public class ProviderEmployeeService {
 
         ProviderEmployee employee = providerEmployeeRepository
                 .findById(employeeId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Không tìm thấy nhân viên"));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy nhân viên"));
 
         if (!employee.getProvider().getProfileId().equals(providerId)) {
             throw new IllegalArgumentException(
@@ -433,12 +433,10 @@ public class ProviderEmployeeService {
 
         LocalDateTime endTime = scheduledTime.plusMinutes(durationMinutes);
 
-        boolean hasApprovedLeave =
-                leaveRequestRepository.existsApprovedLeaveOverlap(
-                        employeeId,
-                        scheduledTime,
-                        endTime
-                );
+        boolean hasApprovedLeave = leaveRequestRepository.existsApprovedLeaveOverlap(
+                employeeId,
+                scheduledTime,
+                endTime);
 
         return EmployeeAssignmentStatusDTO.builder()
                 .employeeId(employee.getEmployeeId())

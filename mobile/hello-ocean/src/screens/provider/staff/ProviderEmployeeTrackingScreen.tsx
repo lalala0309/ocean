@@ -3,6 +3,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type ComponentRef,
 } from "react";
 
 import MapView, {
@@ -220,8 +221,7 @@ export default function ProviderEmployeeTrackingScreen() {
     const mapRef =
         useRef<MapView | null>(null);
 
-    const scrollRef =
-        useRef<ScrollView | null>(null);
+    const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
     const [
         selectedUserId,
@@ -751,7 +751,7 @@ export default function ProviderEmployeeTrackingScreen() {
 
                         {/* TIÊU ĐỀ */}
                         <View className="ml-3 flex-1">
-                            <Text className="text-[17px] font-black text-white">
+                            <Text className="text-[19px] font-semibold text-white">
                                 Theo dõi vị trí
                             </Text>
 
@@ -779,12 +779,12 @@ export default function ProviderEmployeeTrackingScreen() {
                                 color="#2F416D"
                             />
 
-                            <Text className="mt-3 text-[11px] text-text-secondary">
+                            <Text className="mt-3 text-[11px] text-[#475569]">
                                 Đang tải vị trí nhân viên...
                             </Text>
                         </View>
                     ) : error ? (
-                        <View className="rounded-2xl border border-red-100 bg-red-50 p-5">
+                        <View className="rounded-xl border border-red-100 bg-red-50 p-5">
                             <Text className="text-center text-[11px] font-semibold text-red-500">
                                 {String(error)}
                             </Text>
@@ -793,41 +793,41 @@ export default function ProviderEmployeeTrackingScreen() {
                         <>
                             {/* THỐNG KÊ */}
                             <View className="flex-row gap-2">
-                                <View className="flex-1 rounded-2xl border border-[#DDE5EC] bg-white px-3 py-3.5">
-                                    <Text className="text-[9px] font-bold uppercase text-[#7895A5]">
+                                <View className="flex-1 rounded-xl border border-[#D9E6F2] bg-white px-3 py-3">
+                                    <Text className="text-[10px] font-medium text-[#64748B]">
                                         Nhân viên
                                     </Text>
 
-                                    <Text className="mt-1 text-[20px] font-black text-[#2F416D]">
+                                    <Text className="mt-1 text-[22px] font-semibold text-[#2F416D]">
                                         {filteredEmployees.length}
                                     </Text>
                                 </View>
 
-                                <View className="flex-1 rounded-2xl border border-[#DDE5EC] bg-white px-3 py-3.5">
-                                    <Text className="text-[9px] font-bold uppercase text-[#7895A5]">
+                                <View className="flex-1 rounded-xl border border-[#D9E6F2] bg-white px-3 py-3">
+                                    <Text className="text-[10px] font-medium text-[#64748B]">
                                         Realtime
                                     </Text>
 
-                                    <Text className="mt-1 text-[20px] font-black text-emerald-600">
+                                    <Text className="mt-1 text-[22px] font-semibold text-emerald-600">
                                         {liveCount}
                                     </Text>
                                 </View>
 
-                                <View className="flex-1 rounded-2xl border border-[#DDE5EC] bg-white px-3 py-3.5">
-                                    <Text className="text-[9px] font-bold uppercase text-[#7895A5]">
+                                <View className="flex-1 rounded-xl border border-[#D9E6F2] bg-white px-3 py-3">
+                                    <Text className="text-[10px] font-medium text-[#64748B]">
                                         Đang phục vụ
                                     </Text>
 
-                                    <Text className="mt-1 text-[20px] font-black text-violet-600">
+                                    <Text className="mt-1 text-[22px] font-semibold text-violet-600">
                                         {servingCount}
                                     </Text>
                                 </View>
                             </View>
 
                             {/* MAP CARD */}
-                            <View className="mt-3 overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
-                                <View className="flex-row items-center px-4 py-3.5">
-                                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                            <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
+                                <View className="flex-row items-center px-3.5 py-3">
+                                    <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
                                         <MapPin
                                             size={18}
                                             color="#2F416D"
@@ -835,11 +835,11 @@ export default function ProviderEmployeeTrackingScreen() {
                                     </View>
 
                                     <View className="ml-3 flex-1">
-                                        <Text className="text-[12px] font-black text-[#2F416D]">
+                                        <Text className="text-[13px] font-semibold text-[#2F416D]">
                                             Bản đồ vị trí
                                         </Text>
 
-                                        <Text className="mt-0.5 text-[10px] text-[#7895A5]">
+                                        <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                             {filteredEmployeesWithLocation.length} nhân viên đang có vị trí
                                         </Text>
                                     </View>
@@ -849,7 +849,7 @@ export default function ProviderEmployeeTrackingScreen() {
                                             onPress={
                                                 fitAllEmployees
                                             }
-                                            className="h-9 w-9 items-center justify-center rounded-xl border border-[#DDE5EC] bg-[#F8FAFC] active:opacity-70"
+                                            className="h-9 w-9 items-center justify-center rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] active:opacity-70"
                                         >
                                             <Crosshair
                                                 size={17}
@@ -1036,7 +1036,7 @@ export default function ProviderEmployeeTrackingScreen() {
                                                                                 "center",
                                                                         }}
                                                                     >
-                                                                        <Text className="text-[10px] font-black text-white">
+                                                                        <Text className="text-[10px] font-semibold text-white">
                                                                             {getInitials(
                                                                                 employee.displayName,
                                                                             )}
@@ -1070,13 +1070,13 @@ export default function ProviderEmployeeTrackingScreen() {
                                         </MapView>
                                     </View>
                                 ) : (
-                                    <View className="items-center border-t border-[#EDF1F4] px-5 py-10">
+                                    <View className="items-center border-t border-[#EDF1F4] px-5 py-7">
                                         <MapPin
                                             size={25}
                                             color="#94A3B8"
                                         />
 
-                                        <Text className="mt-2 text-[11px] font-semibold text-[#7895A5]">
+                                        <Text className="mt-2 text-[11px] font-semibold text-[#64748B]">
                                             Chưa có nhân viên chia sẻ vị trí
                                         </Text>
                                     </View>
@@ -1086,10 +1086,10 @@ export default function ProviderEmployeeTrackingScreen() {
                             {/* TÌM KIẾM + BỘ LỌC */}
                             <View className="mt-4">
                                 {/* SEARCH */}
-                                <View className="flex-row items-center rounded-xl border border-[#DDE5EC] bg-white px-3">
+                                <View className="flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3">
                                     <Search
                                         size={16}
-                                        color="#7895A5"
+                                        color="#64748B"
                                     />
 
                                     <TextInput
@@ -1156,17 +1156,17 @@ export default function ProviderEmployeeTrackingScreen() {
                             <View className="mt-5">
                                 <View className="mb-3 flex-row items-center justify-between">
                                     <View>
-                                        <Text className="text-[14px] font-black text-[#2F416D]">
+                                        <Text className="text-[14px] font-semibold text-[#2F416D]">
                                             Nhân viên
                                         </Text>
 
-                                        <Text className="mt-0.5 text-[10px] text-[#7895A5]">
+                                        <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                             Chạm vào nhân viên để xem vị trí
                                         </Text>
                                     </View>
 
                                     <View className="rounded-full bg-[#E9EEF4] px-2.5 py-1">
-                                        <Text className="text-[10px] font-black text-[#2F416D]">
+                                        <Text className="text-[10px] font-semibold text-[#2F416D]">
                                             {filteredEmployees.length}
                                         </Text>
                                     </View>
@@ -1198,10 +1198,10 @@ export default function ProviderEmployeeTrackingScreen() {
                                                         employee,
                                                     )
                                                 }
-                                                className={`mb-2.5 rounded-2xl border bg-white px-3.5 py-3.5 active:opacity-80 ${
+                                                className={`mb-2 rounded-xl border bg-white px-3 py-3 active:opacity-80 ${
                                                     selected
                                                         ? "border-[#2F416D]"
-                                                        : "border-[#DDE5EC]"
+                                                        : "border-[#D9E6F2]"
                                                 }`}
                                             >
                                                 <View className="flex-row items-center">
@@ -1212,12 +1212,12 @@ export default function ProviderEmployeeTrackingScreen() {
                                                                 source={{
                                                                     uri: avatarUrl,
                                                                 }}
-                                                                className="h-12 w-12 rounded-full bg-[#EEF2F7]"
+                                                                className="h-10 w-10 rounded-full bg-[#EEF2F7]"
                                                                 resizeMode="cover"
                                                             />
                                                         ) : (
-                                                            <View className="h-12 w-12 items-center justify-center rounded-full bg-[#EEF2F7]">
-                                                                <Text className="text-[11px] font-black text-[#2F416D]">
+                                                            <View className="h-10 w-10 items-center justify-center rounded-full bg-[#EEF2F7]">
+                                                                <Text className="text-[11px] font-semibold text-[#2F416D]">
                                                                     {getInitials(
                                                                         employee.displayName,
                                                                     )}
@@ -1247,22 +1247,22 @@ export default function ProviderEmployeeTrackingScreen() {
 
                                                     {/* INFO */}
                                                     <View className="ml-3 flex-1">
-                                                        <View className="flex-row items-center">
+                                                        <View className="items-start">
                                                             <Text
                                                                 numberOfLines={
                                                                     1
                                                                 }
-                                                                className="flex-1 pr-2 text-[13px] font-black text-[#1E293B]"
+                                                                className="w-full text-[13px] font-semibold text-[#2F416D]"
                                                             >
                                                                 {employee.displayName ??
                                                                     `Nhân viên #${employee.userId}`}
                                                             </Text>
 
                                                             <View
-                                                                className={`rounded-full px-2.5 py-1 ${status.bgClass}`}
+                                                                className={`mt-1 self-start rounded-md px-2 py-0.5 ${status.bgClass}`}
                                                             >
                                                                 <Text
-                                                                    className={`text-[9px] font-bold ${status.textClass}`}
+                                                                    className={`text-[10px] font-semibold ${status.textClass}`}
                                                                 >
                                                                     {
                                                                         status.label
@@ -1271,31 +1271,31 @@ export default function ProviderEmployeeTrackingScreen() {
                                                             </View>
                                                         </View>
 
-                                                        <View className="mt-2 flex-row items-center">
+                                                        <View className="mt-1.5 flex-row flex-wrap items-center">
                                                             <View className="flex-row items-center">
                                                                 <UserRound
                                                                     size={
                                                                         12
                                                                     }
-                                                                    color="#7895A5"
+                                                                    color="#64748B"
                                                                 />
 
-                                                                <Text className="ml-1 text-[9px] font-semibold text-[#587C8D]">
+                                                                <Text className="ml-1 text-[10px] font-semibold text-[#475569]">
                                                                     {employee.bookingId
                                                                         ? `Đơn #${employee.bookingId}`
                                                                         : "Chưa có đơn"}
                                                                 </Text>
                                                             </View>
 
-                                                            <View className="ml-4 flex-row items-center">
+                                                            <View className="ml-3 flex-row items-center">
                                                                 <Clock3
                                                                     size={
                                                                         12
                                                                     }
-                                                                    color="#7895A5"
+                                                                    color="#64748B"
                                                                 />
 
-                                                                <Text className="ml-1 text-[9px] text-[#7895A5]">
+                                                                <Text className="ml-1 text-[10px] text-[#64748B]">
                                                                     {formatUpdatedTime(
                                                                         employee.updatedAt,
                                                                     )}
@@ -1331,13 +1331,13 @@ export default function ProviderEmployeeTrackingScreen() {
                                 )}
 
                                 {filteredEmployees.length === 0 && (
-                                    <View className="items-center rounded-2xl border border-[#DDE5EC] bg-white px-5 py-10">
+                                    <View className="items-center rounded-xl border border-[#D9E6F2] bg-white px-5 py-7">
                                         <UserRound
                                             size={25}
                                             color="#94A3B8"
                                         />
 
-                                        <Text className="mt-2 text-[11px] font-semibold text-[#7895A5]">
+                                        <Text className="mt-2 text-[11px] font-semibold text-[#64748B]">
                                             Chưa có nhân viên
                                         </Text>
                                     </View>
@@ -1375,7 +1375,7 @@ function LegendItem({
                 }}
             />
 
-            <Text className="ml-1.5 text-[9px] font-semibold text-[#7895A5]">
+            <Text className="ml-1.5 text-[10px] font-semibold text-[#64748B]">
                 {label}
             </Text>
         </View>
@@ -1394,17 +1394,17 @@ function FilterChip({
     return (
         <Pressable
             onPress={onPress}
-            className={`rounded-full border px-3.5 py-2 ${
+            className={`rounded-lg border px-3 py-2 ${
                 active
                     ? "border-[#2F416D] bg-[#2F416D]"
-                    : "border-[#DDE5EC] bg-white"
+                    : "border-[#D9E6F2] bg-white"
             }`}
         >
             <Text
-                className={`text-[10px] font-bold ${
+                className={`text-[10px] font-semibold ${
                     active
                         ? "text-white"
-                        : "text-[#587C8D]"
+                        : "text-[#475569]"
                 }`}
             >
                 {label}

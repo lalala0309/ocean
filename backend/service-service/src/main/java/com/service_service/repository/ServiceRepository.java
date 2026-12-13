@@ -1,6 +1,7 @@
 package com.service_service.repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,10 +45,11 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
             WHERE s.isActive = true
               AND p.isActive = true
               AND d.isActive = true
-              AND d.startAt <= CURRENT_TIMESTAMP
-              AND d.endAt >= CURRENT_TIMESTAMP
+              AND d.startAt <= :now
+              AND d.endAt >= :now
             """)
-    List<Service> findServicesHavingEffectiveDiscount();
+    List<Service> findServicesHavingEffectiveDiscount(
+            @Param("now") LocalDateTime now);
 
     // Tìm kiếm dịch vụ cho admin, giữ nguyên điều kiện và phân trang.
     @Query(value = """
@@ -141,139 +143,131 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
     List<ServiceBookingCountDTO> findBookingCountsByServiceIds(
             @Param("serviceIds") List<Long> serviceIds);
 
+    // =====================================================
+    // LẤY DỊCH VỤ PHỤC VỤ TÌM KIẾM THEO LÔ
+    // =====================================================
 
-        // =====================================================
-        // LẤY DỊCH VỤ PHỤC VỤ TÌM KIẾM THEO LÔ
-        // =====================================================
+    @Query("""
+            SELECT s
+            FROM Service s
+            LEFT JOIN FETCH s.category c
+            LEFT JOIN FETCH c.parent
+            WHERE s.serviceId IN :serviceIds
+            AND s.isActive = true
+            ORDER BY s.serviceId ASC
+            """)
+    List<Service> findActiveSearchServicesByIds(
+            @Param("serviceIds") List<Long> serviceIds);
 
-        @Query("""
-                SELECT s
-                FROM Service s
-                LEFT JOIN FETCH s.category c
-                LEFT JOIN FETCH c.parent
-                WHERE s.serviceId IN :serviceIds
-                AND s.isActive = true
-                ORDER BY s.serviceId ASC
-                """)
-        List<Service> findActiveSearchServicesByIds(
-                @Param("serviceIds") List<Long> serviceIds
-        );
+    // =====================================================
+    // DANH SÁCH DỊCH VỤ PHỤC VỤ TRANG HOME
+    // =====================================================
 
-
-        // =====================================================
-        // DANH SÁCH DỊCH VỤ PHỤC VỤ TRANG HOME
-        // =====================================================
-
-        @Query("""
-        SELECT s FROM Service s
-        JOIN s.category c
-        WHERE s.isActive = true
-        AND c.isActive = true
-        AND EXISTS (
-                SELECT p.packageId
-                FROM ServicePackage p
-                WHERE p.service = s
-                AND p.isActive = true
-        )
-        AND (
-                :discountOnly = false
-                OR EXISTS (
-                SELECT d
-                FROM ServicePackageDiscount d
-                LEFT JOIN d.servicePackage dp
-                WHERE d.isActive = true
-                        AND d.startAt <= CURRENT_TIMESTAMP
-                        AND d.endAt >= CURRENT_TIMESTAMP
-                        AND (
-                        d.service = s
-                        OR (
-                                dp.service = s
-                                AND dp.isActive = true
-                        )
-                        )
-                )
-        )
-        ORDER BY s.bookingCount DESC, s.serviceId DESC
-        """)
-        List<Service> findHomeCandidates(
-                @Param("discountOnly") boolean discountOnly,
-                Pageable pageable
-        );
-
-
+    @Query("""
+            SELECT s FROM Service s
+            JOIN s.category c
+            WHERE s.isActive = true
+            AND c.isActive = true
+            AND EXISTS (
+                    SELECT p.packageId
+                    FROM ServicePackage p
+                    WHERE p.service = s
+                    AND p.isActive = true
+            )
+            AND (
+                    :discountOnly = false
+                    OR EXISTS (
+                    SELECT d
+                    FROM ServicePackageDiscount d
+                    LEFT JOIN d.servicePackage dp
+                    WHERE d.isActive = true
+                            AND d.startAt <= :now
+                            AND d.endAt >= :now
+                            AND (
+                            d.service = s
+                            OR (
+                                    dp.service = s
+                                    AND dp.isActive = true
+                            )
+                            )
+                    )
+            )
+            ORDER BY s.bookingCount DESC, s.serviceId DESC
+            """)
+    List<Service> findHomeCandidates(
+            @Param("discountOnly") boolean discountOnly,
+            @Param("now") LocalDateTime now,
+            Pageable pageable);
 
     // =====================================================
     // HOME - PHÂN TRANG DANH SÁCH DỊCH VỤ
     // =====================================================
 
     @Query("""
-        SELECT s
-        FROM Service s
-        JOIN s.category c
-        WHERE s.isActive = true
-          AND c.isActive = true
+            SELECT s
+            FROM Service s
+            JOIN s.category c
+            WHERE s.isActive = true
+              AND c.isActive = true
 
-          AND (
-              :popularOnly = false
-              OR COALESCE(s.bookingCount, 0L) > 0
-          )
+              AND (
+                  :popularOnly = false
+                  OR COALESCE(s.bookingCount, 0L) > 0
+              )
 
-          AND EXISTS (
-              SELECT p.packageId
-              FROM ServicePackage p
-              WHERE p.service = s
-                AND p.isActive = true
-          )
+              AND EXISTS (
+                  SELECT p.packageId
+                  FROM ServicePackage p
+                  WHERE p.service = s
+                    AND p.isActive = true
+              )
 
-          AND (
-              :discountOnly = false
-              OR EXISTS (
-                  SELECT d
-                  FROM ServicePackageDiscount d
-                  LEFT JOIN d.servicePackage dp
-                  WHERE d.isActive = true
-                    AND d.startAt <= CURRENT_TIMESTAMP
-                    AND d.endAt >= CURRENT_TIMESTAMP
-                    AND (
-                        d.service = s
-                        OR (
-                            dp.service = s
-                            AND dp.isActive = true
+              AND (
+                  :discountOnly = false
+                  OR EXISTS (
+                      SELECT d
+                      FROM ServicePackageDiscount d
+                      LEFT JOIN d.servicePackage dp
+                      WHERE d.isActive = true
+                        AND d.startAt <= :now
+                        AND d.endAt >= :now
+                        AND (
+                            d.service = s
+                            OR (
+                                dp.service = s
+                                AND dp.isActive = true
+                            )
                         )
-                    )
+                  )
               )
-          )
 
-          AND (
-              :afterId IS NULL
+              AND (
+                  :afterId IS NULL
 
-              OR COALESCE(s.bookingCount, 0L) < :afterCount
+                  OR COALESCE(s.bookingCount, 0L) < :afterCount
 
-              OR (
-                  COALESCE(s.bookingCount, 0L) = :afterCount
-                  AND s.serviceId < :afterId
+                  OR (
+                      COALESCE(s.bookingCount, 0L) = :afterCount
+                      AND s.serviceId < :afterId
+                  )
               )
-          )
 
-        ORDER BY
-            COALESCE(s.bookingCount, 0L) DESC,
-            s.serviceId DESC
-        """)
+            ORDER BY
+                COALESCE(s.bookingCount, 0L) DESC,
+                s.serviceId DESC
+            """)
     List<Service> findPagedHomeCandidates(
 
-            @Param("discountOnly")
-            boolean discountOnly,
+            @Param("discountOnly") boolean discountOnly,
 
-            @Param("popularOnly")
-            boolean popularOnly,
+            @Param("popularOnly") boolean popularOnly,
 
-            @Param("afterCount")
-            Long afterCount,
+            @Param("afterCount") Long afterCount,
 
-            @Param("afterId")
-            Long afterId,
+            @Param("afterId") Long afterId,
 
-            Pageable pageable
-    );
+            @Param("now") LocalDateTime now,
+
+            Pageable pageable);
 
 }

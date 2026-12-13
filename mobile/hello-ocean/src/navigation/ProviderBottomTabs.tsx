@@ -1,8 +1,13 @@
+import { useCallback } from "react";
+
 import {
     createBottomTabNavigator,
 } from "@react-navigation/bottom-tabs";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import ProviderCustomTabBar from "../components/provider/ProviderCustomTabBar";
+import { useRegisterWorkChatOpener } from "../components/chat/WorkChatToast";
+import { useChatSocket, type ChatToast } from "../contexts/ChatSocketProvider";
 
 import ProviderHomeScreen from "../screens/provider/ProviderHomeScreen";
 import ProviderMessagesScreen from "../screens/provider/chat/ProviderMessagesScreen";
@@ -10,13 +15,36 @@ import ProviderOrdersScreen from "../screens/provider/orders/ProviderOrdersScree
 import ProviderProfileScreen from "../screens/provider/ProviderProfileScreen";
 
 import type {
+    ProviderStackParamList,
     ProviderTabParamList,
 } from "./types";
 
 const Tab =
     createBottomTabNavigator<ProviderTabParamList>();
 
-export default function ProviderBottomTabs() {
+type Props = NativeStackScreenProps<ProviderStackParamList, "ProviderTabs">;
+
+export default function ProviderBottomTabs({ navigation }: Props) {
+    // Số tin nhắn chưa đọc thật, lấy từ ChatSocketProvider (tổng unreadCount các phòng).
+    const { unreadCount } = useChatSocket();
+
+    // Bấm vào toast tin nhắn mới thì mở đúng phòng chat.
+    const openChatFromToast = useCallback(
+        (toast: ChatToast) => {
+            navigation.navigate("ProviderChatDetail", {
+                roomId: Number(toast.roomId),
+                roomName:
+                    toast.roomType === "INTERNAL_STORE"
+                        ? `${toast.providerName || toast.roomName || "Cửa hàng"} - Nội bộ`
+                        : toast.targetDisplayName || toast.roomName || "Đoạn chat",
+                roomType: String(toast.roomType),
+                avatarUrl: toast.targetAvatarUrl || toast.avatarUrl || null,
+            });
+        },
+        [navigation],
+    );
+    useRegisterWorkChatOpener(openChatFromToast);
+
     return (
         <Tab.Navigator
             initialRouteName="ProviderHome"
@@ -53,10 +81,10 @@ export default function ProviderBottomTabs() {
                 component={ProviderMessagesScreen}
                 options={{
                     title: "Tin nhắn",
-
-                    // Tạm thời để test badge.
-                    // Sau này thay bằng số tin nhắn chưa đọc thật.
-                    tabBarBadge: 3,
+                    tabBarBadge:
+                        unreadCount > 0
+                            ? unreadCount
+                            : undefined,
                 }}
             />
 

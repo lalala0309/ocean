@@ -1,3 +1,4 @@
+import { parseApiDateTime, BOOKING_SCHEDULE_OFFSET, getBusinessDateParts, DISPLAY_TIME_ZONE } from "../../utils/dateTime";
 
 import {
     ArrowLeft,
@@ -127,11 +128,11 @@ const formatCount = (value) => {
 const formatReviewDate = (value) => {
     if (!value) return "";
 
-    const date = new Date(value);
+    const date = (parseApiDateTime(value) ?? new Date(NaN));
 
     if (Number.isNaN(date.getTime())) return "";
 
-    return date.toLocaleDateString("vi-VN");
+    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE });
 };
 
 const getDiscountEndAt = (pkg) => {
@@ -145,9 +146,9 @@ const getDiscountEndAt = (pkg) => {
 
     if (!raw) return null;
 
-    const date = new Date(raw);
+    const date = parseApiDateTime(raw, BOOKING_SCHEDULE_OFFSET);
 
-    return Number.isNaN(date.getTime()) ? null : date;
+    return date;
 };
 
 const getCountdown = (endDate, now) => {
@@ -1437,25 +1438,10 @@ export default function ServiceDetail() {
     const providerMonths = useMemo(() => {
         if (!providerJoinedDate) return null;
 
-        const joined = new Date(
-            providerJoinedDate
-        );
-
-        if (
-            Number.isNaN(
-                joined.getTime()
-            )
-        ) {
-            return null;
-        }
-
-        const months =
-            (new Date().getFullYear() -
-                joined.getFullYear()) *
-            12 +
-            new Date().getMonth() -
-            joined.getMonth();
-
+        const joined = getBusinessDateParts(providerJoinedDate);
+        if (!joined) return null;
+        const now = getBusinessDateParts();
+        const months = (Number(now.year) - Number(joined.year)) * 12 + Number(now.month) - Number(joined.month);
         return Math.max(0, months);
     }, [providerJoinedDate]);
 

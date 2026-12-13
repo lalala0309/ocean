@@ -5,6 +5,8 @@ import {
     ScrollView,
     Text,
     View,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
 } from "react-native";
 
 import {
@@ -15,6 +17,7 @@ import {
 } from "react";
 
 import {
+    ArrowLeft,
     CalendarDays,
     ChevronDown,
     ChevronUp,
@@ -34,6 +37,10 @@ import {
 import StaffHeader from "../../components/staff/StaffHeader";
 
 import {
+    useNavigation,
+} from "@react-navigation/native";
+
+import {
     getStaffReviews,
     type StaffReview,
 } from "../../api/ReviewApi";
@@ -41,6 +48,10 @@ import {
 import {
     AuthContext,
 } from "../../contexts/AuthContext";
+
+import {
+    API_BASE_URL,
+} from "../../constants/env";
 
 type StarFilter =
     | "all"
@@ -103,11 +114,12 @@ const STATUS_FILTERS: {
     },
 ];
 
-const API_BASE_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.7:8080";
+// Mỗi lần cuộn gần cuối danh sách thì hiện thêm 10 đánh giá.
+const REVIEW_PAGE_SIZE = 10;
 
 export default function StaffReviewsScreen() {
+    const navigation = useNavigation<any>();
+
     const auth =
         useContext(AuthContext);
 
@@ -133,6 +145,18 @@ export default function StaffReviewsScreen() {
         selectedStatus,
         setSelectedStatus,
     ] = useState<StatusFilter>("all");
+
+    const [
+        visibleCount,
+        setVisibleCount,
+    ] = useState(REVIEW_PAGE_SIZE);
+
+    useEffect(() => {
+        setVisibleCount(REVIEW_PAGE_SIZE);
+    }, [
+        selectedStars,
+        selectedStatus,
+    ]);
 
     const loadReviews =
         async () => {
@@ -160,6 +184,10 @@ export default function StaffReviewsScreen() {
 
                 setReviews(
                     data ?? [],
+                );
+
+                setVisibleCount(
+                    REVIEW_PAGE_SIZE,
                 );
             } catch (error) {
                 console.error(
@@ -248,6 +276,43 @@ export default function StaffReviewsScreen() {
             selectedStatus,
         ]);
 
+    const visibleReviews =
+        filteredReviews.slice(
+            0,
+            visibleCount,
+        );
+
+    const hasMoreReviews =
+        visibleCount <
+        filteredReviews.length;
+
+    const handleScroll = (
+        event: NativeSyntheticEvent<NativeScrollEvent>,
+    ) => {
+        if (!hasMoreReviews) {
+            return;
+        }
+
+        const {
+            layoutMeasurement,
+            contentOffset,
+            contentSize,
+        } = event.nativeEvent;
+
+        const nearBottom =
+            layoutMeasurement.height +
+                contentOffset.y >=
+            contentSize.height - 200;
+
+        if (nearBottom) {
+            setVisibleCount(
+                (current) =>
+                    current +
+                    REVIEW_PAGE_SIZE,
+            );
+        }
+    };
+
     return (
         <SafeAreaView
             edges={[
@@ -255,25 +320,40 @@ export default function StaffReviewsScreen() {
                 "left",
                 "right",
             ]}
-            className="flex-1 bg-[#F5EFEB]"
+            className="flex-1"
+            style={{ backgroundColor: "#F5EFEB" }}
         >
             <StaffHeader />
 
             <ScrollView
+                style={{ backgroundColor: "#F5EFEB" }}
                 showsVerticalScrollIndicator={false}
+                onScroll={handleScroll}
+                scrollEventThrottle={200}
                 contentContainerStyle={{
                     paddingBottom: 40,
                 }}
             >
-                {/* HEADER */}
-                <View className="px-5 pb-4 pt-6">
-                    <View className="flex-row items-start justify-between">
-                        <View className="flex-1 pr-3">
-                            <Text className="text-[24px] font-black text-[#2F416D]">
+                {/* Tiêu đề trang */}
+                <View className="px-4 pb-3 pt-4">
+                    <View className="flex-row items-center justify-between">
+                        <Pressable
+                            onPress={() => navigation.goBack()}
+                            accessibilityLabel="Quay lại"
+                            className="mr-2.5 h-9 w-9 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:bg-slate-50"
+                        >
+                            <ArrowLeft
+                                size={18}
+                                color="#2F416D"
+                            />
+                        </Pressable>
+
+                        <View className="flex-1 pr-2">
+                            <Text className="text-[19px] font-bold text-[#2F416D]">
                                 Đánh giá phục vụ
                             </Text>
 
-                            <Text className="mt-1.5 text-[12px] leading-5 text-[#587C8D]">
+                            <Text className="mt-1 text-[11px] leading-4 text-[#587C8D]">
                                 Xem nhận xét thực tế từ khách hàng về các dịch vụ bạn đã thực hiện.
                             </Text>
                         </View>
@@ -283,7 +363,7 @@ export default function StaffReviewsScreen() {
                             onPress={() =>
                                 void loadReviews()
                             }
-                            className="h-10 w-10 items-center justify-center rounded-xl border border-[#DDE5EC] bg-white active:bg-slate-50 disabled:opacity-50"
+                            className="h-9 w-9 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:bg-slate-50 disabled:opacity-50"
                         >
                             {loading ? (
                                 <ActivityIndicator
@@ -300,56 +380,56 @@ export default function StaffReviewsScreen() {
                     </View>
                 </View>
 
-                {/* SUMMARY */}
-                <View className="px-5">
-                    <View className="flex-row items-center rounded-2xl border border-[#DDE5EC] bg-white p-4">
-                        <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF8E7]">
+                {/* Thông tin tổng quan */}
+                <View className="px-4">
+                    <View className="flex-row items-center rounded-2xl border border-[#D9E6F2] bg-white p-3">
+                        <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFF8E7]">
                             <Star
-                                size={23}
+                                size={20}
                                 color="#D59A22"
                                 fill="#D59A22"
                             />
                         </View>
 
-                        <View className="ml-3 flex-1">
-                            <Text className="text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
+                        <View className="ml-2.5 flex-1">
+                            <Text className="text-[10px] font-semibold text-[#587C8D]">
                                 Điểm trung bình
                             </Text>
 
                             <View className="mt-0.5 flex-row items-end">
-                                <Text className="text-[22px] font-black text-[#2F416D]">
+                                <Text className="text-[20px] font-bold text-[#2F416D]">
                                     {averageRating}
                                 </Text>
 
-                                <Text className="mb-1 ml-1 text-[11px] font-semibold text-[#94A3B8]">
+                                <Text className="mb-0.5 ml-1 text-[11px] font-semibold text-[#64748B]">
                                     / 5.0
                                 </Text>
                             </View>
                         </View>
 
-                        <View className="items-end">
-                            <Text className="text-[18px] font-bold text-[#2F416D]">
+                        <View className="ml-3 items-end border-l border-[#D9E6F2] pl-3">
+                            <Text className="text-[19px] font-bold text-[#2F416D]">
                                 {reviews.length}
                             </Text>
 
-                            <Text className="text-[9px] text-[#587C8D]">
+                            <Text className="text-[10px] text-[#587C8D]">
                                 lượt đánh giá
                             </Text>
                         </View>
                     </View>
                 </View>
 
-                {/* NOTICE */}
-                <View className="px-5 pt-3">
-                    <View className="flex-row rounded-2xl border border-[#CBD9E6] bg-[#EAF0F6] p-3.5">
-                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-white/70">
+                {/* Quyền phản hồi */}
+                <View className="px-4 pt-3">
+                    <View className="flex-row rounded-2xl border border-[#D9E6F2] bg-[#F0F5FA] p-3">
+                        <View className="h-8 w-8 items-center justify-center rounded-lg bg-white">
                             <ShieldAlert
                                 size={18}
                                 color="#2F416D"
                             />
                         </View>
 
-                        <View className="ml-3 flex-1">
+                        <View className="ml-2.5 flex-1">
                             <Text className="text-[11px] font-bold text-[#2F416D]">
                                 Quyền phản hồi
                             </Text>
@@ -361,16 +441,16 @@ export default function StaffReviewsScreen() {
                     </View>
                 </View>
 
-                {/* STAR FILTER */}
-                <View className="pt-5">
-                    <View className="mb-2 flex-row items-center px-5">
+                {/* Lọc theo số sao */}
+                <View className="pt-4">
+                    <View className="mb-2 flex-row items-center px-4">
                         <Star
                             size={13}
                             color="#D59A22"
                             fill="#D59A22"
                         />
 
-                        <Text className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#587C8D]">
+                        <Text className="ml-1.5 text-[10px] font-bold text-[#587C8D]">
                             Lọc theo số sao
                         </Text>
                     </View>
@@ -379,8 +459,8 @@ export default function StaffReviewsScreen() {
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={{
-                            paddingHorizontal: 20,
-                            gap: 8,
+                            paddingHorizontal: 16,
+                            gap: 6,
                         }}
                     >
                         {STAR_FILTERS.map(
@@ -399,16 +479,16 @@ export default function StaffReviewsScreen() {
                                                 item.key,
                                             )
                                         }
-                                        className={`flex-row items-center rounded-full border px-3.5 py-2 ${
+                                        className={`flex-row items-center rounded-xl border px-3 py-2 ${
                                             selected
-                                                ? "border-[#2F416D] bg-[#2F416D]"
-                                                : "border-[#DDE5EC] bg-white"
+                                                ? "border-[#B8CCE5] bg-[#EAF1FB]"
+                                                : "border-[#D9E6F2] bg-white"
                                         }`}
                                     >
                                         <Text
                                             className={`text-[11px] font-bold ${
                                                 selected
-                                                    ? "text-white"
+                                                    ? "text-[#2F416D]"
                                                     : "text-[#587C8D]"
                                             }`}
                                         >
@@ -425,12 +505,12 @@ export default function StaffReviewsScreen() {
                                                 }
                                                 color={
                                                     selected
-                                                        ? "#FACC15"
+                                                        ? "#D59A22"
                                                         : "#94A3B8"
                                                 }
                                                 fill={
                                                     selected
-                                                        ? "#FACC15"
+                                                        ? "#D59A22"
                                                         : "transparent"
                                                 }
                                                 style={{
@@ -445,15 +525,15 @@ export default function StaffReviewsScreen() {
                     </ScrollView>
                 </View>
 
-                {/* STATUS FILTER */}
+                {/* Lọc trạng thái phản hồi */}
                 <View className="pt-4">
-                    <View className="mb-2 flex-row items-center px-5">
+                    <View className="mb-2 flex-row items-center px-4">
                         <MessageSquare
                             size={13}
                             color="#587C8D"
                         />
 
-                        <Text className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#587C8D]">
+                        <Text className="ml-1.5 text-[10px] font-bold text-[#587C8D]">
                             Trạng thái phản hồi
                         </Text>
                     </View>
@@ -462,8 +542,8 @@ export default function StaffReviewsScreen() {
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={{
-                            paddingHorizontal: 20,
-                            gap: 8,
+                            paddingHorizontal: 16,
+                            gap: 6,
                         }}
                     >
                         {STATUS_FILTERS.map(
@@ -482,16 +562,16 @@ export default function StaffReviewsScreen() {
                                                 item.key,
                                             )
                                         }
-                                        className={`rounded-full border px-3.5 py-2 ${
+                                        className={`rounded-xl border px-3 py-2 ${
                                             selected
-                                                ? "border-[#2F416D] bg-[#2F416D]"
-                                                : "border-[#DDE5EC] bg-white"
+                                                ? "border-[#B8CCE5] bg-[#EAF1FB]"
+                                                : "border-[#D9E6F2] bg-white"
                                         }`}
                                     >
                                         <Text
                                             className={`text-[11px] font-bold ${
                                                 selected
-                                                    ? "text-white"
+                                                    ? "text-[#2F416D]"
                                                     : "text-[#587C8D]"
                                             }`}
                                         >
@@ -506,9 +586,9 @@ export default function StaffReviewsScreen() {
                     </ScrollView>
                 </View>
 
-                {/* LOADING */}
+                {/* Đang tải */}
                 {loading && (
-                    <View className="items-center px-5 py-12">
+                    <View className="items-center px-4 py-12">
                         <ActivityIndicator
                             size="large"
                             color="#2F416D"
@@ -520,14 +600,14 @@ export default function StaffReviewsScreen() {
                     </View>
                 )}
 
-                {/* EMPTY */}
+                {/* Danh sách trống */}
                 {!loading &&
                     filteredReviews.length ===
                         0 && (
-                        <View className="mx-5 mt-6 items-center rounded-2xl border border-[#DDE5EC] bg-white px-5 py-10">
+                        <View className="mx-3.5 mt-3 items-center rounded-2xl border border-[#D9E6F2] bg-white px-4 py-10">
                             <View className="h-12 w-12 items-center justify-center rounded-full bg-[#FFF8E7]">
                                 <Star
-                                    size={23}
+                                    size={20}
                                     color="#D59A22"
                                 />
                             </View>
@@ -542,12 +622,12 @@ export default function StaffReviewsScreen() {
                         </View>
                     )}
 
-                {/* REVIEW LIST */}
+                {/* Danh sách đánh giá */}
                 {!loading &&
                     filteredReviews.length >
                         0 && (
-                        <View className="mt-6 gap-3 px-5">
-                            {filteredReviews.map(
+                        <View className="mt-4 gap-2.5 px-4">
+                            {visibleReviews.map(
                                 (review) => (
                                     <ReviewCard
                                         key={
@@ -559,6 +639,12 @@ export default function StaffReviewsScreen() {
                                     />
                                 ),
                             )}
+
+                            <Text className="py-2 text-center text-[10px] text-[#64748B]">
+                                {hasMoreReviews
+                                    ? `Đang hiện ${visibleReviews.length} / ${filteredReviews.length} đánh giá, kéo xuống để xem thêm`
+                                    : `Đã hiện hết ${filteredReviews.length} đánh giá`}
+                            </Text>
                         </View>
                     )}
             </ScrollView>
@@ -589,24 +675,24 @@ function ReviewCard({
                         !previous,
                 )
             }
-            className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white active:opacity-90"
+            className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white active:opacity-90"
         >
             {/* =====================================================
-             * SUMMARY
+             * Thông tin tổng quan
              * =================================================== */}
-            <View className="px-4 py-4">
+            <View className="px-3.5 py-3">
                 <View className="flex-row items-center">
-                    {/* AVATAR */}
-                    <View className="h-10 w-10 items-center justify-center rounded-full bg-[#2F416D]">
-                        <Text className="text-[14px] font-black text-white">
+                    {/* Ảnh đại diện */}
+                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#EAF1FB]">
+                        <Text className="text-[13px] font-bold text-[#2F416D]">
                             {getInitial(
                                 review.customerName,
                             )}
                         </Text>
                     </View>
 
-                    {/* CUSTOMER */}
-                    <View className="ml-3 flex-1">
+                    {/* Thông tin khách hàng */}
+                    <View className="ml-2.5 flex-1">
                         <Text
                             numberOfLines={1}
                             className="text-[13px] font-bold text-[#2F416D]"
@@ -615,13 +701,13 @@ function ReviewCard({
                                 "Khách hàng"}
                         </Text>
 
-                        <Text className="mt-0.5 text-[9px] font-semibold text-[#94A3B8]">
-                            Mã đơn #SO
+                        <Text className="mt-0.5 text-[10px] font-semibold text-[#64748B]">
+                            Mã đơn #
                             {review.bookingId}
                         </Text>
                     </View>
 
-                    {/* RATING */}
+                    {/* Điểm đánh giá */}
                     <View className="flex-row items-center rounded-full bg-[#FFF8E7] px-2.5 py-1.5">
                         <Star
                             size={12}
@@ -629,7 +715,7 @@ function ReviewCard({
                             fill="#D59A22"
                         />
 
-                        <Text className="ml-1 text-[11px] font-black text-[#B7791F]">
+                        <Text className="ml-1 text-[11px] font-bold text-[#B7791F]">
                             {Number(
                                 review.rating,
                             ).toFixed(1)}
@@ -637,21 +723,21 @@ function ReviewCard({
                     </View>
                 </View>
 
-                {/* COMMENT PREVIEW */}
+                {/* Nội dung nhận xét */}
                 <Text
                     numberOfLines={
                         expanded
                             ? undefined
                             : 1
                     }
-                    className="mt-3 text-[11px] leading-5 text-[#587C8D]"
+                    className="mt-2 text-[12px] leading-5 text-[#475569]"
                 >
                     {review.comment?.trim() ||
                         "Khách hàng không để lại nhận xét."}
                 </Text>
 
-                {/* FOOTER */}
-                <View className="mt-3 flex-row items-center justify-between">
+                {/* Trạng thái và mở chi tiết */}
+                <View className="mt-2.5 flex-row items-center justify-between">
                     <View
                         className={`rounded-full px-2.5 py-1 ${
                             hasReply
@@ -660,10 +746,10 @@ function ReviewCard({
                         }`}
                     >
                         <Text
-                            className={`text-[9px] font-bold ${
+                            className={`text-[10px] font-bold ${
                                 hasReply
                                     ? "text-[#48836B]"
-                                    : "text-[#94A3B8]"
+                                    : "text-[#64748B]"
                             }`}
                         >
                             {hasReply
@@ -673,7 +759,7 @@ function ReviewCard({
                     </View>
 
                     <View className="flex-row items-center">
-                        <Text className="mr-1.5 text-[9px] font-bold text-[#587C8D]">
+                        <Text className="mr-1.5 text-[10px] font-bold text-[#587C8D]">
                             {expanded
                                 ? "Thu gọn"
                                 : "Xem chi tiết"}
@@ -695,31 +781,31 @@ function ReviewCard({
             </View>
 
             {/* =====================================================
-             * EXPANDED DETAIL
+             * Chi tiết đánh giá
              * =================================================== */}
             {expanded && (
                 <View className="border-t border-[#EDF1F4]">
-                    {/* SERVICE PACKAGE */}
-                    <View className="px-4 pt-4">
+                    {/* Gói dịch vụ */}
+                    <View className="px-3.5 pt-3">
                         <View className="mb-2 flex-row items-center">
                             <PackageCheck
                                 size={13}
                                 color="#587C8D"
                             />
 
-                            <Text className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#587C8D]">
+                            <Text className="ml-1.5 text-[10px] font-bold text-[#587C8D]">
                                 Gói dịch vụ đã đặt
                             </Text>
                         </View>
 
-                        <View className="flex-row items-center rounded-xl border border-[#E3E9EE] bg-[#FAFBFC] p-2.5">
+                        <View className="flex-row items-center rounded-xl border border-[#E3E9EE] bg-[#F8FAFC] p-2.5">
                             <ServiceImage
                                 uri={
                                     review.serviceImage
                                 }
                             />
 
-                            <View className="ml-3 flex-1">
+                            <View className="ml-2.5 flex-1">
                                 <Text
                                     numberOfLines={2}
                                     className="text-[12px] font-bold leading-5 text-[#2F416D]"
@@ -739,15 +825,15 @@ function ReviewCard({
                         </View>
                     </View>
 
-                    {/* REVIEW IMAGES */}
-                    <View className="px-4 pt-4">
+                    {/* Ảnh nghiệm thu */}
+                    <View className="px-3.5 pt-3">
                         <View className="mb-2 flex-row items-center">
                             <ImageIcon
                                 size={13}
                                 color="#587C8D"
                             />
 
-                            <Text className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-[#587C8D]">
+                            <Text className="ml-1.5 text-[10px] font-bold text-[#587C8D]">
                                 Ảnh nghiệm thu của khách
                             </Text>
                         </View>
@@ -772,7 +858,7 @@ function ReviewCard({
                                                 ),
                                             }}
                                             resizeMode="cover"
-                                            className="mr-2 h-20 w-20 rounded-xl bg-[#F1F5F9]"
+                                            className="mr-2 h-[72px] w-[72px] rounded-xl bg-[#F1F5F9]"
                                         />
                                     ),
                                 )}
@@ -784,17 +870,17 @@ function ReviewCard({
                                     color="#94A3B8"
                                 />
 
-                                <Text className="mt-1.5 text-[9px] font-semibold text-[#94A3B8]">
+                                <Text className="mt-1.5 text-[10px] font-semibold text-[#64748B]">
                                     Khách hàng không đính kèm hình ảnh
                                 </Text>
                             </View>
                         )}
                     </View>
 
-                    {/* PROVIDER REPLY */}
-                    <View className="px-4 pt-4">
+                    {/* Phản hồi nhà cung cấp */}
+                    <View className="px-3.5 pt-3">
                         {hasReply ? (
-                            <View className="rounded-xl border border-[#CBD9E6] bg-[#EAF0F6] p-3">
+                            <View className="rounded-xl border border-[#D9E6F2] bg-[#EDF7F2] p-3">
                                 <View className="flex-row items-center">
                                     <Store
                                         size={14}
@@ -811,27 +897,27 @@ function ReviewCard({
                                 </Text>
                             </View>
                         ) : (
-                            <View className="flex-row items-center rounded-xl border border-dashed border-[#DDE5EC] bg-[#FAFAFA] p-3">
+                            <View className="flex-row items-center rounded-xl border border-dashed border-[#D9E6F2] bg-[#FAFAFA] p-3">
                                 <Store
                                     size={14}
                                     color="#94A3B8"
                                 />
 
-                                <Text className="ml-2 flex-1 text-[10px] leading-4 text-[#94A3B8]">
+                                <Text className="ml-2 flex-1 text-[10px] leading-4 text-[#64748B]">
                                     Đang chờ phản hồi chính thức từ nhà cung cấp.
                                 </Text>
                             </View>
                         )}
                     </View>
 
-                    {/* DATE */}
-                    <View className="mx-4 mt-4 flex-row items-center border-t border-[#EDF1F4] py-3">
+                    {/* Ngày đánh giá */}
+                    <View className="mx-3.5 mt-3 flex-row items-center border-t border-[#EDF1F4] py-3">
                         <CalendarDays
                             size={12}
                             color="#94A3B8"
                         />
 
-                        <Text className="ml-1.5 text-[9px] text-[#94A3B8]">
+                        <Text className="ml-1.5 text-[10px] text-[#64748B]">
                             {formatDate(
                                 review.createdAt,
                             )}
@@ -850,7 +936,7 @@ function ServiceImage({
 }) {
     if (!uri) {
         return (
-            <View className="h-16 w-16 items-center justify-center rounded-xl bg-[#EEF2F7]">
+            <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
                 <PackageCheck
                     size={20}
                     color="#94A3B8"
@@ -867,7 +953,7 @@ function ServiceImage({
                 ),
             }}
             resizeMode="cover"
-            className="h-16 w-16 rounded-xl bg-[#EEF2F7]"
+            className="h-12 w-12 rounded-xl bg-[#EEF2F7]"
         />
     );
 }

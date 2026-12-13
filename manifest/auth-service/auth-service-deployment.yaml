@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: ocean-auth-service
+  namespace: ocean-prod
+
+  labels:
+    app: ocean-auth-service
+    project: ocean
+    component: auth
+    environment: production
+    tier: backend
+
+  annotations:
+    description: "Ocean Authentication and Authorization Service"
+    ocean.io/project: "Ocean Platform"
+    ocean.io/version: "1.0.4"
+    ocean.io/managed-by: "Ocean Control"
+
+spec:
+  replicas: 1
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  selector:
+    matchLabels:
+      app: ocean-auth-service
+
+  template:
+    metadata:
+      labels:
+        app: ocean-auth-service
+        project: ocean
+        component: auth
+        environment: production
+        tier: backend
+        version: "1.0.4"
+
+      annotations:
+        description: "Ocean Auth Service Pod"
+        ocean.io/service: "auth-service"
+        ocean.io/version: "1.0.4"
+
+    spec:
+      containers:
+        - name: ocean-auth-service
+
+          image: docker.io/kietm16a4/ocean:auth-service-v1.0.4
+
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8081
+
+          envFrom:
+            - configMapRef:
+                name: ocean-common-config
+
+            - configMapRef:
+                name: ocean-auth-service-config
+
+            - secretRef:
+                name: ocean-auth-db-credentials
+
+            - secretRef:
+                name: ocean-auth-service-secret
+
+            - secretRef:
+                name: ocean-common-secret
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "768Mi"
+
+          volumeMounts:
+            - name: pvc-ocean-auth-uploads
+              mountPath: /app/uploads
+              readOnly: false
+
+      volumes:
+        - name: pvc-ocean-auth-uploads
+
+          persistentVolumeClaim:
+            claimName: ocean-auth-uploads
+            readOnly: false

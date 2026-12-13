@@ -1,5 +1,10 @@
+import {
+    formatApiDateTime,
+    parseApiDateTime,
+    parseApiTimestamp,
+} from "../../utils/dateTime";
 
-import { useMemo, useState } from "react";
+
 import {
     ArrowRight,
     Check,
@@ -8,11 +13,11 @@ import {
     Clock3,
     MapPin,
     Navigation,
-    PhoneCall,
     Play,
     ShieldCheck,
-    XCircle,
+    XCircle
 } from "lucide-react";
+import { useMemo, useState } from "react";
 
 const BLUE = "#2F416D";
 
@@ -196,22 +201,9 @@ function getStatusInformation(booking) {
     );
 }
 
+// Hiển thị mốc lịch sử theo giờ Việt Nam.
 function formatHistoryTime(value) {
-    if (!value) return null;
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return null;
-    }
-
-    return date.toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    return parseApiDateTime(value) ? formatApiDateTime(value) : null;
 }
 
 function getHistoryItems(booking) {
@@ -274,13 +266,9 @@ function getHistoryItems(booking) {
         })
         .filter(Boolean)
         .sort((a, b) => {
-            const aTime = a.time
-                ? new Date(a.time).getTime()
-                : 0;
+            const aTime = (parseApiTimestamp(a.time) || 0);
 
-            const bTime = b.time
-                ? new Date(b.time).getTime()
-                : 0;
+            const bTime = (parseApiTimestamp(b.time) || 0);
 
             return bTime - aTime;
         });
@@ -381,12 +369,11 @@ export default function BookingProgressTimeline({
                         className={`
                             rounded-full px-3 py-1
                             text-[11px] font-medium
-                            ${
-                                statusInfo.color === "amber"
-                                    ? "bg-amber-50 text-amber-700"
-                                    : statusInfo.color === "green"
-                                      ? "bg-emerald-50 text-emerald-700"
-                                      : statusInfo.color === "red"
+                            ${statusInfo.color === "amber"
+                                ? "bg-amber-50 text-amber-700"
+                                : statusInfo.color === "green"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : statusInfo.color === "red"
                                         ? "bg-rose-50 text-rose-600"
                                         : "bg-blue-50 text-[#2F416D]"
                             }
@@ -469,12 +456,11 @@ export default function BookingProgressTimeline({
                                                     items-center justify-center
                                                     rounded-full border-2
                                                     transition-all
-                                                    ${
-                                                        isCompleted
-                                                            ? "border-[#2F416D] bg-[#2F416D] text-white"
-                                                            : isCurrent
-                                                              ? "border-[#2F416D] bg-white text-[#2F416D] ring-4 ring-[#E8EFF7]"
-                                                              : "border-[#D9E6F2] bg-white text-[#B4C3D2]"
+                                                    ${isCompleted
+                                                        ? "border-[#2F416D] bg-[#2F416D] text-white"
+                                                        : isCurrent
+                                                            ? "border-[#2F416D] bg-white text-[#2F416D] ring-4 ring-[#E8EFF7]"
+                                                            : "border-[#D9E6F2] bg-white text-[#B4C3D2]"
                                                     }
                                                 `}
                                             >
@@ -491,12 +477,11 @@ export default function BookingProgressTimeline({
                                             <span
                                                 className={`
                                                     mt-2 text-[11px]
-                                                    ${
-                                                        isCurrent
-                                                            ? "font-semibold text-[#2F416D]"
-                                                            : isCompleted
-                                                              ? "font-medium text-[#2F416D]"
-                                                              : "font-normal text-[#9AABBA]"
+                                                    ${isCurrent
+                                                        ? "font-semibold text-[#2F416D]"
+                                                        : isCompleted
+                                                            ? "font-medium text-[#2F416D]"
+                                                            : "font-normal text-[#9AABBA]"
                                                     }
                                                 `}
                                             >
@@ -532,10 +517,9 @@ export default function BookingProgressTimeline({
                         rounded-xl border p-3
                         sm:flex-row sm:items-center
                         sm:justify-between
-                        ${
-                            isTerminal
-                                ? "border-rose-100 bg-rose-50/50"
-                                : "border-[#D9E6F2] bg-[#F4F8FD]"
+                        ${isTerminal
+                            ? "border-rose-100 bg-rose-50/50"
+                            : "border-[#D9E6F2] bg-[#F4F8FD]"
                         }
                     `}
                 >
@@ -638,10 +622,9 @@ export default function BookingProgressTimeline({
                                 size={15}
                                 className={`
                                     transition-transform
-                                    ${
-                                        expanded
-                                            ? "rotate-180"
-                                            : ""
+                                    ${expanded
+                                        ? "rotate-180"
+                                        : ""
                                     }
                                 `}
                             />
@@ -665,10 +648,9 @@ export default function BookingProgressTimeline({
                                         top-0 h-3 w-3
                                         rounded-full
                                         border-2 border-white
-                                        ${
-                                            index === 0
-                                                ? "bg-[#2F416D] ring-2 ring-[#D9E6F2]"
-                                                : "bg-[#9DB2C3]"
+                                        ${index === 0
+                                            ? "bg-[#2F416D] ring-2 ring-[#D9E6F2]"
+                                            : "bg-[#9DB2C3]"
                                         }
                                     `}
                                 />
@@ -686,10 +668,9 @@ export default function BookingProgressTimeline({
                                         <p
                                             className={`
                                                 text-[12px]
-                                                ${
-                                                    index === 0
-                                                        ? "font-semibold text-[#2F416D]"
-                                                        : "font-medium text-[#587C8D]"
+                                                ${index === 0
+                                                    ? "font-semibold text-[#2F416D]"
+                                                    : "font-medium text-[#587C8D]"
                                                 }
                                             `}
                                         >

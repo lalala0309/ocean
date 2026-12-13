@@ -1,3 +1,4 @@
+import { formatBookingScheduledTime } from "../../../utils/dateTime";
 import {
     CalendarDays,
     CreditCard,
@@ -96,16 +97,7 @@ export default function BookingDetailCard({
         }
 
         try {
-            return new Date(value).toLocaleString(
-                "vi-VN",
-                {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                }
-            );
+            return formatBookingScheduledTime(value, booking.bookingType)
         } catch {
             return value;
         }

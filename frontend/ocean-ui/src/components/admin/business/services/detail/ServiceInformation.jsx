@@ -1,3 +1,4 @@
+import { formatApiDateTime } from "../../../../../utils/dateTime";
 import {
     useState,
 } from "react";
@@ -159,11 +160,7 @@ function formatDate(
         return "Chưa có";
     }
 
-    return new Date(
-        value
-    ).toLocaleString(
-        "vi-VN"
-    );
+    return formatApiDateTime(value);
 }
 
 

@@ -1,6 +1,4 @@
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
 import {
     ArrowLeft,
     ChevronDown,
@@ -10,9 +8,11 @@ import {
     LoaderCircle,
     RefreshCw,
 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 import ServiceCard from "../../components/card/ServiceCard";
-import AiChatWidget from "../../components/ai/AiChatWidget";
+
 
 import {
     getAdminCategories,
@@ -129,7 +129,7 @@ const normalizeService = (service) => {
 
     const finalPrice = hasDiscount
         ? service?.discountedMinPrice ??
-          service?.minPrice
+        service?.minPrice
         : service?.minPrice;
 
     return {
@@ -162,8 +162,8 @@ const normalizeService = (service) => {
         discountPercent:
             service?.discountType === "PERCENT"
                 ? Number(
-                      service?.discountValue ?? 0
-                  )
+                    service?.discountValue ?? 0
+                )
                 : null,
 
         oldPrice:
@@ -233,7 +233,7 @@ const hasNextPage = (
     if (result?.totalPages != null) {
         return (
             currentPage + 1 <
-                Number(result.totalPages) &&
+            Number(result.totalPages) &&
             receivedCount > 0
         );
     }
@@ -241,7 +241,7 @@ const hasNextPage = (
     if (result?.totalElements != null) {
         return (
             loadedCount <
-                Number(result.totalElements) &&
+            Number(result.totalElements) &&
             receivedCount > 0
         );
     }
@@ -304,7 +304,7 @@ export default function CategoryPage() {
         Number.isSafeInteger(parsedCategoryId) &&
         parsedCategoryId > 0 &&
         String(parsedCategoryId) ===
-            String(categoryId);
+        String(categoryId);
 
     // -------------------------------------------------
     // TÊN DANH MỤC THẬT TỪ API
@@ -435,7 +435,7 @@ export default function CategoryPage() {
                 if (
                     !active ||
                     version !==
-                        requestVersionRef.current
+                    requestVersionRef.current
                 ) {
                     return;
                 }
@@ -476,7 +476,7 @@ export default function CategoryPage() {
                 if (
                     active &&
                     version ===
-                        requestVersionRef.current
+                    requestVersionRef.current
                 ) {
                     setServices([]);
 
@@ -488,7 +488,7 @@ export default function CategoryPage() {
                 if (
                     active &&
                     version ===
-                        requestVersionRef.current
+                    requestVersionRef.current
                 ) {
                     setLoading(false);
                 }
@@ -721,7 +721,7 @@ export default function CategoryPage() {
                                 {loadingCategory
                                     ? "Đang tải danh mục..."
                                     : categoryName ||
-                                      "Danh mục dịch vụ"}
+                                    "Danh mục dịch vụ"}
                             </h1>
 
                             <div
@@ -796,7 +796,7 @@ export default function CategoryPage() {
                             </button>
                         </div>
                     ) : !loadingCategory &&
-                      !currentCategory ? (
+                        !currentCategory ? (
                         <div
                             className="
                                 rounded-xl border
@@ -837,7 +837,7 @@ export default function CategoryPage() {
                                     "
                                 >
                                     {loading ||
-                                    loadingCategory
+                                        loadingCategory
                                         ? "Đang tải dịch vụ..."
                                         : `${services.length} dịch vụ`}
                                 </p>
@@ -923,7 +923,7 @@ export default function CategoryPage() {
                             ========================== */}
 
                             {loading ||
-                            loadingCategory ? (
+                                loadingCategory ? (
                                 <div
                                     className="
                                         grid
@@ -1131,7 +1131,6 @@ export default function CategoryPage() {
                 </main>
             </div>
 
-            <AiChatWidget mode="customer" />
         </>
     );
 }

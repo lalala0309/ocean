@@ -1,3 +1,4 @@
+import { parseApiDateTime, BOOKING_SCHEDULE_OFFSET, formatApiDateTime, formatApiDate, DISPLAY_TIME_ZONE } from "../../utils/dateTime";
 import {
     CalendarDays,
     ChevronRight,
@@ -57,24 +58,14 @@ const STATUS_CONFIG = {
 const formatDateTime = (value) => {
     if (!value) return "--";
 
-    return new Date(value).toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    return formatApiDateTime(value);
 };
 
 
 const formatDate = (value) => {
     if (!value) return "--";
 
-    return new Date(value).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
+    return formatApiDate(value);
 };
 
 
@@ -82,15 +73,15 @@ const getLeaveDateText = (item) => {
     if (!item?.startDateTime) return "--";
 
     const start =
-        new Date(item.startDateTime);
+        parseApiDateTime(item.startDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!start) return "--";
 
     if (item.leaveType === "FULL_DAY") {
         const end =
-            new Date(item.endDateTime);
+            parseApiDateTime(item.endDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!end) return "--";
 
-        end.setMilliseconds(
-            end.getMilliseconds() - 1
-        );
+        
 
         const startText =
             formatDate(start);
@@ -115,15 +106,17 @@ const getLeaveTimeText = (item) => {
     }
 
     const start =
-        new Date(item.startDateTime);
+        parseApiDateTime(item.startDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!start) return "--";
 
     const end =
-        new Date(item.endDateTime);
+        parseApiDateTime(item.endDateTime, BOOKING_SCHEDULE_OFFSET);
+    if (!end) return "--";
 
     const startTime =
         start.toLocaleTimeString(
             "vi-VN",
-            {
+            { timeZone: DISPLAY_TIME_ZONE, 
                 hour: "2-digit",
                 minute: "2-digit",
             }
@@ -132,7 +125,7 @@ const getLeaveTimeText = (item) => {
     const endTime =
         end.toLocaleTimeString(
             "vi-VN",
-            {
+            { timeZone: DISPLAY_TIME_ZONE, 
                 hour: "2-digit",
                 minute: "2-digit",
             }

@@ -1,3 +1,4 @@
+import { parseApiDateTime, DISPLAY_TIME_ZONE, formatApiDate, formatApiDateTime } from "../../utils/dateTime";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -73,11 +74,11 @@ const formatDate = (date) => {
     if (!date) return "Chưa cập nhật";
     if (date.includes("/")) return date;
 
-    const parsed = new Date(date);
+    const parsed = (parseApiDateTime(date) ?? new Date(NaN));
 
     return Number.isNaN(parsed.getTime())
         ? "Chưa cập nhật"
-        : parsed.toLocaleDateString("vi-VN");
+        : parsed.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE });
 };
 
 const mapEmployeeToStaff = (employee) => ({
@@ -93,16 +94,16 @@ const mapEmployeeToStaff = (employee) => ({
     gender: normalizeGender(employee.gender),
     dateOfBirth: employee.dateOfBirth || "",
     joinDate: employee.joinedAt
-        ? new Date(employee.joinedAt).toLocaleDateString("vi-VN")
+        ? formatApiDate(employee.joinedAt)
         : "Chưa cập nhật",
     status: employee.isActive
         ? "Đang hoạt động"
         : "Tạm khóa",
     lastLoginAt: employee.lastLoginAt
-        ? new Date(employee.lastLoginAt).toLocaleString("vi-VN")
+        ? formatApiDateTime(employee.lastLoginAt)
         : "Chưa đăng nhập",
     updatedAt: employee.updatedAt
-        ? new Date(employee.updatedAt).toLocaleString("vi-VN")
+        ? formatApiDateTime(employee.updatedAt)
         : "Chưa cập nhật",
     avatar: employee.avatarUrl || "",
     commissionRate: employee.commissionRate ?? null,

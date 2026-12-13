@@ -1,4 +1,9 @@
 import {
+    formatApiDateTime,
+    formatBookingScheduledTime,
+} from "../../utils/dateTime";
+
+import {
     CalendarDays,
     Check,
     Clock,
@@ -22,6 +27,7 @@ import { useEffect, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
 
+import { API_BASE_URL } from "../../api/apiClient";
 import {
     assignStaffToBooking,
     checkEmployeeScheduleConflict,
@@ -30,11 +36,10 @@ import {
     providerCancelBooking,
     rejectBooking,
 } from "../../api/BookingApi";
-import { API_BASE_URL } from "../../api/apiClient";
 import {
+    getEmployeeScheduledAvailability,
     getProviderEmployees,
     getProviderProfile,
-    getEmployeeScheduledAvailability,
 } from "../../api/ProviderApi";
 import { useAuth } from "../../context/AuthContext";
 
@@ -116,16 +121,9 @@ const formatMoney = (value) => {
     return Number(value).toLocaleString("vi-VN") + "đ";
 };
 
-const formatDateTime = (value) => {
-    if (!value) return "Chưa có lịch";
-    return new Date(value).toLocaleString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
-};
+// Hiển thị timestamp hệ thống theo giờ Việt Nam.
+const formatDateTime = (value) =>
+    value ? formatApiDateTime(value) : "Chưa có lịch";
 const getPaymentMethodLabel = (
     paymentMethod
 ) => {
@@ -221,9 +219,12 @@ const mapBookingToOrder = (booking) => {
             || "Chưa có SĐT",
 
         scheduled_at:
-            formatDateTime(
-                booking.scheduledTime
-            ),
+            booking.scheduledTime
+                ? formatBookingScheduledTime(
+                    booking.scheduledTime,
+                    booking.bookingType
+                )
+                : "Chưa có lịch",
 
         booked_at:
             formatDateTime(
@@ -341,7 +342,7 @@ export default function OrderConfirmation() {
     const { user } = useAuth();
     const [orders, setOrders] = useState([]);
     const [selectedOrder, setSelectedOrder] = useState(null);
-    
+
     const [providerId, setProviderId] = useState(null);
     const [assigningOrder, setAssigningOrder] = useState(null);
     const [employees, setEmployees] = useState([]);
@@ -520,7 +521,7 @@ export default function OrderConfirmation() {
         );
     }, [activeTab, orders]);
 
-    
+
     const handleOpenAssign = async () => {
         if (!selectedOrder?.booking_id) return;
 
@@ -530,7 +531,7 @@ export default function OrderConfirmation() {
         await loadEmployees();
     };
 
-    
+
     useEffect(() => {
         if (!assigningOrder || assigningOrder.booking_type !== "SCHEDULED") {
             setLoadingScheduledAvailability(false);
@@ -803,15 +804,14 @@ export default function OrderConfirmation() {
                                     <div className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-[10px] bg-slate-50/80 border-sky/40">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span className="font-bold text-navy whitespace-nowrap">
-                                                #SO{order.booking_id}
+                                                #{order.booking_id}
                                             </span>
 
                                             <span
-                                                className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${
-                                                    order.booking_type === "SCHEDULED"
-                                                        ? "border-violet-200 bg-violet-50 text-violet-600"
-                                                        : "border-sky-200 bg-sky-50 text-sky-700"
-                                                }`}
+                                                className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${order.booking_type === "SCHEDULED"
+                                                    ? "border-violet-200 bg-violet-50 text-violet-600"
+                                                    : "border-sky-200 bg-sky-50 text-sky-700"
+                                                    }`}
                                             >
                                                 {order.booking_type === "SCHEDULED"
                                                     ? "Đặt lịch trước"
@@ -977,7 +977,7 @@ function OrderDetailPane({ order, onConfirmClick, onReject, onProviderCancel, ge
             <div className="flex flex-col h-full text-xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                     <div>
-                        <h2 className="text-[13px] font-bold text-navy">Chi tiết đơn #SO{order.booking_id}</h2>
+                        <h2 className="text-[13px] font-bold text-navy">Chi tiết đơn #{order.booking_id}</h2>
                         <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
                     </div>
                     <StatusBadge status={order.status} />
@@ -1467,7 +1467,7 @@ function AssignStaffModal({
                 <div className="px-4 py-2.5 border-b border-sky bg-[#EEF5FB] flex items-center justify-between shrink-0">
                     <div>
                         <h2 className="text-[13px] font-bold text-navy flex items-center gap-1.5">
-                            <UserCheck size={14} /> Phân công đơn #SO{order.booking_id}
+                            <UserCheck size={14} /> Phân công đơn #{order.booking_id}
                         </h2>
                         <p className="text-[10px] text-teal">
                             {isScheduledOrder
@@ -1528,7 +1528,7 @@ function AssignStaffModal({
                             const staffName = staff.fullName || staff.displayName || staff.name || "Nhân viên";
                             const staffPhone = staff.phone || "Chưa có SĐT";
                             const avatarUrl = resolveImageUrl(staff.avatarUrl);
-                            
+
                             const isScheduled = order.booking_type === "SCHEDULED";
                             const scheduleResult = scheduledAvailability[staff.employeeId];
 
@@ -1594,7 +1594,7 @@ function AssignStaffModal({
                                     className={`group flex items-center justify-between p-2.5 rounded-lg border transition-all ${canAssign
                                         ? "border-slate-200 hover:border-teal hover:bg-teal/5 cursor-pointer"
                                         : "border-red-100 bg-red-50/30 opacity-70 cursor-not-allowed"
-                                    }`}
+                                        }`}
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         {avatarUrl ? (
@@ -1617,23 +1617,22 @@ function AssignStaffModal({
                                     </div>
 
                                     <span
-                                        className={`text-[9px] px-1.5 py-0.5 border font-bold rounded-sm shrink-0 ${
-                                            isScheduled
-                                                ? loadingScheduledAvailability || !scheduleResult
-                                                    ? "bg-slate-100 text-slate-500 border-slate-200"
-                                                    : canAssign
-                                                        ? "bg-green-50 text-green-600 border-green-200"
-                                                        : "bg-red-50 text-red-500 border-red-200"
-                                                : isAvailable
+                                        className={`text-[9px] px-1.5 py-0.5 border font-bold rounded-sm shrink-0 ${isScheduled
+                                            ? loadingScheduledAvailability || !scheduleResult
+                                                ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                : canAssign
                                                     ? "bg-green-50 text-green-600 border-green-200"
-                                                    : isOff
-                                                        ? "bg-red-50 text-red-500 border-red-200"
-                                                        : isLocked
-                                                            ? "bg-slate-100 text-slate-500 border-slate-200"
-                                                            : "bg-amber-50 text-amber-600 border-amber-200"
-                                        }`}
+                                                    : "bg-red-50 text-red-500 border-red-200"
+                                            : isAvailable
+                                                ? "bg-green-50 text-green-600 border-green-200"
+                                                : isOff
+                                                    ? "bg-red-50 text-red-500 border-red-200"
+                                                    : isLocked
+                                                        ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                        : "bg-amber-50 text-amber-600 border-amber-200"
+                                            }`}
                                     >
-                                        
+
                                         {isScheduled
                                             ? loadingScheduledAvailability || !scheduleResult
                                                 ? "Đang kiểm tra"

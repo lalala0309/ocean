@@ -323,30 +323,30 @@ function MetricCard({
 }) {
     return (
         <View
-            className="w-[48%] rounded-xl border border-[#D9E6F2] bg-white px-3 py-2.5"
-            style={{ minHeight: 100 }}
+            className="w-[48.5%] rounded-xl border border-[#D9E6F2] px-3 py-2.5"
+            style={{ backgroundColor: "#FFFFFF", minHeight: 88 }}
         >
-            <View
-                className="h-7 w-7 items-center justify-center rounded-lg"
-                style={{ backgroundColor: background }}
-            >
-                <Icon size={16} color={color} />
+            <View className="flex-row items-center gap-2">
+                <View
+                    className="h-7 w-7 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: background }}
+                >
+                    <Icon size={15} color={color} />
+                </View>
+
+                <Text className="flex-1 text-[11px] font-medium leading-[15px] text-[#475569]">
+                    {label}
+                </Text>
             </View>
 
             <Text
-                className="mt-1.5 text-[18px] font-black text-[#2F416D]"
+                className="mt-2 text-[17px] font-bold text-[#2F416D]"
+                style={{ fontVariant: ["tabular-nums"] }}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
             >
                 {value}
-            </Text>
-
-            <Text
-                className="mt-0.5 text-[11px] text-[#587C8D]"
-                numberOfLines={2}
-            >
-                {label}
             </Text>
         </View>
     );
@@ -837,33 +837,33 @@ export default function ProviderEmployeeStatisticsScreen() {
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{
-                    paddingHorizontal: 20,
-                    paddingTop: 20,
+                    paddingHorizontal: 16,
+                    paddingTop: 16,
                     paddingBottom: 32,
                 }}
             >
                 {/* HEADER */}
 
-                <View className="mb-4 flex-row items-center gap-3">
+                <View className="mb-3 flex-row items-center gap-2.5">
                     <Pressable
                         onPress={() => navigation.goBack()}
                         className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
                     >
                         <ArrowLeft
-                            size={20}
+                            size={18}
                             color={COLORS.primary}
                         />
                     </Pressable>
 
                     <View className="flex-1">
                         <Text
-                            className="text-[21px] font-black text-[#2F416D]"
+                            className="text-[19px] font-bold text-[#2F416D]"
                             numberOfLines={2}
                         >
                             Hiệu suất nhân viên
                         </Text>
 
-                        <Text className="mt-1 text-[12px] text-[#587C8D]">
+                        <Text className="mt-1 text-[11px] text-[#475569]">
                             Theo dõi kết quả làm việc
                         </Text>
                     </View>
@@ -879,7 +879,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                         }}
                     >
                         <RefreshCw
-                            size={19}
+                            size={17}
                             color={COLORS.secondary}
                         />
                     </Pressable>
@@ -888,7 +888,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                 {/* TIME FILTER */}
 
                 <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3">
-                    <View className="flex-row gap-1.5">
+                    <View className="flex-row gap-1 rounded-xl bg-[#F1F5F8] p-1">
                         {([
                             ["WEEK", "Tuần"],
                             ["MONTH", "Tháng"],
@@ -898,17 +898,17 @@ export default function ProviderEmployeeStatisticsScreen() {
                             <Pressable
                                 key={key}
                                 onPress={() => changeFilter(key)}
-                                className={`min-h-[38px] flex-1 items-center justify-center rounded-lg ${
+                                className={`min-h-[32px] flex-1 items-center justify-center rounded-lg ${
                                     filter === key
                                         ? "bg-[#2F416D]"
                                         : "bg-[#F2F6F8]"
                                 }`}
                             >
                                 <Text
-                                    className={`text-[11px] font-bold ${
+                                    className={`text-[11px] font-semibold ${
                                         filter === key
                                             ? "text-white"
-                                            : "text-[#587C8D]"
+                                            : "text-[#475569]"
                                     }`}
                                 >
                                     {label}
@@ -917,13 +917,13 @@ export default function ProviderEmployeeStatisticsScreen() {
                         ))}
                     </View>
 
-                    <View className="mt-3 flex-row items-center justify-center gap-3">
+                    <View className="mt-2 flex-row items-center justify-between gap-2 gap-2 rounded-lg bg-[#F7FAFC] px-1.5">
                         {filter !== "CUSTOM" && (
                             <Pressable
                                 onPress={() =>
                                     setOffset((v) => v - 1)
                                 }
-                                className="h-9 w-9 items-center justify-center rounded-lg bg-[#F2F6F8]"
+                                className="h-8 w-8 items-center justify-center rounded-lg bg-white"
                             >
                                 <ChevronLeft
                                     size={18}
@@ -933,7 +933,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                         )}
 
                         <Text
-                            className="flex-shrink text-center text-[12px] font-semibold text-[#587C8D]"
+                            className="flex-1 text-center text-[12px] font-semibold text-[#475569]"
                             numberOfLines={2}
                         >
                             {range?.label || "—"}
@@ -947,7 +947,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                         Math.min(0, v + 1),
                                     )
                                 }
-                                className="h-9 w-9 items-center justify-center rounded-lg bg-[#F2F6F8]"
+                                className="h-8 w-8 items-center justify-center rounded-lg bg-white"
                                 style={{
                                     opacity: offset === 0 ? 0.3 : 1,
                                 }}
@@ -974,11 +974,11 @@ export default function ProviderEmployeeStatisticsScreen() {
                                         }
                                         className="min-h-[48px] flex-1 rounded-xl bg-[#F7FAFC] px-3 py-2"
                                     >
-                                        <Text className="text-[11px] text-[#8196A0]">
+                                        <Text className="text-[11px] text-[#64748B]">
                                             {label}
                                         </Text>
 
-                                        <Text className="mt-1 text-[12px] font-bold text-[#2F416D]">
+                                        <Text className="mt-1 text-[12px] font-semibold text-[#2F416D]">
                                             {formatDate(date)}
                                         </Text>
                                     </Pressable>
@@ -1066,7 +1066,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                         <ActivityIndicator
                             color={COLORS.primary}
                         />
-                        <Text className="mt-3 text-[12px] text-[#587C8D]">
+                        <Text className="mt-3 text-[11px] text-[#475569]">
                             Đang tải thống kê nhân viên...
                         </Text>
                     </View>
@@ -1078,7 +1078,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                     <>
                         {/* FOUR KPIs */}
 
-                        <View className="mt-3 flex-row flex-wrap justify-between gap-y-3">
+                        <View className="mt-3 flex-row flex-wrap justify-between gap-y-2.5">
                             <MetricCard
                                 icon={ClipboardList}
                                 label="Đơn phân công ghi nhận"
@@ -1118,32 +1118,34 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                         {/* RANKING */}
 
-                        <View className="mt-4 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                        <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3">
                             <View className="mb-3 flex-row items-center gap-2">
-                                <Trophy
-                                    size={19}
+                                <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#FFF5E6]">
+                                    <Trophy
+                                    size={17}
                                     color="#C99B3A"
                                 />
+                                </View>
 
                                 <View className="flex-1">
-                                    <Text className="text-[15px] font-bold text-[#2F416D]">
+                                    <Text className="text-[14px] font-semibold text-[#2F416D]">
                                         Xếp hạng nhân viên
                                     </Text>
 
-                                    <Text className="mt-0.5 text-[11px] text-[#8196A0]">
+                                    <Text className="mt-0.5 text-[11px] text-[#64748B]">
                                         Theo số đơn hoàn thành trong kỳ
                                     </Text>
                                 </View>
 
                                 <View className="rounded-lg bg-[#EEF3F8] px-2 py-1">
-                                    <Text className="text-[11px] font-bold text-[#587C8D]">
+                                    <Text className="text-[11px] font-bold text-[#475569]">
                                         Top 5
                                     </Text>
                                 </View>
                             </View>
 
                             {ranking.length === 0 ? (
-                                <Text className="py-6 text-center text-[12px] text-[#8196A0]">
+                                <Text className="py-6 text-center text-[12px] text-[#64748B]">
                                     Chưa có nhân viên để xếp hạng.
                                 </Text>
                             ) : (
@@ -1153,7 +1155,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                         className="border-b border-[#EDF2F5] py-2.5"
                                     >
                                         <View className="flex-row items-center gap-2.5">
-                                            <Text className="w-5 text-center text-[12px] font-bold text-[#587C8D]">
+                                            <Text className="w-6 rounded-md bg-[#EDF3F8] py-1 text-center text-[11px] font-semibold text-[#2F416D]">
                                                 {index + 1}
                                             </Text>
 
@@ -1164,27 +1166,27 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                                             <View className="flex-1">
                                                 <Text
-                                                    className="text-[12px] font-bold text-[#2F416D]"
+                                                    className="text-[12px] font-semibold text-[#2F416D]"
                                                     numberOfLines={1}
                                                 >
                                                     {employee.displayName}
                                                 </Text>
 
-                                                <Text className="mt-0.5 text-[11px] text-[#8196A0]">
+                                                <Text className="mt-0.5 text-[11px] text-[#64748B]">
                                                     {money(
                                                         employee.completedBookingValue,
                                                     )}
                                                 </Text>
                                             </View>
 
-                                            <Text className="text-[12px] font-bold text-[#2F416D]">
+                                            <Text className="text-[12px] font-semibold text-[#2F416D]">
                                                 {employee.completedBookings} đơn
                                             </Text>
                                         </View>
 
-                                        <View className="ml-[72px] mt-2 h-1.5 overflow-hidden rounded-full bg-[#ECF1F6]">
+                                        <View className="ml-[72px] mt-1.5 h-1 overflow-hidden rounded-full bg-[#ECF1F6]">
                                             <View
-                                                className="h-full rounded-full bg-[#4C78A8]"
+                                                className="h-full rounded-full bg-[#6487A5]"
                                                 style={{
                                                     width: `${
                                                         (
@@ -1202,19 +1204,21 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                         {/* TEAM STATUS */}
 
-                        <View className="mt-4 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                        <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3">
                             <View className="mb-3 flex-row items-center gap-2">
-                                <Users
-                                    size={19}
+                                <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EDF3F8]">
+                                    <Users
+                                    size={17}
                                     color={COLORS.secondary}
                                 />
+                                </View>
 
                                 <View>
-                                    <Text className="text-[15px] font-bold text-[#2F416D]">
+                                    <Text className="text-[14px] font-semibold text-[#2F416D]">
                                         Tình hình nhân sự
                                     </Text>
 
-                                    <Text className="mt-0.5 text-[11px] text-[#8196A0]">
+                                    <Text className="mt-0.5 text-[11px] text-[#64748B]">
                                         Trạng thái làm việc hiện tại
                                     </Text>
                                 </View>
@@ -1228,7 +1232,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                         <View
                                             key={key}
                                             style={{
-                                                height: 10,
+                                                height: 7,
                                                 flex: count,
                                                 backgroundColor:
                                                     STATUS_INFO[key].color,
@@ -1238,36 +1242,36 @@ export default function ProviderEmployeeStatisticsScreen() {
                                 })}
 
                                 {employees.length === 0 && (
-                                    <View style={{ height: 10, flex: 1 }} />
+                                    <View style={{ height: 7, flex: 1 }} />
                                 )}
                             </View>
 
-                            <View className="flex-row flex-wrap gap-y-3">
+                            <View className="flex-row flex-wrap gap-y-2.5">
                                 {STATUS_KEYS.map((key) => (
                                     <View
                                         key={key}
                                         className="w-1/2 flex-row items-center gap-2"
                                     >
                                         <View
-                                            className="h-2.5 w-2.5 rounded-full"
+                                            className="h-2 w-2 rounded-full"
                                             style={{
                                                 backgroundColor:
                                                     STATUS_INFO[key].color,
                                             }}
                                         />
 
-                                        <Text className="text-[11px] text-[#587C8D]">
+                                        <Text className="text-[11px] text-[#475569]">
                                             {STATUS_INFO[key].label}
                                         </Text>
 
-                                        <Text className="text-[12px] font-bold text-[#2F416D]">
+                                        <Text className="text-[12px] font-semibold text-[#2F416D]">
                                             {statusCounts[key]}
                                         </Text>
                                     </View>
                                 ))}
                             </View>
 
-                            <Text className="mt-3 border-t border-[#EDF2F5] pt-3 text-[11px] text-[#8196A0]">
+                            <Text className="mt-3 border-t border-[#EDF2F5] pt-3 text-[11px] text-[#64748B]">
                                 {statusCounts.READY} nhân viên sẵn sàng ·{" "}
                                 {statusCounts.BUSY} đang bận
                             </Text>
@@ -1275,38 +1279,38 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                         {/* DETAILS */}
 
-                        <View className="mt-4 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
+                        <View className="mt-3 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                             <Pressable
                                 onPress={() =>
                                     setShowDetails((v) => !v)
                                 }
-                                className="min-h-[58px] flex-row items-center justify-between px-3.5 py-3"
+                                className="min-h-[52px] flex-row items-center justify-between px-3.5 py-3"
                             >
                                 <View className="flex-1">
-                                    <Text className="text-[15px] font-bold text-[#2F416D]">
+                                    <Text className="text-[14px] font-semibold text-[#2F416D]">
                                         Chi tiết hiệu suất nhân viên
                                     </Text>
 
-                                    <Text className="mt-1 text-[11px] text-[#8196A0]">
+                                    <Text className="mt-1 text-[11px] text-[#64748B]">
                                         {visibleRows.length} nhân viên
                                     </Text>
                                 </View>
 
                                 {showDetails ? (
                                     <ChevronUp
-                                        size={19}
+                                        size={17}
                                         color={COLORS.secondary}
                                     />
                                 ) : (
                                     <ChevronDown
-                                        size={19}
+                                        size={17}
                                         color={COLORS.secondary}
                                     />
                                 )}
                             </Pressable>
 
                             {showDetails && (
-                                <View className="border-t border-[#EDF2F5] px-3.5 pb-3.5">
+                                <View className="border-t border-[#EDF2F5] px-3 pb-3">
                                     {/* SEARCH */}
 
                                     <View className="mt-3 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3">
@@ -1319,7 +1323,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                             value={search}
                                             onChangeText={setSearch}
                                             placeholder="Tìm tên hoặc mã nhân viên..."
-                                            placeholderTextColor="#94A5B0"
+                                            placeholderTextColor="#64748B"
                                             className="ml-2 flex-1 py-2.5 text-[12px] text-[#2F416D]"
                                         />
                                     </View>
@@ -1360,7 +1364,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                         className={`text-[11px] font-semibold ${
                                                             statusFilter === key
                                                                 ? "text-white"
-                                                                : "text-[#587C8D]"
+                                                                : "text-[#475569]"
                                                         }`}
                                                     >
                                                         {label}
@@ -1384,7 +1388,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                 color={COLORS.secondary}
                                             />
 
-                                            <Text className="text-[12px] font-semibold text-[#587C8D]">
+                                            <Text className="text-[12px] font-semibold text-[#475569]">
                                                 Sắp xếp:{" "}
                                                 {sortBy === "completed"
                                                     ? "Đơn hoàn thành"
@@ -1423,7 +1427,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                             className={`text-[12px] ${
                                                                 sortBy === key
                                                                     ? "font-bold text-[#2F416D]"
-                                                                    : "text-[#587C8D]"
+                                                                    : "text-[#475569]"
                                                             }`}
                                                         >
                                                             {label}
@@ -1438,7 +1442,7 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                                     <View className="mt-3">
                                         {visibleRows.length === 0 ? (
-                                            <Text className="py-6 text-center text-[12px] text-[#8196A0]">
+                                            <Text className="py-6 text-center text-[12px] text-[#64748B]">
                                                 Không tìm thấy nhân viên phù hợp.
                                             </Text>
                                         ) : (
@@ -1456,23 +1460,24 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                 return (
                                                     <View
                                                         key={employee.employeeId}
-                                                        className="border-t border-[#EDF2F5] py-3"
+                                                        className="mb-2 rounded-xl border border-[#D9E6F2] px-3 py-2.5"
+                                                        style={{ backgroundColor: "#FFFFFF" }}
                                                     >
                                                         <View className="flex-row items-center gap-2.5">
                                                             <EmployeeAvatar
                                                                 employee={employee}
-                                                                size={36}
+                                                                size={32}
                                                             />
 
                                                             <View className="flex-1">
                                                                 <Text
-                                                                    className="text-[13px] font-bold text-[#2F416D]"
+                                                                    className="text-[13px] font-semibold text-[#2F416D]"
                                                                     numberOfLines={1}
                                                                 >
                                                                     {employee.displayName}
                                                                 </Text>
 
-                                                                <Text className="mt-0.5 text-[11px] text-[#8196A0]">
+                                                                <Text className="mt-0.5 text-[11px] text-[#64748B]">
                                                                     Mã NV: {employee.employeeId}
                                                                 </Text>
                                                             </View>
@@ -1496,29 +1501,29 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                             </View>
                                                         </View>
 
-                                                        <View className="mt-3 flex-row justify-between rounded-xl bg-[#F7FAFC] px-3 py-2.5">
+                                                        <View className="mt-2 flex-row justify-between border-y border-[#EDF2F5] py-2">
                                                             <View>
-                                                                <Text className="text-[10px] text-[#8196A0]">
+                                                                <Text className="text-[10px] text-[#64748B]">
                                                                     Phân công
                                                                 </Text>
 
-                                                                <Text className="mt-1 text-[13px] font-bold text-[#2F416D]">
+                                                                <Text className="mt-1 text-[13px] font-semibold text-[#2F416D]">
                                                                     {employee.assignedBookings}
                                                                 </Text>
                                                             </View>
 
                                                             <View>
-                                                                <Text className="text-[10px] text-[#8196A0]">
+                                                                <Text className="text-[10px] text-[#64748B]">
                                                                     Hoàn thành
                                                                 </Text>
 
-                                                                <Text className="mt-1 text-[13px] font-bold text-[#2F416D]">
+                                                                <Text className="mt-1 text-[13px] font-semibold text-[#2F416D]">
                                                                     {employee.completedBookings}
                                                                 </Text>
                                                             </View>
 
                                                             <View className="items-end">
-                                                                <Text className="text-[10px] text-[#8196A0]">
+                                                                <Text className="text-[10px] text-[#64748B]">
                                                                     Đánh giá
                                                                 </Text>
 
@@ -1529,7 +1534,7 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                                         fill="#D9A441"
                                                                     />
 
-                                                                    <Text className="text-[12px] font-bold text-[#2F416D]">
+                                                                    <Text className="text-[12px] font-semibold text-[#2F416D]">
                                                                         {hasRating
                                                                             ? Number(
                                                                                   employee.ratingAvg || 0,
@@ -1540,12 +1545,12 @@ export default function ProviderEmployeeStatisticsScreen() {
                                                             </View>
                                                         </View>
 
-                                                        <View className="mt-2 flex-row items-center justify-between">
-                                                            <Text className="text-[11px] text-[#8196A0]">
+                                                        <View className="mt-2 flex-row items-center justify-between gap-2">
+                                                            <Text className="text-[11px] text-[#64748B]">
                                                                 Giá trị đơn hoàn thành
                                                             </Text>
 
-                                                            <Text className="text-[12px] font-bold text-[#2F416D]">
+                                                            <Text className="text-[12px] font-semibold text-[#2F416D]">
                                                                 {money(
                                                                     employee.completedBookingValue,
                                                                 )}
@@ -1562,7 +1567,7 @@ export default function ProviderEmployeeStatisticsScreen() {
 
                         {/* DATA NOTE */}
 
-                        <Text className="mt-4 text-[11px] leading-5 text-[#8196A0]">
+                        <Text className="mt-4 text-[11px] leading-5 text-[#64748B]">
                             Lưu ý: Đơn phân công tính theo thời điểm
                             giao nhân viên, đơn hoàn thành tính theo
                             thời điểm hoàn tất dịch vụ. Các phân công
