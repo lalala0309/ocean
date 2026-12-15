@@ -82,7 +82,7 @@ export type ProviderStackParamList = {
         packageId?: number;
     };
 
-        ProviderServiceDiscounts: {
+    ProviderServiceDiscounts: {
         serviceId: number;
         serviceName?: string;
     };
@@ -279,7 +279,12 @@ export type UserStackParamList = {
 
     UserBookingDetail: {
         bookingId: number;
-        focusSection?: "PAYMENT" | "ARRIVAL_CONFIRMATION" | "COMPLETION_CONFIRMATION";
+
+        focusSection?:
+        | "PAYMENT"
+        | "ARRIVAL_CONFIRMATION"
+        | "COMPLETION_CONFIRMATION"
+        | "REVIEW";
     };
     UserBookingTracking: { bookingId: number };
 
@@ -335,10 +340,10 @@ export type UserStackParamList = {
 
     UserServiceGroup: {
         group:
-            | "discovery"
-            | "promotions"
-            | "recommended"
-            | "popular";
+        | "discovery"
+        | "promotions"
+        | "recommended"
+        | "popular";
     };
 };
 

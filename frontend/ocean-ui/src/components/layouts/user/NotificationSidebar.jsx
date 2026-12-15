@@ -31,8 +31,9 @@ import {
     MessageSquareWarning,
     Package,
     RotateCcw,
+    Star,
     Wallet,
-    X
+    X,
 } from "lucide-react";
 
 import { API_BASE_URL } from "../../../api/apiClient";
@@ -58,6 +59,7 @@ const VIEW = {
     WALLET: "WALLET",
     CHAT: "CHAT",
     SYSTEM: "SYSTEM",
+    REVIEW: "REVIEW",
 };
 
 const VIEW_CONFIG = {
@@ -99,6 +101,11 @@ const VIEW_CONFIG = {
     SYSTEM: {
         title: "Thông báo hệ thống",
         description: "Các cập nhật khác từ Ocean",
+    },
+
+    REVIEW: {
+        title: "Đánh giá & phản hồi",
+        description: "Phản hồi đánh giá từ nhà cung cấp",
     },
 };
 
@@ -179,6 +186,10 @@ function getNotificationCategory(notification) {
 
     if (type.startsWith("CHAT_")) {
         return "CHAT";
+    }
+
+    if (type.startsWith("REVIEW_")) {
+        return "REVIEW";
     }
 
     return "SYSTEM";
@@ -566,6 +577,13 @@ function getNotificationReferenceLabel(notification) {
 
     const category = getNotificationCategory(notification);
 
+    if (category === "REVIEW") {
+        const bookingId = getBookingId(notification);
+
+        return bookingId != null
+            ? `Đơn hàng #${bookingId}`
+            : "Đánh giá & phản hồi";
+    }
     if (category === "WALLET") {
         return "Ví OceanPay";
     }
@@ -1182,7 +1200,23 @@ function NotificationImage({ notification }) {
             </div>
         );
     }
-
+    if (category === "REVIEW") {
+        return (
+            <div
+                className={`
+                    ${baseClass}
+                    border-amber-100
+                    bg-amber-50
+                    text-amber-600
+                `}
+            >
+                <Star
+                    size={29}
+                    strokeWidth={1.6}
+                />
+            </div>
+        );
+    }
     if (category === "WALLET") {
         return (
             <div
@@ -1923,6 +1957,18 @@ export default function NotificationSidebar({
         [visibleNotifications]
     );
 
+    // Danh sách thông báo phản hồi đánh giá.
+    const reviewNotifications = useMemo(
+        () =>
+            visibleNotifications
+                .filter(
+                    (item) =>
+                        getNotificationCategory(item) === "REVIEW"
+                )
+                .sort(sortNewestFirst),
+        [visibleNotifications]
+    );
+
     const systemNotifications = useMemo(
         () =>
             visibleNotifications
@@ -1936,6 +1982,7 @@ export default function NotificationSidebar({
                         "COMPLAINT",
                         "WALLET",
                         "CHAT",
+                        "REVIEW",
                     ].includes(category);
                 })
                 .sort(sortNewestFirst),
@@ -2032,6 +2079,9 @@ export default function NotificationSidebar({
     const chatUnreadCount =
         countUnread(chatNotifications);
 
+    const reviewUnreadCount =
+        countUnread(reviewNotifications);
+
     const systemUnreadCount =
         countUnread(systemNotifications);
 
@@ -2079,6 +2129,9 @@ export default function NotificationSidebar({
             case VIEW.CHAT:
                 return chatNotifications;
 
+            case VIEW.REVIEW:
+                return reviewNotifications;
+
             case VIEW.SYSTEM:
                 return systemNotifications;
 
@@ -2093,6 +2146,7 @@ export default function NotificationSidebar({
         complaintNotifications,
         walletNotifications,
         chatNotifications,
+        reviewNotifications,
         systemNotifications,
     ]);
 
@@ -2589,6 +2643,25 @@ export default function NotificationSidebar({
                                 }
                             />
 
+                            {/* REVIEW & REPLY */}
+
+                            <CategoryEntry
+                                icon={Star}
+                                title="Đánh giá & phản hồi"
+                                description={
+                                    reviewNotifications.length > 0
+                                        ? `Có ${reviewNotifications.length} thông báo phản hồi`
+                                        : "Xem phản hồi đánh giá từ nhà cung cấp"
+                                }
+                                unreadCount={reviewUnreadCount}
+                                iconClassName="
+                                    border-amber-100
+                                    bg-amber-50
+                                    text-amber-600
+                                "
+                                onClick={() => openView(VIEW.REVIEW)}
+                            />
+
                             {/* COMPLAINT */}
 
                             <CategoryEntry
@@ -2766,6 +2839,7 @@ export default function NotificationSidebar({
                         VIEW.WALLET,
                         VIEW.CHAT,
                         VIEW.SYSTEM,
+                        VIEW.REVIEW,
                     ].includes(activeView) && (
                             <>
                                 {currentNotifications.length > 0 ? (

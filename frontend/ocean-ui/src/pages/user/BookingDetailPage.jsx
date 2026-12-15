@@ -1465,7 +1465,6 @@ function BookingServiceAndPayment({
     totalPrice,
     originalPrice,
     finalPrice,
-    extraFee,
     discountAmount,
     hasDiscount,
     paymentMethod,
@@ -1699,12 +1698,6 @@ function BookingServiceAndPayment({
                                     <span className="text-[#7485A2]">Giá sau ưu đãi</span>
                                     <span className="font-semibold text-[#2F416D]">{formatVND(finalPrice)}</span>
                                 </div>
-                            </div>
-                        )}
-                        {extraFee > 0 && (
-                            <div className="flex justify-between gap-3 text-[10px]">
-                                <span className="text-[#7485A2]">Phí phát sinh</span>
-                                <span className="font-semibold text-[#2F416D]">{formatVND(extraFee)}</span>
                             </div>
                         )}
                         <div className="flex items-center justify-between gap-3 pt-1">
@@ -2558,6 +2551,14 @@ function BookingDetailContent({ bookingId }) {
     const arrivalConfirmSectionRef = useRef(null);
     const completionConfirmSectionRef = useRef(null);
     const focusHandledRef = useRef(null);
+    // Tham chiếu khu vực phản hồi đánh giá.
+    const reviewReplySectionRef = useRef(null);
+
+    // Quản lý hiệu ứng nổi bật khi mở từ thông báo.
+    const reviewHighlightTimerRef = useRef(null);
+
+    const [isReviewHighlighted, setIsReviewHighlighted] =
+        useState(false);
     const paymentHighlightTimerRef = useRef(null);
     const [isPaymentHighlighted, setIsPaymentHighlighted] = useState(false);
 
@@ -2698,6 +2699,12 @@ function BookingDetailContent({ bookingId }) {
         useState(0);
 
     const [replyOpen, setReplyOpen] = useState(false);
+    // Tải lại đánh giá khi khách hàng mở thông báo phản hồi.
+    const reviewNotificationKey =
+        String(location.state?.focusSection || "")
+            .toUpperCase() === "REVIEW"
+            ? location.key
+            : null;
     // ========================================================
     // COMPLAINT STATE
     // ========================================================
@@ -3406,7 +3413,14 @@ function BookingDetailContent({ bookingId }) {
     const reviewBookingId = booking?.bookingId;
     const reviewBookingStatus = booking?.status;
     const reviewCustomerId = user?.authId;
-    const reviewKey = JSON.stringify([token, reviewCustomerId, reviewBookingId, reviewBookingStatus, reviewLookupVersion]);
+    const reviewKey = JSON.stringify([
+        token,
+        reviewCustomerId,
+        reviewBookingId,
+        reviewBookingStatus,
+        reviewLookupVersion,
+        reviewNotificationKey,
+    ]);
     const [previousReviewKey, setPreviousReviewKey] = useState(reviewKey);
     if (previousReviewKey !== reviewKey) {
         setPreviousReviewKey(reviewKey);
@@ -3558,7 +3572,86 @@ function BookingDetailContent({ bookingId }) {
         reviewBookingId,
         reviewBookingStatus,
         reviewLookupVersion,
+        reviewNotificationKey,
     ]);
+
+    // Tự động mở phản hồi khi truy cập từ thông báo.
+    useEffect(() => {
+        if (!reviewNotificationKey || loadingReview) {
+            return;
+        }
+
+        if (
+            !existingReview?.reply ||
+            String(existingReview.bookingId) !== String(bookingId)
+        ) {
+            return;
+        }
+
+        const key =
+            `REVIEW:${bookingId}:${reviewNotificationKey}`;
+
+        if (focusHandledRef.current === key) {
+            return;
+        }
+
+        setReplyOpen(true);
+
+        if (!replyOpen) {
+            return;
+        }
+
+        const frame = window.requestAnimationFrame(() => {
+            const target = reviewReplySectionRef.current;
+
+            if (!target) {
+                return;
+            }
+
+            focusHandledRef.current = key;
+
+            target.scrollIntoView({
+                behavior: "smooth",
+                block: "center",
+            });
+
+            setIsReviewHighlighted(true);
+
+            if (reviewHighlightTimerRef.current) {
+                window.clearTimeout(
+                    reviewHighlightTimerRef.current
+                );
+            }
+
+            reviewHighlightTimerRef.current =
+                window.setTimeout(() => {
+                    setIsReviewHighlighted(false);
+                    reviewHighlightTimerRef.current = null;
+                }, 4000);
+        });
+
+        return () => {
+            window.cancelAnimationFrame(frame);
+        };
+
+    }, [
+        reviewNotificationKey,
+        bookingId,
+        existingReview,
+        loadingReview,
+        replyOpen,
+    ]);
+
+    // Dọn dẹp bộ đếm hiệu ứng khi rời trang.
+    useEffect(() => {
+        return () => {
+            if (reviewHighlightTimerRef.current) {
+                window.clearTimeout(
+                    reviewHighlightTimerRef.current
+                );
+            }
+        };
+    }, []);
 
     // ========================================================
     // LOAD COMPLAINT
@@ -4661,7 +4754,6 @@ function BookingDetailContent({ bookingId }) {
                                 totalPrice={totalPrice}
                                 originalPrice={originalPrice}
                                 finalPrice={finalPrice}
-                                extraFee={extraFee}
                                 discountAmount={discountAmount}
                                 hasDiscount={hasDiscount}
                                 paymentMethod={paymentMethod}
@@ -5128,11 +5220,17 @@ function BookingDetailContent({ bookingId }) {
 
                                         {existingReview.reply && (
                                             <div
-                                                className="
-                                                        overflow-hidden rounded-lg
-                                                        border border-[#DCE5F1]
-                                                        bg-white
-                                                    "
+                                                ref={reviewReplySectionRef}
+                                                id="booking-review-reply"
+                                                className={`
+                                                    scroll-mt-28
+                                                    overflow-hidden rounded-lg
+                                                    border transition-all duration-500
+                                                    ${isReviewHighlighted
+                                                        ? "border-blue-400 bg-blue-50 ring-2 ring-blue-200"
+                                                        : "border-[#DCE5F1] bg-white"
+                                                    }
+                                                `}
                                             >
                                                 {/* Thanh mở / đóng phản hồi */}
                                                 <button

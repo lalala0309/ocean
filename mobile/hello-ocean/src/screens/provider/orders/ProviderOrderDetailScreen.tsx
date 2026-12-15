@@ -79,9 +79,9 @@ import {
     useAuth,
 } from "../../../hooks/useAuth";
 
-import ProviderLayout from "../../../layouts/ProviderLayout";
-import OrderCallBar from "../../../components/call/OrderCallBar";
 import ArrivalNoShowSection from "../../../components/booking/ArrivalNoShowSection";
+import OrderCallBar from "../../../components/call/OrderCallBar";
+import ProviderLayout from "../../../layouts/ProviderLayout";
 
 import type {
     ProviderStackParamList,
@@ -222,8 +222,8 @@ export default function ProviderOrderDetailScreen({
                 setError(
                     err?.response?.data
                         ?.message ??
-                        err?.message ??
-                        "Không thể tải chi tiết đơn.",
+                    err?.message ??
+                    "Không thể tải chi tiết đơn.",
                 );
             } finally {
                 setLoading(false);
@@ -1027,20 +1027,20 @@ export default function ProviderOrderDetailScreen({
         order.proofImageUrls?.length
             ? order.proofImageUrls
             : order.completionImageUrl
-              ? [
+                ? [
                     order.completionImageUrl,
                 ]
-              : [];
+                : [];
 
     const assignedStaff =
         order.staffName
             ? {
-                  name: order.staffName,
+                name: order.staffName,
 
-                  phone:
-                      order.staffPhone ??
-                      "Chưa có SĐT",
-              }
+                phone:
+                    order.staffPhone ??
+                    "Chưa có SĐT",
+            }
             : null;
 
     const showBottomActions =
@@ -1103,22 +1103,20 @@ export default function ProviderOrderDetailScreen({
 
                     <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
                         <Text className="text-[19px] font-bold text-white">
-                            #SO{order.bookingId}
+                            #{order.bookingId}
                         </Text>
 
                         <View
-                            className={`rounded-md border px-2 py-1 ${
-                                order.bookingType === "SCHEDULED"
-                                    ? "border-violet-200 bg-violet-50"
-                                    : "border-blue-200 bg-blue-50"
-                            }`}
+                            className={`rounded-md border px-2 py-1 ${order.bookingType === "SCHEDULED"
+                                ? "border-violet-200 bg-violet-50"
+                                : "border-blue-200 bg-blue-50"
+                                }`}
                         >
                             <Text
-                                className={`text-[10px] font-semibold ${
-                                    order.bookingType === "SCHEDULED"
-                                        ? "text-violet-600"
-                                        : "text-blue-700"
-                                }`}
+                                className={`text-[10px] font-semibold ${order.bookingType === "SCHEDULED"
+                                    ? "text-violet-600"
+                                    : "text-blue-700"
+                                    }`}
                             >
                                 {order.bookingType === "SCHEDULED"
                                     ? "Đặt lịch trước"
@@ -1426,13 +1424,12 @@ export default function ProviderOrderDetailScreen({
                             </Text>
 
                             <Text
-                                className={`mt-1 self-end rounded-md px-2 py-1 text-right text-[10px] font-semibold ${
-                                    order.paymentStatus === "PAID"
-                                        ? "bg-emerald-50 text-emerald-700"
-                                        : order.paymentStatus === "UNPAID"
-                                            ? "bg-amber-50 text-amber-700"
-                                            : "bg-[#EDF2F7] text-[#475569]"
-                                }`}
+                                className={`mt-1 self-end rounded-md px-2 py-1 text-right text-[10px] font-semibold ${order.paymentStatus === "PAID"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : order.paymentStatus === "UNPAID"
+                                        ? "bg-amber-50 text-amber-700"
+                                        : "bg-[#EDF2F7] text-[#475569]"
+                                    }`}
                             >
                                 {getPaymentStatusLabel(
                                     order.paymentStatus,
@@ -1628,7 +1625,7 @@ export default function ProviderOrderDetailScreen({
                                 </Text>
 
                                 {order.status ===
-                                "COMPLETION_CONFIRMING" ? (
+                                    "COMPLETION_CONFIRMING" ? (
                                     <Text className="mt-1 text-center text-[10px] leading-4 text-slate-500">
                                         Đang chờ khách hàng xác nhận hoàn thành.
                                     </Text>
@@ -1642,7 +1639,7 @@ export default function ProviderOrderDetailScreen({
                     </Section>
                 )}
             </ScrollView>
-            
+
             {/* STAFF STATUS */}
             {isOrganization &&
                 order.staffUserId &&
@@ -1659,14 +1656,14 @@ export default function ProviderOrderDetailScreen({
                             {order.status === "ON_THE_WAY"
                                 ? "Nhân viên đang di chuyển đến khách hàng."
                                 : order.status === "ARRIVAL_CONFIRMING"
-                                ? "Nhân viên đã đến nơi, đang chờ khách xác nhận."
-                                : order.status === "ARRIVED"
-                                    ? "Nhân viên đã đến và sẵn sàng thực hiện dịch vụ."
-                                    : order.status === "IN_PROGRESS"
-                                    ? "Nhân viên đang thực hiện dịch vụ."
-                                    : order.status === "COMPLETION_CONFIRMING"
-                                        ? "Đang chờ khách hàng xác nhận hoàn thành."
-                                        : "Dịch vụ đã hoàn thành."}
+                                    ? "Nhân viên đã đến nơi, đang chờ khách xác nhận."
+                                    : order.status === "ARRIVED"
+                                        ? "Nhân viên đã đến và sẵn sàng thực hiện dịch vụ."
+                                        : order.status === "IN_PROGRESS"
+                                            ? "Nhân viên đang thực hiện dịch vụ."
+                                            : order.status === "COMPLETION_CONFIRMING"
+                                                ? "Đang chờ khách hàng xác nhận hoàn thành."
+                                                : "Dịch vụ đã hoàn thành."}
                         </Text>
 
                         {order.status === "ON_THE_WAY" && (
@@ -1700,7 +1697,7 @@ export default function ProviderOrderDetailScreen({
                             </Pressable>
                         )}
                     </View>
-            )}
+                )}
 
             {/* ACTIONS */}
             {showBottomActions && (
@@ -1760,7 +1757,7 @@ export default function ProviderOrderDetailScreen({
                                 "
                             >
                                 {processing ||
-                                loadingEmployees ? (
+                                    loadingEmployees ? (
                                     <ActivityIndicator
                                         size="small"
                                         color="#FFFFFF"
@@ -1779,11 +1776,11 @@ export default function ProviderOrderDetailScreen({
 
                                 <Text className="ml-2 text-[12px] font-bold text-white">
                                     {processing ||
-                                    loadingEmployees
+                                        loadingEmployees
                                         ? "Đang xử lý..."
                                         : isOrganization
-                                        ? "Nhận & phân công"
-                                        : "Xác nhận đơn"}
+                                            ? "Nhận & phân công"
+                                            : "Xác nhận đơn"}
                                 </Text>
                             </Pressable>
                         </View>
@@ -1889,7 +1886,7 @@ export default function ProviderOrderDetailScreen({
                                         Hủy lịch hẹn
                                     </Text>
                                 </Pressable>
-                            )}                            
+                            )}
                         </>
                     )}
 
@@ -1921,15 +1918,15 @@ export default function ProviderOrderDetailScreen({
                             </Pressable>
                         )}
 
-                        {order.status === "ARRIVAL_CONFIRMING" &&
-                            order.customerMetConfirmed === true &&
-                            !isOrganization && (
-                                <Pressable
-                                    disabled={processing}
-                                    onPress={() =>
-                                        void handleStartBooking()
-                                    }
-                                    className="
+                    {order.status === "ARRIVAL_CONFIRMING" &&
+                        order.customerMetConfirmed === true &&
+                        !isOrganization && (
+                            <Pressable
+                                disabled={processing}
+                                onPress={() =>
+                                    void handleStartBooking()
+                                }
+                                className="
                                         flex-row
                                         items-center
                                         justify-center
@@ -1939,30 +1936,30 @@ export default function ProviderOrderDetailScreen({
                                         active:opacity-80
                                         disabled:opacity-50
                                     "
-                                >
-                                    {processing ? (
-                                        <ActivityIndicator
-                                            size="small"
-                                            color="#FFFFFF"
-                                        />
-                                    ) : (
-                                        <Text className="text-[12px] font-bold text-white">
-                                            Bắt đầu thực hiện
-                                        </Text>
-                                    )}
-                                </Pressable>
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Bắt đầu thực hiện
+                                    </Text>
+                                )}
+                            </Pressable>
                         )}
 
-                        {order.status === "IN_PROGRESS" && !isOrganization && (
-                            <Pressable
-                                disabled={
-                                    processing ||
-                                    completionImages.length === 0
-                                }
-                                onPress={() =>
-                                    void handleRequestComplete()
-                                }
-                                className="
+                    {order.status === "IN_PROGRESS" && !isOrganization && (
+                        <Pressable
+                            disabled={
+                                processing ||
+                                completionImages.length === 0
+                            }
+                            onPress={() =>
+                                void handleRequestComplete()
+                            }
+                            className="
                                     flex-row
                                     items-center
                                     justify-center
@@ -1972,19 +1969,19 @@ export default function ProviderOrderDetailScreen({
                                     active:opacity-80
                                     disabled:opacity-50
                                 "
-                            >
-                                {processing ? (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#FFFFFF"
-                                    />
-                                ) : (
-                                    <Text className="text-[12px] font-bold text-white">
-                                        Gửi yêu cầu hoàn thành
-                                    </Text>
-                                )}
-                            </Pressable>
-                        )}
+                        >
+                            {processing ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color="#FFFFFF"
+                                />
+                            ) : (
+                                <Text className="text-[12px] font-bold text-white">
+                                    Gửi yêu cầu hoàn thành
+                                </Text>
+                            )}
+                        </Pressable>
+                    )}
                 </View>
             )}
 
@@ -2098,7 +2095,7 @@ function DetailHeader({
                 </Text>
 
                 <Text className="mt-0.5 text-[19px] font-bold text-white">
-                    #SO{bookingId}
+                    #{bookingId}
                 </Text>
             </View>
         </View>
@@ -2240,7 +2237,7 @@ function AssignStaffModal({
                             }}
                         >
                             {filteredEmployees.length ===
-                            0 ? (
+                                0 ? (
                                 <View className="items-center py-10">
                                     <UserRound
                                         size={28}
@@ -2289,21 +2286,21 @@ function AssignStaffModal({
                                             ? loadingScheduledAvailability || !scheduleResult
                                                 ? "Đang kiểm tra"
                                                 : scheduleResult.checkFailed
-                                                ? "Lỗi kiểm tra"
-                                                : isLocked
-                                                    ? "Đã khóa"
-                                                    : scheduleResult.hasConflict
-                                                    ? "Trùng lịch"
-                                                    : canAssign
-                                                        ? "Có thể nhận"
-                                                        : "Không thể nhận"
+                                                    ? "Lỗi kiểm tra"
+                                                    : isLocked
+                                                        ? "Đã khóa"
+                                                        : scheduleResult.hasConflict
+                                                            ? "Trùng lịch"
+                                                            : canAssign
+                                                                ? "Có thể nhận"
+                                                                : "Không thể nhận"
                                             : isAvailable
-                                            ? "Sẵn sàng"
-                                            : staff.workStatus === "OFF"
-                                                ? "Đang nghỉ"
-                                                : isLocked
-                                                ? "Đã khóa"
-                                                : "Đang bận";
+                                                ? "Sẵn sàng"
+                                                : staff.workStatus === "OFF"
+                                                    ? "Đang nghỉ"
+                                                    : isLocked
+                                                        ? "Đã khóa"
+                                                        : "Đang bận";
 
                                         return (
                                             <Pressable
@@ -2327,10 +2324,9 @@ function AssignStaffModal({
                                                     border
                                                     bg-white
                                                     p-3.5
-                                                    ${
-                                                        canAssign
-                                                            ? "border-[#D9E6F2] active:bg-[#F8FAFC]"
-                                                            : "border-slate-200 opacity-60"
+                                                    ${canAssign
+                                                        ? "border-[#D9E6F2] active:bg-[#F8FAFC]"
+                                                        : "border-slate-200 opacity-60"
                                                     }
                                                 `}
                                             >
@@ -2375,10 +2371,9 @@ function AssignStaffModal({
                                                         rounded-full
                                                         px-2.5
                                                         py-1.5
-                                                        ${
-                                                            canAssign
-                                                                ? "bg-emerald-50"
-                                                                : isScheduled && scheduleResult?.hasConflict
+                                                        ${canAssign
+                                                            ? "bg-emerald-50"
+                                                            : isScheduled && scheduleResult?.hasConflict
                                                                 ? "bg-red-50"
                                                                 : "bg-slate-100"
                                                         }
@@ -2388,10 +2383,9 @@ function AssignStaffModal({
                                                         className={`
                                                             text-[10px]
                                                             font-semibold
-                                                            ${
-                                                                canAssign
-                                                                    ? "text-emerald-600"
-                                                                    : isScheduled && scheduleResult?.hasConflict
+                                                            ${canAssign
+                                                                ? "text-emerald-600"
+                                                                : isScheduled && scheduleResult?.hasConflict
                                                                     ? "text-red-600"
                                                                     : "text-slate-500"
                                                             }
@@ -2478,11 +2472,10 @@ function resolveImageUrl(
         return path;
     }
 
-    return `${API_BASE_URL}${
-        path.startsWith("/")
-            ? ""
-            : "/"
-    }${path}`;
+    return `${API_BASE_URL}${path.startsWith("/")
+        ? ""
+        : "/"
+        }${path}`;
 }
 
 function formatMoney(
@@ -2523,7 +2516,8 @@ function formatDateTime(value?: string, bookingType?: string) {
 
     return date.toLocaleString(
         "vi-VN",
-        { timeZone: DISPLAY_TIME_ZONE, 
+        {
+            timeZone: DISPLAY_TIME_ZONE,
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",
@@ -2562,8 +2556,8 @@ function getPaymentStatusLabel(
     value?: string,
 ) {
     switch (
-        String(value ?? "")
-            .toUpperCase()
+    String(value ?? "")
+        .toUpperCase()
     ) {
         case "PAID":
             return "Đã thanh toán";
@@ -2615,13 +2609,12 @@ function Section({
         <View className="mt-3 px-4">
             <View className="rounded-xl border border-[#D9E6F2] bg-white p-3.5">
                 <View className="mb-3 flex-row items-center gap-2">
-                    <View className={`h-4 w-[3px] rounded-full ${
-                        title === "Thanh toán"
-                            ? "bg-[#459580]"
-                            : title === "Ghi chú của khách"
-                                ? "bg-[#C5A77D]"
-                                : "bg-[#7895B5]"
-                    }`} />
+                    <View className={`h-4 w-[3px] rounded-full ${title === "Thanh toán"
+                        ? "bg-[#459580]"
+                        : title === "Ghi chú của khách"
+                            ? "bg-[#C5A77D]"
+                            : "bg-[#7895B5]"
+                        }`} />
                     <Text className="flex-1 text-[14px] font-bold text-[#2F416D]">
                         {title}
                     </Text>
@@ -2681,13 +2674,12 @@ function PriceRow({
             </Text>
 
             <Text
-                className={`text-[12px] font-semibold ${
-                    danger
-                        ? "text-red-600"
-                        : crossed
-                          ? "text-slate-400 line-through"
-                          : "text-[#334155]"
-                }`}
+                className={`text-[12px] font-semibold ${danger
+                    ? "text-red-600"
+                    : crossed
+                        ? "text-slate-400 line-through"
+                        : "text-[#334155]"
+                    }`}
             >
                 {value}
             </Text>
@@ -2731,7 +2723,7 @@ function StatusBadge({
     if (
         status === "ON_THE_WAY" ||
         status ===
-            "ARRIVAL_CONFIRMING" ||
+        "ARRIVAL_CONFIRMING" ||
         status === "ARRIVED" ||
         status === "IN_PROGRESS"
     ) {

@@ -8,44 +8,43 @@ import React, { useRef, useState } from 'react';
 
 import {
     Alert,
-    View,
-    Text,
-    ScrollView,
-    Pressable,
     BackHandler,
+    Pressable,
+    ScrollView,
+    Text,
+    View,
 } from 'react-native';
 
 import {
     ArrowLeft,
-    RefreshCw,
-    ChevronRight,
     ChevronDown,
+    ChevronRight,
     ChevronUp,
+    CircleAlert,
+    ClipboardCheck,
+    Clock3,
     Copy,
+    MapPin,
+    MessageCircle,
     Phone,
+    PhoneCall,
     PhoneIncoming,
-    PhoneOutgoing,
     PhoneMissed,
     PhoneOff,
-    PhoneCall,
-    Clock3,
-    MessageCircle,
-    MapPin,
-    UserRound,
-    Star,
-    Image as ImageIcon,
-    CircleAlert,
+    PhoneOutgoing,
+    RefreshCw,
     ShieldCheck,
-    ClipboardCheck,
+    Star,
+    UserRound
 } from 'lucide-react-native';
 
 import * as Clipboard from 'expo-clipboard';
 
 import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
     NativeStackScreenProps,
 } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type {
     UserStackParamList,
@@ -53,8 +52,8 @@ import type {
 
 import UserLayout from '../../layouts/UserLayout';
 
-import { useAuth } from '../../hooks/useAuth';
 import NotificationBellButton from '../../components/user/header/NotificationBellButton';
+import { useAuth } from '../../hooks/useAuth';
 import { useBookingDetail } from '../../hooks/useBookingDetail';
 
 import {
@@ -62,8 +61,8 @@ import {
     cancelBookingBecauseProviderLate,
     checkProviderLateCancelEligibility,
     customerCancelDuringWaiting,
-    customerConfirmMet,
     customerConfirmComplete,
+    customerConfirmMet,
     getPaymentByBookingId,
     loadBookingDetail,
 } from '../../api/BookingApi';
@@ -81,48 +80,48 @@ import {
     createStoreCustomerRoom,
 } from '../../api/ChatApi';
 
-import PaymentQrModal from '../../components/payment/PaymentQrModal';
-import ComplaintModal from '../../components/complaint/ComplaintModal';
 import ComplaintDetailModal from '../../components/complaint/ComplaintDetailModal';
+import ComplaintModal from '../../components/complaint/ComplaintModal';
+import PaymentQrModal from '../../components/payment/PaymentQrModal';
 
-import BookingCallButton from '../../components/call/BookingCallButton';
-import BookingReviewModal from '../../components/booking/BookingReviewModal';
 import BookingReviewDetailModal from '../../components/booking/BookingReviewDetailModal';
+import BookingReviewModal from '../../components/booking/BookingReviewModal';
+import BookingCallButton from '../../components/call/BookingCallButton';
 
 import {
-    Section,
-    Small,
-    ErrorRow,
     Action,
+    ErrorRow,
     Loading,
     Photo,
+    Section,
+    Small,
 } from '../../components/booking/BookingDetailUI';
 
 import {
-    upper,
-    date,
-    money,
-    stamp,
-    message,
-    closed,
-    ordinaryCancel,
-    waitingCancel,
+    cancellationLabel,
     cancelWarning,
+    closed,
     completion,
+    createdAt,
+    date,
+    message,
+    money,
+    ordinaryCancel,
+    PAYMENT,
+    stamp,
     STATUS,
     timeline,
-    PAYMENT,
-    createdAt,
-    cancellationLabel,
+    upper,
+    waitingCancel,
 } from '../../utils/bookingDetailUtils';
 
 import {
+    COMPLAINT_STATUS,
     getDetailWorker,
     getPerformerId,
     paymentAvailabilityLabel,
-    reviewRemainingMs,
     reviewRemainingLabel,
-    COMPLAINT_STATUS,
+    reviewRemainingMs,
 } from '../../utils/bookingDetailDisplay';
 
 
@@ -199,6 +198,31 @@ function formatCallDuration(value: unknown) {
     const seconds = total % 60;
 
     return `${hours > 0 ? `${hours} giờ ` : ''}${hours > 0 || minutes > 0 ? `${minutes} phút ` : ''}${seconds} giây`;
+}
+
+// Kiểm tra khách hàng đã xác nhận gặp người thực hiện.
+function hasConfirmedMeeting(booking: {
+    customerMetConfirmed?: boolean | null;
+    customerMetConfirmedAt?: unknown;
+} | null | undefined): boolean {
+    return (
+        booking?.customerMetConfirmed === true ||
+        Boolean(booking?.customerMetConfirmedAt)
+    );
+}
+
+// Kiểm tra nội dung phản hồi theo cấu trúc dữ liệu của modal đánh giá.
+function hasReviewReply(value: unknown): boolean {
+    if (typeof value === 'string') {
+        return Boolean(value.trim());
+    }
+
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+
+    const reply = value as { content?: string; comment?: string };
+    return Boolean(String(reply.content ?? reply.comment ?? '').trim());
 }
 
 const REFUND_STATUS: Record<string, string> = {
@@ -430,7 +454,13 @@ export default function BookingDetailScreen({
     const lock = useRef(false);
     const detailScroll = useRef<ScrollView>(null);
     // Điều hướng từ thông báo đến khu vực cần thao tác.
-    type FocusTarget = 'progress' | 'payment' | 'proof';
+    type FocusTarget = 'progress' | 'payment' | 'proof' | 'review';
+    const reviewCardRef = useRef<View>(null);
+    const mainContentRef = useRef<View>(null);
+    const [reviewFocusRequested, setReviewFocusRequested] = useState(false);
+    const reviewFocusPending = useRef(false);
+    const reviewMeasureRunning = useRef(false);
+    const reviewFocusGeneration = useRef(0);
     const sectionOffsets = useRef<Partial<Record<FocusTarget, number>>>({});
     const pendingFocus = useRef<FocusTarget | null>(null);
     const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -473,6 +503,10 @@ export default function BookingDetailScreen({
     React.useEffect(() => {
         sectionOffsets.current = {};
         pendingFocus.current = null;
+        reviewFocusGeneration.current++;
+        reviewFocusPending.current = false;
+        reviewMeasureRunning.current = false;
+        setReviewFocusRequested(false);
         clearHighlight();
         setPage('MAIN');
         setPayOpen(false);
@@ -495,7 +529,8 @@ export default function BookingDetailScreen({
 
     React.useEffect(() => {
         const focus = String(route.params.focusSection ?? '').toUpperCase();
-        if (!focus || !b || Number(b.bookingId) !== id) {
+        if (!focus || !d.focused || !b || Number(b.bookingId) !== id ||
+            !user?.authId || Number(b.customerId) !== Number(user.authId)) {
             return;
         }
 
@@ -504,6 +539,24 @@ export default function BookingDetailScreen({
         }
 
         setPage('MAIN');
+
+        // Tải lại đánh giá khi mở thông báo phản hồi, kể cả cùng đơn.
+        if (focus === 'REVIEW') {
+            pendingFocus.current = null;
+            reviewFocusGeneration.current++;
+            reviewMeasureRunning.current = false;
+            reviewFocusPending.current = true;
+            setReviewFocusRequested(true);
+            setReviewDetailOpen(false);
+            d.refresh();
+            navigation.setParams({ focusSection: undefined });
+            return;
+        }
+
+        reviewFocusGeneration.current++;
+        reviewFocusPending.current = false;
+        reviewMeasureRunning.current = false;
+        setReviewFocusRequested(false);
         pendingFocus.current = focus === 'COMPLETION_CONFIRMATION'
             ? 'proof'
             : focus === 'PAYMENT' || focus === 'PAYMENT_REFUND'
@@ -522,7 +575,76 @@ export default function BookingDetailScreen({
         navigation,
         focusPendingSection,
         page,
+        d.focused,
+        d.refresh,
+        user?.authId,
     ]);
+
+    // Chờ đúng đánh giá có phản hồi và card đã được bố trí trên màn hình.
+    const reviewForFocus = d.extras.review;
+    const canFocusReview = reviewFocusRequested && d.focused &&
+        page === 'MAIN' && Boolean(user?.authId) &&
+        Number(b?.bookingId) === Number(id) &&
+        Number(b?.customerId) === Number(user?.authId) &&
+        upper(b?.status) === 'COMPLETED' &&
+        Number(reviewForFocus?.bookingId) === Number(id) &&
+        Number(reviewForFocus?.userId ?? reviewForFocus?.customerId) === Number(user?.authId) &&
+        hasReviewReply(reviewForFocus?.reply);
+
+    const focusReviewCard = React.useCallback(() => {
+        if (!canFocusReview || !reviewFocusPending.current || reviewMeasureRunning.current) {
+            return;
+        }
+
+        const card = reviewCardRef.current;
+        const content = mainContentRef.current;
+        const scroll = detailScroll.current;
+
+        if (!card || !content || !scroll) {
+            return;
+        }
+
+        const generation = reviewFocusGeneration.current;
+        reviewMeasureRunning.current = true;
+
+        card.measureLayout(
+            content,
+            (_x, y) => {
+                if (generation !== reviewFocusGeneration.current) return;
+                reviewMeasureRunning.current = false;
+                if (!reviewFocusPending.current || !Number.isFinite(y)) return;
+
+                reviewFocusPending.current = false;
+                setReviewFocusRequested(false);
+                scroll.scrollTo({ y: Math.max(0, y - 8), animated: true });
+                clearHighlight();
+                setHighlightedSection('review');
+                setReviewDetailOpen(true);
+                // Giữ màu nổi bật cho đến khi khách hàng đóng modal.
+            },
+            () => {
+                if (generation === reviewFocusGeneration.current) {
+                    reviewMeasureRunning.current = false;
+                }
+            },
+        );
+    }, [canFocusReview, clearHighlight]);
+
+    React.useEffect(() => {
+        if (!canFocusReview) return;
+        const frame = requestAnimationFrame(focusReviewCard);
+        return () => cancelAnimationFrame(frame);
+    }, [canFocusReview, focusReviewCard]);
+
+    // Hủy yêu cầu mở tự động khi rời màn hình.
+    React.useEffect(() => {
+        if (d.focused) return;
+        reviewFocusGeneration.current++;
+        reviewFocusPending.current = false;
+        reviewMeasureRunning.current = false;
+        setReviewFocusRequested(false);
+        clearHighlight();
+    }, [d.focused, clearHighlight]);
 
     // Lớp màu không chặn thao tác và không làm thay đổi kích thước card.
     const renderFocusHighlight = (target: FocusTarget) => (
@@ -623,7 +745,7 @@ export default function BookingDetailScreen({
         if (
             !user?.authId ||
             Number(v.customerId) !==
-                Number(user.authId)
+            Number(user.authId)
         ) {
             throw Error(
                 'Không có quyền thao tác với đơn này.',
@@ -727,6 +849,17 @@ export default function BookingDetailScreen({
         void run(async () => {
             const v = await latest();
 
+            // Không cho phép hủy sau khi đã xác nhận gặp.
+            if (
+                hasConfirmedMeeting(v) ||
+                v.serviceStartedAt ||
+                v.noShowProcessedAt
+            ) {
+                throw Error(
+                    'Đơn không còn đủ điều kiện hủy.',
+                );
+            }
+
             const status = upper(v.status);
 
             // Đơn chưa thanh toán: dùng API hủy thông thường,
@@ -806,6 +939,17 @@ export default function BookingDetailScreen({
 
             const fresh = await latest();
 
+            // Kiểm tra lại sau khi khách hàng xác nhận thao tác hủy.
+            if (
+                hasConfirmedMeeting(fresh) ||
+                fresh.serviceStartedAt ||
+                fresh.noShowProcessedAt
+            ) {
+                throw Error(
+                    'Đơn không còn đủ điều kiện hủy.',
+                );
+            }
+
             const again =
                 await checkProviderLateCancelEligibility(id);
 
@@ -862,7 +1006,7 @@ export default function BookingDetailScreen({
 
             if (
                 upper(v.status) !== 'ARRIVAL_CONFIRMING' ||
-                v.customerMetConfirmed ||
+                hasConfirmedMeeting(v) ||
                 v.noShowProcessedAt ||
                 v.serviceStartedAt
             ) {
@@ -884,7 +1028,7 @@ export default function BookingDetailScreen({
 
             if (
                 upper(fresh.status) !== 'ARRIVAL_CONFIRMING' ||
-                fresh.customerMetConfirmed ||
+                hasConfirmedMeeting(fresh) ||
                 fresh.noShowProcessedAt ||
                 fresh.serviceStartedAt
             ) {
@@ -1167,21 +1311,33 @@ export default function BookingDetailScreen({
         proof.length - proofPreviewLimit,
     );
 
-    const waiting = waitingCancel(
-        b,
-        d.now,
-    );
+    // Xác định khách hàng đã xác nhận gặp.
+    const hasConfirmedMet = hasConfirmedMeeting(b);
+
+    // Chặn hủy khi đã gặp hoặc đã bắt đầu thực hiện.
+    const cancellationBlocked =
+        hasConfirmedMet ||
+        Boolean(b.serviceStartedAt) ||
+        Boolean(b.noShowProcessedAt);
+
+    const waiting =
+        !cancellationBlocked &&
+        waitingCancel(b, d.now);
 
     const lateEligible =
+        !cancellationBlocked &&
         !closed(s) &&
         d.ready.late &&
         d.extras.late?.eligible === true;
 
     const canCancel =
-        s === 'PENDING_PAYMENT' ||
-        ordinaryCancel(s) ||
-        waiting ||
-        lateEligible;
+        !cancellationBlocked &&
+        (
+            s === 'PENDING_PAYMENT' ||
+            ordinaryCancel(s) ||
+            waiting ||
+            lateEligible
+        );
 
     const showPay =
         d.ready.payment &&
@@ -1203,7 +1359,7 @@ export default function BookingDetailScreen({
 
     const meet =
         s === 'ARRIVAL_CONFIRMING' &&
-        !b.customerMetConfirmed &&
+        !hasConfirmedMet &&
         !b.serviceStartedAt &&
         !b.noShowProcessedAt;
 
@@ -1262,7 +1418,7 @@ export default function BookingDetailScreen({
 
     const end =
         Number.isFinite(schedule) &&
-        Number(b.durationMinutes) > 0
+            Number(b.durationMinutes) > 0
             ? date(
                 new Date(
                     schedule +
@@ -1429,11 +1585,10 @@ export default function BookingDetailScreen({
 
                                 <View className="w-3.5 items-center pt-1">
                                     <View
-                                        className={`h-2.5 w-2.5 rounded-full ${
-                                            isLatest
-                                                ? 'bg-[#587C8D]'
-                                                : 'bg-[#CBD9E6]'
-                                        }`}
+                                        className={`h-2.5 w-2.5 rounded-full ${isLatest
+                                            ? 'bg-[#587C8D]'
+                                            : 'bg-[#CBD9E6]'
+                                            }`}
                                         style={{
                                             borderWidth: 1,
                                             borderColor: '#FFFFFF',
@@ -1445,18 +1600,16 @@ export default function BookingDetailScreen({
                                 {/* Nội dung hoạt động */}
 
                                 <View
-                                    className={`ml-2 flex-1 ${
-                                        !isLast
-                                            ? 'pb-3'
-                                            : ''
-                                    }`}
+                                    className={`ml-2 flex-1 ${!isLast
+                                        ? 'pb-3'
+                                        : ''
+                                        }`}
                                 >
                                     <Text
-                                        className={`text-[12px] leading-[18px] ${
-                                            isLatest
-                                                ? 'font-medium text-[#2F416D]'
-                                                : 'text-[#64748B]'
-                                        }`}
+                                        className={`text-[12px] leading-[18px] ${isLatest
+                                            ? 'font-medium text-[#2F416D]'
+                                            : 'text-[#64748B]'
+                                            }`}
                                     >
                                         {event.title}
                                     </Text>
@@ -1497,14 +1650,26 @@ export default function BookingDetailScreen({
             )}
 
             {s === 'ARRIVAL_CONFIRMING' && (
-                <View className="gap-1 rounded-md bg-amber-50 p-2">
-                    <Text className="text-[12px] font-medium text-amber-800">
-                        {b.customerMetConfirmed
+                <View
+                    className={`gap-1 rounded-md p-2 ${hasConfirmedMet
+                        ? 'bg-emerald-50'
+                        : 'bg-amber-50'
+                        }`}
+                >
+                    <Text
+                        className={`text-[12px] font-medium ${hasConfirmedMet
+                            ? 'text-emerald-700'
+                            : 'text-amber-800'
+                            }`}
+                    >
+                        {hasConfirmedMet
                             ? 'Đã xác nhận gặp'
                             : 'Vui lòng xác nhận khi đã gặp người thực hiện.'}
                     </Text>
 
-                    {!b.customerMetConfirmed &&
+                    {!hasConfirmedMet &&
+                        !b.serviceStartedAt &&
+                        !b.noShowProcessedAt &&
                         Number.isFinite(deadline) && (
                             <Text className="text-[11px] text-amber-700">
                                 Thời gian chờ còn lại: {waitingTime}
@@ -1644,11 +1809,10 @@ export default function BookingDetailScreen({
                     onPress={() => chat(true)}
                     accessibilityRole="button"
                     accessibilityLabel="Nhắn tin nhà cung cấp"
-                    className={`h-8 shrink-0 flex-row items-center justify-center gap-1.5 rounded-md border border-[#CBD9E6] bg-white px-2.5 ${
-                        disabled || !b.providerId
-                            ? 'opacity-50'
-                            : ''
-                    }`}
+                    className={`h-8 shrink-0 flex-row items-center justify-center gap-1.5 rounded-md border border-[#CBD9E6] bg-white px-2.5 ${disabled || !b.providerId
+                        ? 'opacity-50'
+                        : ''
+                        }`}
                 >
                     <MessageCircle
                         size={15}
@@ -1800,9 +1964,8 @@ export default function BookingDetailScreen({
                                     width: "100%",
                                     paddingVertical: 0,
                                 }}
-                                className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-white px-2 ${
-                                    disabled ? 'opacity-40' : ''
-                                }`}
+                                className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-white px-2 ${disabled ? 'opacity-40' : ''
+                                    }`}
                             >
                                 <MessageCircle
                                     size={15}
@@ -1878,13 +2041,13 @@ export default function BookingDetailScreen({
 
         const ratingLabel =
             person.rating != null &&
-            Number.isFinite(rating) &&
-            rating > 0 &&
-            rating <= 5 &&
-            !(
-                person.count != null &&
-                Number(person.count) === 0
-            )
+                Number.isFinite(rating) &&
+                rating > 0 &&
+                rating <= 5 &&
+                !(
+                    person.count != null &&
+                    Number(person.count) === 0
+                )
                 ? `${rating.toLocaleString('vi-VN', {
                     maximumFractionDigits: 1,
                 })}/5`
@@ -2032,9 +2195,8 @@ export default function BookingDetailScreen({
                                         width: "100%",
                                         paddingVertical: 0,
                                     }}
-                                    className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#2F416D] bg-[#2F416D] px-2 ${
-                                        disabled ? 'opacity-40' : ''
-                                    }`}
+                                    className={`flex-row items-center justify-center gap-1.5 rounded-lg border border-[#2F416D] bg-[#2F416D] px-2 ${disabled ? 'opacity-40' : ''
+                                        }`}
                                 >
                                     <MessageCircle
                                         size={15}
@@ -2296,10 +2458,6 @@ export default function BookingDetailScreen({
                             value={money(finalPrice)}
                         />
 
-                        <DetailLine
-                            label="Phụ phí"
-                            value={money(extraFee)}
-                        />
                     </View>
                 )}
 
@@ -2374,7 +2532,7 @@ export default function BookingDetailScreen({
                             label="Trạng thái"
                             value={
                                 REFUND_STATUS[
-                                    upper(refund.status)
+                                upper(refund.status)
                                 ] ??
                                 refund.status
                             }
@@ -2461,38 +2619,53 @@ export default function BookingDetailScreen({
 
                 {/* Chỉ hiển thị đánh giá đã được gửi. */}
                 {done && !!review && (
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                            setReviewDetailOpen(true);
-                        }}
-                        className="gap-2 rounded-lg border border-[#F1E2C4] bg-[#FFFBF3] p-3"
+                    <View
+                        ref={reviewCardRef}
+                        collapsable={false}
+                        onLayout={focusReviewCard}
                     >
-                        <View className="flex-row items-center gap-2">
-                            <Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">
-                                Đánh giá của bạn
-                            </Text>
-                            <ChevronRight size={16} color={COLORS.teal} />
-                        </View>
-                        <View className="flex-row items-center gap-1">
-                            {[1, 2, 3, 4, 5].map((n) => (
-                                <Star
-                                    key={n}
-                                    size={19}
-                                    color="#DCA037"
-                                    fill={n <= Number(review.rating) ? '#DCA037' : 'transparent'}
-                                />
-                            ))}
-                            <Text className="ml-2 text-[14px] font-semibold text-[#2F416D]">
-                                {review.rating}/5
-                            </Text>
-                        </View>
-                        {!!review.createdAt && (
-                            <Text className="text-[11px] text-[#64748B]">
-                                {date(review.createdAt)}
-                            </Text>
-                        )}
-                    </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                                setReviewDetailOpen(true);
+                            }}
+                            className="gap-2 rounded-lg border border-[#F1E2C4] bg-[#FFFBF3] p-3"
+                        >
+                            <View className="flex-row items-center gap-2">
+                                <Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">
+                                    Đánh giá của bạn
+                                </Text>
+                                <ChevronRight size={16} color={COLORS.teal} />
+                            </View>
+                            <View className="flex-row items-center gap-1">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                    <Star
+                                        key={n}
+                                        size={19}
+                                        color="#DCA037"
+                                        fill={n <= Number(review.rating) ? '#DCA037' : 'transparent'}
+                                    />
+                                ))}
+                                <Text className="ml-2 text-[14px] font-semibold text-[#2F416D]">
+                                    {review.rating}/5
+                                </Text>
+                            </View>
+                            {!!review.createdAt && (
+                                <Text className="text-[11px] text-[#64748B]">
+                                    {date(review.createdAt)}
+                                </Text>
+                            )}
+                            {hasReviewReply(review.reply) && (
+                                <View className="flex-row items-center gap-1.5">
+                                    <MessageCircle size={13} color="#059669" />
+                                    <Text className="text-[11px] font-medium text-[#059669]">
+                                        Nhà cung cấp đã phản hồi
+                                    </Text>
+                                </View>
+                            )}
+                        </Pressable>
+                        {renderFocusHighlight('review')}
+                    </View>
                 )}
 
                 {/* Chỉ hiển thị khiếu nại đã tồn tại. */}
@@ -2792,11 +2965,10 @@ export default function BookingDetailScreen({
                             disabled={disabled}
                             onPress={openComplaint}
                             accessibilityRole="button"
-                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-[#2F416D] bg-white ${
-                                disabled
-                                    ? 'opacity-50'
-                                    : ''
-                            }`}
+                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-[#2F416D] bg-white ${disabled
+                                ? 'opacity-50'
+                                : ''
+                                }`}
                         >
                             <CircleAlert
                                 size={18}
@@ -2816,11 +2988,10 @@ export default function BookingDetailScreen({
                             disabled={disabled}
                             onPress={openReview}
                             accessibilityRole="button"
-                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-[#2F416D] ${
-                                disabled
-                                    ? 'opacity-50'
-                                    : ''
-                            }`}
+                            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-[#2F416D] ${disabled
+                                ? 'opacity-50'
+                                : ''
+                                }`}
                         >
                             <Star
                                 size={18}
@@ -2856,7 +3027,7 @@ export default function BookingDetailScreen({
                     paddingTop: 12,
                     paddingBottom: Math.max(insets.bottom, 12),
                 }}>
-                    
+
                 {/* Hủy đơn */}
 
                 {canCancel && (
@@ -2937,7 +3108,10 @@ export default function BookingDetailScreen({
                     key={page}
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
-                    onContentSizeChange={focusPendingSection}
+                    onContentSizeChange={() => {
+                        focusPendingSection();
+                        focusReviewCard();
+                    }}
                     contentContainerStyle={{
                         paddingBottom: 8,
                     }}
@@ -2945,7 +3119,7 @@ export default function BookingDetailScreen({
                     {/* Trang chi tiết chính */}
 
                     {page === 'MAIN' && (
-                        <>
+                        <View ref={mainContentRef} collapsable={false}>
                             <View onLayout={(event) => {
                                 sectionOffsets.current.progress = event.nativeEvent.layout.y;
                                 focusPendingSection();
@@ -2977,7 +3151,7 @@ export default function BookingDetailScreen({
                                 {renderResults()}
                                 {renderFocusHighlight('proof')}
                             </View>
-                        </>
+                        </View>
                     )}
 
                     {/* Trang lịch sử cuộc gọi */}
@@ -3031,7 +3205,12 @@ export default function BookingDetailScreen({
                         key={review.reviewId}
                         data={review}
                         providerName={b.providerName}
-                        onClose={() => setReviewDetailOpen(false)}
+                        onClose={() => {
+                            setReviewDetailOpen(false);
+                            if (highlightedSection === 'review') {
+                                highlightTimer.current = setTimeout(clearHighlight, 3000);
+                            }
+                        }}
                     />
                 )}
 

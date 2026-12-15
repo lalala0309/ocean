@@ -1,13 +1,13 @@
 import {
-    BUSINESS_TIMESTAMP_OFFSET,
     apiDate,
+    BUSINESS_TIMESTAMP_OFFSET,
     DISPLAY_TIME_ZONE,
 } from "../../utils/dateTime";
 
 import {
     memo,
-    useMemo,
     useContext,
+    useMemo,
     useState,
 } from "react";
 
@@ -24,10 +24,11 @@ import {
 } from "react-native";
 
 import {
+    AlertCircle,
     ArrowLeft,
     ArrowRight,
-    X,
     Bell,
+    CalendarClock,
     CheckCheck,
     CheckCircle2,
     ChevronRight,
@@ -37,10 +38,10 @@ import {
     MessageCircle,
     MessageSquareWarning,
     Package,
-    Wallet,
-    AlertCircle,
-    CalendarClock,
     RotateCcw,
+    Star,
+    Wallet,
+    X,
 } from "lucide-react-native";
 
 import {
@@ -99,7 +100,8 @@ const IMAGE_SIZE = 76;
 export type FocusSection =
     | "PAYMENT"
     | "ARRIVAL_CONFIRMATION"
-    | "COMPLETION_CONFIRMATION";
+    | "COMPLETION_CONFIRMATION"
+    | "REVIEW";
 
 type Category =
     | "BOOKING"
@@ -107,6 +109,7 @@ type Category =
     | "COMPLAINT"
     | "WALLET"
     | "CHAT"
+    | "REVIEW"
     | "SYSTEM";
 
 type NotificationView =
@@ -146,55 +149,65 @@ const CATEGORIES: {
     color: string;
     background: string;
 }[] = [
-    {
-        key: "BOOKING",
-        title: "Trạng thái đơn hàng",
-        description: "Các cập nhật trạng thái đơn hàng",
-        icon: Package,
-        color: TEAL,
-        background: "#F3F6F9",
-    },
-    {
-        key: "PAYMENT_REFUND",
-        title: "Thanh toán & hoàn tiền",
-        description: "Xem các cập nhật thanh toán và hoàn tiền",
-        icon: CreditCard,
-        color: "#059669",
-        background: "#ECFDF5",
-    },
-    {
-        key: "COMPLAINT",
-        title: "Thông báo khiếu nại",
-        description: "Xem các cập nhật về khiếu nại của bạn",
-        icon: MessageSquareWarning,
-        color: "#F97316",
-        background: "#FFF7ED",
-    },
-    {
-        key: "WALLET",
-        title: "Thông báo OceanPay",
-        description: "Các cập nhật về ví và giao dịch",
-        icon: Wallet,
-        color: NAVY,
-        background: "#EFF6FF",
-    },
-    {
-        key: "CHAT",
-        title: "Thông báo tin nhắn",
-        description: "Các cập nhật về tin nhắn",
-        icon: MessageCircle,
-        color: "#059669",
-        background: "#ECFDF5",
-    },
-    {
-        key: "SYSTEM",
-        title: "Thông báo hệ thống",
-        description: "Các cập nhật khác từ Ocean",
-        icon: Info,
-        color: "#8AA0B1",
-        background: "#F3F6F9",
-    },
-];
+        {
+            key: "BOOKING",
+            title: "Trạng thái đơn hàng",
+            description: "Các cập nhật trạng thái đơn hàng",
+            icon: Package,
+            color: TEAL,
+            background: "#F3F6F9",
+        },
+        {
+            key: "PAYMENT_REFUND",
+            title: "Thanh toán & hoàn tiền",
+            description: "Xem các cập nhật thanh toán và hoàn tiền",
+            icon: CreditCard,
+            color: "#059669",
+            background: "#ECFDF5",
+        },
+
+        {
+            key: "REVIEW",
+            title: "Đánh giá & phản hồi",
+            description: "Xem phản hồi đánh giá từ nhà cung cấp",
+            icon: Star,
+            color: "#D97706",
+            background: "#FFFBEB",
+        },
+
+        {
+            key: "COMPLAINT",
+            title: "Thông báo khiếu nại",
+            description: "Xem các cập nhật về khiếu nại của bạn",
+            icon: MessageSquareWarning,
+            color: "#F97316",
+            background: "#FFF7ED",
+        },
+        {
+            key: "WALLET",
+            title: "Thông báo OceanPay",
+            description: "Các cập nhật về ví và giao dịch",
+            icon: Wallet,
+            color: NAVY,
+            background: "#EFF6FF",
+        },
+        {
+            key: "CHAT",
+            title: "Thông báo tin nhắn",
+            description: "Các cập nhật về tin nhắn",
+            icon: MessageCircle,
+            color: "#059669",
+            background: "#ECFDF5",
+        },
+        {
+            key: "SYSTEM",
+            title: "Thông báo hệ thống",
+            description: "Các cập nhật khác từ Ocean",
+            icon: Info,
+            color: "#8AA0B1",
+            background: "#F3F6F9",
+        },
+    ];
 
 
 // =========================================================
@@ -208,6 +221,7 @@ const VIEW_TITLES: Record<NotificationView, string> = {
     COMPLAINT: "Thông báo khiếu nại",
     WALLET: "Thông báo OceanPay",
     CHAT: "Thông báo tin nhắn",
+    REVIEW: "Đánh giá & phản hồi",
     SYSTEM: "Thông báo hệ thống",
 };
 
@@ -323,6 +337,13 @@ function categoryOf(
         return "CHAT";
     }
 
+    if (
+        category === "REVIEW" ||
+        type.startsWith("REVIEW_")
+    ) {
+        return "REVIEW";
+    }
+
     return "SYSTEM";
 }
 
@@ -413,6 +434,11 @@ function getReferenceLabel(
 
         return "Thông báo khiếu nại";
     }
+    if (category === "REVIEW") {
+        return bookingId != null
+            ? `Đơn hàng #${bookingId}`
+            : "Đánh giá & phản hồi";
+    }
 
     if (category === "WALLET") {
         return "Ví OceanPay";
@@ -502,7 +528,8 @@ function dateLabel(
     }
 
     if (includeTime) {
-        return date.toLocaleString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
+        return date.toLocaleString("vi-VN", {
+            timeZone: DISPLAY_TIME_ZONE,
             hour: "2-digit",
             minute: "2-digit",
             day: "2-digit",
@@ -511,7 +538,8 @@ function dateLabel(
         });
     }
 
-    return date.toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, 
+    return date.toLocaleDateString("vi-VN", {
+        timeZone: DISPLAY_TIME_ZONE,
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -642,6 +670,11 @@ function titleOf(
             BOOKING_TITLES[type] ||
             "Thông báo đơn dịch vụ"
         );
+    }
+
+    if (type === "REVIEW_REPLIED") {
+        return notification.title ||
+            "Nhà cung cấp đã phản hồi đánh giá";
     }
 
     // =====================================================
@@ -1340,10 +1373,9 @@ const NotificationRow = memo(
                     border-[#CBD9E6]
                     px-4
                     py-3
-                    ${
-                        unread
-                            ? "bg-[#E5F0FF]"
-                            : "bg-white"
+                    ${unread
+                        ? "bg-[#E5F0FF]"
+                        : "bg-white"
                     }
                 `}
             >
@@ -1413,10 +1445,9 @@ const NotificationRow = memo(
                                 text-[13px]
                                 leading-[19px]
                                 text-[#2F416D]
-                                ${
-                                    unread
-                                        ? "font-medium"
-                                        : "font-normal"
+                                ${unread
+                                    ? "font-medium"
+                                    : "font-normal"
                                 }
                             `}
                         >
@@ -1591,7 +1622,7 @@ const NotificationRow = memo(
                                 accessibilityRole="button"
                                 accessibilityLabel={
                                     action.focus ===
-                                    "ARRIVAL_CONFIRMATION"
+                                        "ARRIVAL_CONFIRMATION"
                                         ? "Mở xác nhận đã gặp nhân viên"
                                         : "Mở xác nhận hoàn thành dịch vụ"
                                 }
@@ -1946,7 +1977,8 @@ function CustomerNotificationPanel({
 
             const enriched =
                 category.key === "COMPLAINT" ||
-                category.key === "PAYMENT_REFUND"
+                    category.key === "PAYMENT_REFUND" ||
+                    category.key === "REVIEW"
                     ? enrichNotificationsWithBooking(
                         raw,
                         bookingLookup
@@ -2073,6 +2105,13 @@ function CustomerNotificationPanel({
             return `Có ${grouped.COMPLAINT.length} khiếu nại được cập nhật`;
         }
 
+        if (
+            category === "REVIEW" &&
+            grouped.REVIEW.length > 0
+        ) {
+            return `Có ${grouped.REVIEW.length} thông báo phản hồi`;
+        }
+
         return config?.description || "";
     };
 
@@ -2125,7 +2164,8 @@ function CustomerNotificationPanel({
 
         else if (
             category === "BOOKING" ||
-            category === "PAYMENT_REFUND"
+            category === "PAYMENT_REFUND" ||
+            category === "REVIEW"
         ) {
             if (bookingId == null) {
                 Alert.alert(
@@ -2141,9 +2181,11 @@ function CustomerNotificationPanel({
                 bookingId,
 
                 focusSection:
-                    category === "PAYMENT_REFUND"
-                        ? "PAYMENT"
-                        : focus,
+                    category === "REVIEW"
+                        ? "REVIEW"
+                        : category === "PAYMENT_REFUND"
+                            ? "PAYMENT"
+                            : focus,
             };
         }
 
@@ -2202,7 +2244,7 @@ function CustomerNotificationPanel({
             notification.groupUnreadNotificationIds ??
             (
                 notification.isRead === false &&
-                notification.notificationId != null
+                    notification.notificationId != null
                     ? [
                         notification.notificationId,
                     ]
@@ -2278,7 +2320,8 @@ function CustomerNotificationPanel({
 
             if (
                 category.key === "PAYMENT_REFUND" ||
-                category.key === "COMPLAINT"
+                category.key === "COMPLAINT" ||
+                category.key === "REVIEW"
             ) {
                 return true;
             }
@@ -2811,7 +2854,7 @@ function CustomerNotificationPanel({
 
                     ListEmptyComponent={
                         view !== "HOME" &&
-                        !data.error && !data.hasMore ? (
+                            !data.error && !data.hasMore ? (
                             <EmptyNotifications
                                 title={
                                     view === "BOOKING"
@@ -3087,13 +3130,13 @@ export default function UserNotificationModal({
                         }}
                     >
                         {data ? (
-                        <CustomerNotificationPanel
-                            data={data}
-                            onOpenTarget={open}
-                            onBack={close}
-                            view={view}
-                            setView={setView}
-                        />
+                            <CustomerNotificationPanel
+                                data={data}
+                                onOpenTarget={open}
+                                onBack={close}
+                                view={view}
+                                setView={setView}
+                            />
                         ) : (
                             <View style={{ flex: 1, padding: 16 }}>
                                 <Pressable onPress={close} accessibilityRole="button">

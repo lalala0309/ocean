@@ -581,6 +581,16 @@ public class NotificationTemplateService {
                         .actionType(
                                 "OPEN_COMPLAINT");
 
+            // Thông báo phản hồi đánh giá cho khách hàng.
+            case "REVIEW_REPLIED" -> {
+                builder.category("REVIEW")
+                        .title("Nhà cung cấp đã phản hồi đánh giá")
+                        .content("")
+                        .priority("NORMAL")
+                        .actionRequired(false)
+                        .actionType("OPEN_BOOKING");
+            }
+
             // =====================================================
             // UNKNOWN EVENT
             // =====================================================

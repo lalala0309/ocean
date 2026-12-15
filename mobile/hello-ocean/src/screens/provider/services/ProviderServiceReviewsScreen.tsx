@@ -58,19 +58,19 @@ const FILTERS: {
     key: ReplyFilter;
     label: string;
 }[] = [
-    {
-        key: "all",
-        label: "Tất cả",
-    },
-    {
-        key: "unreplied",
-        label: "Chưa trả lời",
-    },
-    {
-        key: "replied",
-        label: "Đã trả lời",
-    },
-];
+        {
+            key: "all",
+            label: "Tất cả",
+        },
+        {
+            key: "unreplied",
+            label: "Chưa trả lời",
+        },
+        {
+            key: "replied",
+            label: "Đã trả lời",
+        },
+    ];
 
 export default function ProviderServiceReviewsScreen({
     navigation,
@@ -267,7 +267,7 @@ export default function ProviderServiceReviewsScreen({
                             current.map(
                                 (item) =>
                                     item.reviewId ===
-                                    reviewId
+                                        reviewId
                                         ? {
                                             ...item,
                                             reply:
@@ -292,7 +292,7 @@ export default function ProviderServiceReviewsScreen({
                         "Không thể gửi",
                         replyError?.response
                             ?.data?.message ??
-                            "Không gửi được phản hồi. Nội dung có thể chưa phù hợp, hãy chỉnh lại.",
+                        "Không gửi được phản hồi. Nội dung có thể chưa phù hợp, hãy chỉnh lại.",
                     );
 
                     return false;
@@ -316,71 +316,61 @@ export default function ProviderServiceReviewsScreen({
             [handleReply],
         );
 
+    // Tổng quan đánh giá và bộ lọc phản hồi.
     const header = (
-        <View className="px-5 pb-3">
-            {/* TÓM TẮT */}
-            <View className="flex-row items-center rounded-2xl border border-border bg-white p-4">
-                <Star
-                    size={26}
-                    color="#F59E0B"
-                    fill="#F59E0B"
-                />
+        <View className="px-4 pb-3">
+            <View className="flex-row items-center rounded-xl border border-[#D9E6F2] bg-white p-3">
+                <View className="h-11 w-11 items-center justify-center rounded-xl bg-amber-50">
+                    <Star size={23} color="#F59E0B" fill="#F59E0B" />
+                </View>
 
                 <View className="ml-3 flex-1">
-                    <Text className="text-[20px] font-black text-text">
-                        {average.toFixed(1)}
-                        <Text className="text-[11px] font-semibold text-text-secondary">
-                            {" "}
-                            / 5
-                        </Text>
+                    <Text className="text-[11px] text-[#64748B]">
+                        Điểm đánh giá trung bình
                     </Text>
-
-                    <Text className="text-[10px] text-text-secondary">
-                        {reviews.length} đánh giá ·{" "}
-                        {unrepliedCount} chưa trả lời
+                    <Text className="mt-0.5 text-[20px] font-bold text-[#2F416D]">
+                        {average.toFixed(1)}
+                        <Text className="text-[12px] font-medium text-[#64748B]"> / 5</Text>
+                    </Text>
+                    <Text className="mt-0.5 text-[11px] text-[#64748B]">
+                        {reviews.length} đánh giá · {unrepliedCount} chưa trả lời
                     </Text>
                 </View>
             </View>
 
-            {/* BỘ LỌC */}
-            <View className="mt-3 flex-row gap-2">
-                {FILTERS.map(
-                    (item) => {
-                        const active =
-                            filter ===
-                            item.key;
+            <View className="mt-3 flex-row gap-1 rounded-xl border border-[#D9E6F2] bg-white p-1">
+                {FILTERS.map((item) => {
+                    const active = filter === item.key;
+                    const count = item.key === "all"
+                        ? reviews.length
+                        : item.key === "unreplied"
+                            ? unrepliedCount
+                            : reviews.length - unrepliedCount;
 
-                        return (
-                            <Pressable
-                                key={item.key}
-                                onPress={() =>
-                                    setFilter(
-                                        item.key,
-                                    )
-                                }
-                                className={`rounded-full border px-3 py-1.5 ${
-                                    active
-                                        ? "border-primary bg-primary"
-                                        : "border-border bg-white"
+                    return (
+                        <Pressable
+                            key={item.key}
+                            onPress={() => setFilter(item.key)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            className={`flex-1 items-center justify-center gap-1 rounded-lg border px-1 py-2 ${active
+                                    ? "border-[#D9E6F2] bg-[#EAF2FA]"
+                                    : "border-transparent bg-white"
                                 }`}
-                            >
-                                <Text
-                                    className={`text-[10px] font-bold ${
-                                        active
-                                            ? "text-white"
-                                            : "text-text"
-                                    }`}
-                                >
-                                    {item.label}
-                                </Text>
-                            </Pressable>
-                        );
-                    },
-                )}
+                        >
+                            <Text className={`text-center text-[11px] ${active ? "font-semibold text-[#2F416D]" : "text-[#64748B]"}`}>
+                                {item.label}
+                            </Text>
+                            <View className={`rounded-md px-2 py-0.5 ${active ? "bg-[#D9E6F2]" : "bg-slate-100"}`}>
+                                <Text className="text-[10px] font-semibold text-[#2F416D]">{count}</Text>
+                            </View>
+                        </Pressable>
+                    );
+                })}
             </View>
 
             {error ? (
-                <Text className="mt-3 text-[11px] font-semibold text-red-500">
+                <Text className="mt-3 rounded-lg border border-red-100 bg-red-50 p-3 text-[11px] text-red-600">
                     {error}
                 </Text>
             ) : undefined}
@@ -390,15 +380,15 @@ export default function ProviderServiceReviewsScreen({
     return (
         <ProviderLayout>
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-2.5">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
                     }
-                    className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+                    className="h-9 w-9 items-center justify-center rounded-lg bg-white/10"
                 >
                     <ArrowLeft
-                        size={21}
+                        size={19}
                         color="#FFFFFF"
                     />
                 </Pressable>
@@ -410,7 +400,7 @@ export default function ProviderServiceReviewsScreen({
 
                     <Text
                         numberOfLines={1}
-                        className="mt-0.5 text-[17px] font-black text-white"
+                        className="mt-0.5 text-[17px] font-bold text-white"
                     >
                         {serviceName ??
                             `Dịch vụ #${serviceId}`}
@@ -418,7 +408,7 @@ export default function ProviderServiceReviewsScreen({
                 </View>
             </View>
 
-            <View className="flex-1 bg-[#F5EFEB]">
+            <View className="flex-1 bg-[#F5EFEB]" style={{ backgroundColor: "#F5EFEB" }}>
                 {loading ? (
                     <View className="flex-1 items-center justify-center">
                         <ActivityIndicator
@@ -447,7 +437,7 @@ export default function ProviderServiceReviewsScreen({
                         }
                         keyboardShouldPersistTaps="handled"
                         contentContainerStyle={{
-                            paddingTop: 16,
+                            paddingTop: 12,
                             paddingBottom: 32,
                         }}
                         ListHeaderComponent={
@@ -455,12 +445,12 @@ export default function ProviderServiceReviewsScreen({
                         }
                         ListEmptyComponent={
                             error ? undefined : (
-                                <View className="mx-5 items-center rounded-2xl border border-border bg-white px-4 py-8">
+                                <View className="mx-4 items-center rounded-xl border border-dashed border-[#D9E6F2] bg-white px-4 py-7">
                                     <Star
-                                        size={30}
+                                        size={25}
                                         color="#94A3B8"
                                     />
-                                    <Text className="mt-2 text-[11px] font-semibold text-text">
+                                    <Text className="mt-2 text-[12px] font-medium text-[#64748B]">
                                         Chưa có đánh giá phù hợp
                                     </Text>
                                 </View>

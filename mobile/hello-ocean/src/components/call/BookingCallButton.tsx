@@ -1,3 +1,4 @@
+import { Phone } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -5,7 +6,6 @@ import {
     Pressable,
     Text,
 } from "react-native";
-import { Phone } from "lucide-react-native";
 
 import {
     getBookingCallAccess,
@@ -94,14 +94,6 @@ export default function BookingCallButton({
         "canCreateCall" in access &&
         access.canCreateCall === true;
 
-    // Chỉ giữ chỗ cho nút bị vô hiệu hóa khi màn hình yêu cầu.
-    if (!showUnavailable && (
-        access?.participant === false ||
-        (!loading && access && !canCreateCall)
-    )) {
-        return null;
-    }
-
     const blocked =
         disabled ||
         !focused ||
@@ -142,6 +134,14 @@ export default function BookingCallButton({
         blocked,
     ]);
 
+    // Chỉ giữ chỗ cho nút bị vô hiệu hóa khi màn hình yêu cầu.
+    if (!showUnavailable && (
+        access?.participant === false ||
+        (!loading && access && !canCreateCall)
+    )) {
+        return null;
+    }
+
     const handleCall = async () => {
         if (!call || blocked || callLock.current) return;
         callLock.current = true;
@@ -153,8 +153,8 @@ export default function BookingCallButton({
             Alert.alert(
                 "Không thể gọi",
                 error?.response?.data?.message ||
-                    error?.message ||
-                    "Vui lòng thử lại.",
+                error?.message ||
+                "Vui lòng thử lại.",
             );
         } finally {
             callLock.current = false;

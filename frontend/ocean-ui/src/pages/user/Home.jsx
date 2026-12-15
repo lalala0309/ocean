@@ -1,4 +1,3 @@
-import { parseApiTimestamp } from "../../utils/dateTime";
 import {
     ArrowRight,
     Award,
@@ -36,7 +35,6 @@ import {
 } from "../../api/BookingApi";
 
 import BookedServiceCard from "../../components/card/BookedServiceCard";
-import { getConfig } from "../../config/runtimeConfig";
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
 /* =====================================================
@@ -60,7 +58,7 @@ const bannerImages = import.meta.glob(
 
 // Banner chính của trang dịch vụ
 const bannerFileName =
-    getConfig("VITE_OCEAN_BANNER_FILE", "ocean-service-banner.png");
+    import.meta.env.VITE_OCEAN_BANNER_FILE;
 
 const BANNER_IMAGE =
     bannerImages[
@@ -69,7 +67,7 @@ const BANNER_IMAGE =
 
 // Banner khám phá dịch vụ quanh bạn
 const mapBannerFileName =
-    getConfig("VITE_OCEAN_MAP_BANNER_FILE", "ocean-map-banner.png");
+    import.meta.env.VITE_OCEAN_MAP_BANNER_FILE;
 
 const MAP_BANNER_IMAGE =
     mapBannerFileName
@@ -121,7 +119,7 @@ const formatCurrency = (value) => {
 const getDateValue = (value) => {
     if (!value) return 0;
 
-    const time = parseApiTimestamp(value);
+    const time = new Date(value).getTime();
 
     return Number.isFinite(time) ? time : 0;
 };
@@ -497,11 +495,9 @@ function CategorySection({
         return () => {
             cancelAnimationFrame(frame);
         };
-
     }, [
         count,
         loading,
-        normalizedCategories,
         getGroupWidth,
     ]);
 
@@ -969,7 +965,17 @@ function OceanCommitments() {
 
 const homeCache = new Map();
 const pendingHome = new Map();
+
+// Thời gian lưu dữ liệu trong cache.
 const CACHE_MS = 15_000;
+
+// Thời gian kiểm tra dữ liệu cũ khi quay lại trang.
+const HOME_STALE_MS = 30_000;
+
+// Chu kỳ tự động cập nhật dữ liệu.
+const HOME_REFRESH_MS = 60_000;
+
+// Thời gian chờ tối đa của request.
 const REQUEST_TIMEOUT_MS = 25_000;
 
 function readHome(key) {
@@ -1039,26 +1045,48 @@ function loadHome(key, loader) {
 
 function useHomeData(key, loader, enabled = true) {
     const [attempt, setAttempt] = useState(0);
-    const [state, setState] = useState({ key: null });
+
+    const [state, setState] = useState({
+        key: null,
+    });
+
     const loaderRef = useRef(loader);
+    const updatedAtRef = useRef(0);
+    const loadingRef = useRef(false);
+
     loaderRef.current = loader;
 
+    // Tải dữ liệu và giữ kết quả cũ khi cập nhật ngầm.
     useEffect(() => {
         if (!enabled) return;
 
         let active = true;
+
         const cached = readHome(key);
 
-        setState({
-            key,
-            data: cached ?? [],
-            loading: cached === undefined,
-            error: null,
+        loadingRef.current = true;
+
+        setState(previous => {
+            const sameKey = previous.key === key;
+
+            return {
+                key,
+                data: sameKey
+                    ? previous.data
+                    : cached ?? [],
+                loading: sameKey
+                    ? previous.loading
+                    : cached === undefined,
+                error: null,
+            };
         });
 
         loadHome(key, loaderRef.current)
-            .then((data) => {
+            .then(data => {
                 if (!active) return;
+
+                updatedAtRef.current =
+                    homeCache.get(key)?.time ?? Date.now();
 
                 setState({
                     key,
@@ -1067,30 +1095,64 @@ function useHomeData(key, loader, enabled = true) {
                     error: null,
                 });
             })
-            .catch((error) => {
-                console.error("[Home]", key, error);
-
+            .catch(error => {
                 if (!active) return;
 
-                setState({
+                console.error("[Home]", key, error);
+
+                // Không xóa dữ liệu cũ khi cập nhật thất bại.
+                setState(previous => ({
                     key,
-                    data: cached ?? [],
+                    data: previous.key === key
+                        ? previous.data
+                        : cached ?? [],
                     loading: false,
                     error:
                         error?.response?.data?.message ||
                         error?.message ||
                         "Không tải được dữ liệu",
-                });
+                }));
+            })
+            .finally(() => {
+                if (active) {
+                    loadingRef.current = false;
+                }
             });
 
         return () => {
             active = false;
+            loadingRef.current = false;
         };
     }, [key, enabled, attempt]);
 
+    // Cập nhật dữ liệu khi cần, tránh request trùng lặp.
+    const refresh = useCallback((force = false) => {
+        if (!enabled || loadingRef.current) {
+            return;
+        }
+
+        const elapsed =
+            Date.now() - updatedAtRef.current;
+
+        if (!force && elapsed < HOME_STALE_MS) {
+            return;
+        }
+
+        loadingRef.current = true;
+
+        homeCache.delete(key);
+
+        setAttempt(previous => previous + 1);
+    }, [key, enabled]);
+
     const cached = readHome(key);
+
     const current = !enabled
-        ? { data: [], loading: false, error: null }
+        ? {
+            data: [],
+            loading: false,
+            error: null,
+        }
         : state.key === key
             ? state
             : {
@@ -1101,10 +1163,8 @@ function useHomeData(key, loader, enabled = true) {
 
     return {
         ...current,
-        retry: () => {
-            homeCache.delete(key);
-            setAttempt((value) => value + 1);
-        },
+        refresh,
+        retry: () => refresh(true),
     };
 }
 
@@ -1775,6 +1835,128 @@ export default function Home() {
         ),
         Boolean(customerId)
     );
+
+    // =====================================================
+    // TỰ ĐỘNG CẬP NHẬT DỮ LIỆU TRANG DỊCH VỤ
+    // =====================================================
+
+    const refreshCategory = category.refresh;
+    const refreshDiscovery = discovery.refresh;
+    const refreshPromotion = promo.refresh;
+    const refreshBooked = booked.refresh;
+
+    const refetchRecommendation =
+        recommendationQuery.refetch;
+
+    const recommendationUpdatedAt =
+        recommendationQuery.dataUpdatedAt;
+
+    const recommendationUpdatedAtRef = useRef(
+        recommendationUpdatedAt
+    );
+
+    recommendationUpdatedAtRef.current =
+        recommendationUpdatedAt;
+
+    // Làm mới dữ liệu đã cũ khi quay lại tab trình duyệt.
+    useEffect(() => {
+        const refreshOnVisible = () => {
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+
+            refreshCategory();
+            refreshDiscovery();
+            refreshPromotion();
+            refreshBooked();
+
+            if (
+                token &&
+                customerId &&
+                Date.now() -
+                recommendationUpdatedAtRef.current >=
+                HOME_STALE_MS
+            ) {
+                void refetchRecommendation({
+                    cancelRefetch: false,
+                });
+            }
+        };
+
+        document.addEventListener(
+            "visibilitychange",
+            refreshOnVisible
+        );
+
+        window.addEventListener(
+            "focus",
+            refreshOnVisible
+        );
+
+        return () => {
+            document.removeEventListener(
+                "visibilitychange",
+                refreshOnVisible
+            );
+
+            window.removeEventListener(
+                "focus",
+                refreshOnVisible
+            );
+        };
+    }, [
+        token,
+        customerId,
+        refreshCategory,
+        refreshDiscovery,
+        refreshPromotion,
+        refreshBooked,
+        refetchRecommendation,
+    ]);
+
+    // Cập nhật định kỳ khi người dùng đang xem trang.
+    useEffect(() => {
+        let timer = null;
+
+        const stopRefresh = () => {
+            if (timer !== null) {
+                clearInterval(timer);
+                timer = null;
+            }
+        };
+
+        const startRefresh = () => {
+            stopRefresh();
+
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+
+            timer = setInterval(() => {
+                refreshDiscovery(true);
+                refreshPromotion(true);
+            }, HOME_REFRESH_MS);
+        };
+
+        startRefresh();
+
+        document.addEventListener(
+            "visibilitychange",
+            startRefresh
+        );
+
+        return () => {
+            stopRefresh();
+
+            document.removeEventListener(
+                "visibilitychange",
+                startRefresh
+            );
+        };
+    }, [
+        refreshDiscovery,
+        refreshPromotion,
+    ]);
 
     // API Home trả về object chứa services và providers.
     const discoveryServices = discovery.data?.services ?? [];

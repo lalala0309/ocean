@@ -19,8 +19,8 @@ import {
 import {
     useCallback,
     useEffect,
-    useMemo,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
@@ -1474,13 +1474,41 @@ export default function Topbar() {
             });
         }
 
-        if (referenceType === "BOOKING" && validBookingId) {
-            const focusSection = String(notification.focusSection || "").toUpperCase();
+        // Ưu tiên mở phản hồi đánh giá trước điều hướng đơn thông thường.
+        if (type === "REVIEW_REPLIED" && validBookingId) {
             navigate(`/user/booking-detail/${bookingId}`, {
-                state: ["ARRIVAL_CONFIRMATION", "COMPLETION_CONFIRMATION"].includes(focusSection)
-                    ? { focusSection, fromNotification: true, notificationType: type }
+                state: {
+                    focusSection: "REVIEW",
+                    focusNotificationId:
+                        notification.notificationId ?? null,
+                    fromNotification: true,
+                    notificationType: type,
+                },
+            });
+
+            return;
+        }
+
+        // Điều hướng đến chi tiết đơn dịch vụ.
+        if (referenceType === "BOOKING" && validBookingId) {
+            const focusSection = String(
+                notification.focusSection || ""
+            ).toUpperCase();
+
+            navigate(`/user/booking-detail/${bookingId}`, {
+                state: [
+                    "ARRIVAL_CONFIRMATION",
+                    "COMPLETION_CONFIRMATION",
+                ].includes(focusSection)
+                    ? {
+                        focusSection,
+                        fromNotification: true,
+                        notificationType: type,
+                    }
                     : undefined,
             });
+
+            return;
         }
     };
 

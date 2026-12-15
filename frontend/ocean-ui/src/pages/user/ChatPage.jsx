@@ -20,14 +20,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import {
-    formatApiShortDate,
-    formatApiTime,
-    formatBusinessDayLabel,
-    isBusinessToday,
-    isSameBusinessDay,
-    parseApiTimestamp,
-} from "../../utils/dateTime";
 import { createChatClient } from "../../websocket/chatSocket";
 
 import { createPortal } from "react-dom";
@@ -59,6 +51,7 @@ export default function ChatPage() {
     const bottomRef = useRef(null);
     const [presenceMap, setPresenceMap] = useState({});
     const targetPresence = presenceMap[selectedRoom?.targetUserId];
+
     // Cập nhật thời gian hiển thị trạng thái hoạt động.
     const [presenceNow, setPresenceNow] = useState(Date.now);
 
@@ -385,8 +378,8 @@ export default function ChatPage() {
     function roomUpdate(list, event) {
         return list.map(item => {
             if (!sameChatId(item.roomId, event.roomId)) return item;
-            const previousAt = parseApiTimestamp(item.lastMessageAt || "");
-            const eventAt = parseApiTimestamp(event.lastMessageAt || "");
+            const previousAt = Date.parse(item.lastMessageAt || "");
+            const eventAt = Date.parse(event.lastMessageAt || "");
             if (Number.isFinite(previousAt) && Number.isFinite(eventAt) && eventAt < previousAt) return item;
             // Room-update DTO chưa có messageId; tránh tăng lại cùng preview.
             // Đồng bộ lại số unread từ server sau reconnect.
@@ -399,7 +392,7 @@ export default function ChatPage() {
                 unreadCount: own ? 0 :
                     (item.unreadCount || 0) + (samePreview ? 0 : 1),
             };
-        }).sort((a, b) => (parseApiTimestamp(b.lastMessageAt) || 0) - (parseApiTimestamp(a.lastMessageAt) || 0));
+        }).sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
     }
 
     useEffect(() => {
@@ -533,7 +526,7 @@ export default function ChatPage() {
             for (const event of request.presenceEvents || []) {
                 if (data.some(room => sameChatId(room.targetUserId, event.userId))) {
                     const current = initialPresence[event.userId];
-                    if (!current?.lastActiveAt || !event.lastActiveAt || parseApiTimestamp(event.lastActiveAt) >= parseApiTimestamp(current.lastActiveAt))
+                    if (!current?.lastActiveAt || !event.lastActiveAt || Date.parse(event.lastActiveAt) >= Date.parse(current.lastActiveAt))
                         initialPresence[event.userId] = { status: event.status, lastActiveAt: event.lastActiveAt };
                 }
             }
@@ -828,7 +821,7 @@ export default function ChatPage() {
             if (sameChatId(a.roomId, openedRoomId)) return -1;
             if (sameChatId(b.roomId, openedRoomId)) return 1;
 
-            return (parseApiTimestamp(b.lastMessageAt) || 0) - (parseApiTimestamp(a.lastMessageAt) || 0);
+            return new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0);
         });
     const filteredRooms = visibleRooms.filter((room) => {
         const name =
@@ -883,24 +876,46 @@ export default function ChatPage() {
         }
     };
 
-    // So sánh ngày nghiệp vụ thay vì ngày trên thiết bị.
-    const isSameDay = (a, b) => isSameBusinessDay(a, b);
+    const isSameDay = (a, b) => {
+        const dateA = new Date(a);
+        const dateB = new Date(b);
 
-    // Hiển thị mốc giờ và nhãn ngày của nhóm tin nhắn.
+        return (
+            dateA.getFullYear() === dateB.getFullYear() &&
+            dateA.getMonth() === dateB.getMonth() &&
+            dateA.getDate() === dateB.getDate()
+        );
+    };
+
     const formatTimeSection = (dateValue) => {
-        if (!Number.isFinite(parseApiTimestamp(dateValue))) {
-            return "—";
+        const date = new Date(dateValue);
+        const now = new Date();
+
+        const time = date.toLocaleTimeString("vi-VN", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+
+        if (isSameDay(date, now)) {
+            return `${time} Hôm nay`;
         }
 
-        return `${formatApiTime(dateValue)} ${formatBusinessDayLabel(dateValue)}`;
+        const yesterday = new Date();
+        yesterday.setDate(now.getDate() - 1);
+
+        if (isSameDay(date, yesterday)) {
+            return `${time} Hôm qua`;
+        }
+
+        return `${time} ${date.toLocaleDateString("vi-VN")}`;
     };
 
     const shouldShowTimeSection = (currentMsg, previousMsg) => {
         if (!currentMsg?.createdAt) return false;
         if (!previousMsg?.createdAt) return true;
 
-        const currentTime = parseApiTimestamp(currentMsg.createdAt);
-        const previousTime = parseApiTimestamp(previousMsg.createdAt);
+        const currentTime = new Date(currentMsg.createdAt);
+        const previousTime = new Date(previousMsg.createdAt);
 
         const isNewDay = !isSameDay(currentTime, previousTime);
         const diffMinutes = (currentTime - previousTime) / 1000 / 60;
@@ -918,7 +933,7 @@ export default function ChatPage() {
         if (msg.senderId !== next.senderId) return true;
 
         const diff =
-            (parseApiTimestamp(next.createdAt) - parseApiTimestamp(msg.createdAt)) /
+            (new Date(next.createdAt) - new Date(msg.createdAt)) /
             1000 /
             60;
 
@@ -931,9 +946,11 @@ export default function ChatPage() {
         return false;
     };
 
-    // Hiển thị giờ gửi tin nhắn theo múi giờ Việt Nam.
     const formatMessageTime = (dateValue) => {
-        return dateValue ? formatApiTime(dateValue) : "";
+        return new Date(dateValue).toLocaleTimeString("vi-VN", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
     };
 
 
@@ -1018,13 +1035,23 @@ export default function ChatPage() {
         }
     };
 
-    // Hiển thị giờ hội thoại theo ngày nghiệp vụ Việt Nam.
     const formatRoomTime = (dateValue) => {
         if (!dateValue) return "";
 
-        return isBusinessToday(dateValue)
-            ? formatApiTime(dateValue)
-            : formatApiShortDate(dateValue);
+        const date = new Date(dateValue);
+        const now = new Date();
+
+        if (isSameDay(date, now)) {
+            return date.toLocaleTimeString("vi-VN", {
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+        }
+
+        return date.toLocaleDateString("vi-VN", {
+            day: "2-digit",
+            month: "2-digit",
+        });
     };
 
     const getRoomPreview = (room) => {
@@ -1052,31 +1079,37 @@ export default function ChatPage() {
         });
     };
 
+    // Định dạng thời điểm hoạt động gần nhất.
     const formatLastActive = (time) => {
-        if (!time) return "Đang ngoại tuyến";
-
-        const timestamp = parseApiTimestamp(time);
-
-        if (!Number.isFinite(timestamp)) {
-            return "Đang ngoại tuyến";
+        if (!time) {
+            return "";
         }
 
-        const diff = Math.max(0, Math.floor(
-            (presenceNow - timestamp) / 1000
-        ));
+        const lastActiveTime = new Date(time).getTime();
 
-        if (diff < 60)
+        if (!Number.isFinite(lastActiveTime)) {
+            return "";
+        }
+
+        const diff = Math.max(
+            0,
+            Math.floor((presenceNow - lastActiveTime) / 1000)
+        );
+
+        if (diff < 60) {
             return "Vừa hoạt động";
+        }
 
-        if (diff < 3600)
+        if (diff < 3600) {
             return `Hoạt động ${Math.floor(diff / 60)} phút trước`;
+        }
 
-        if (diff < 86400)
+        if (diff < 86400) {
             return `Hoạt động ${Math.floor(diff / 3600)} giờ trước`;
+        }
 
         return `Hoạt động ${Math.floor(diff / 86400)} ngày trước`;
     };
-
 
     // Nội dung trạng thái của đối tác trò chuyện.
     const isTargetOnline = targetPresence?.status === "ONLINE";
@@ -1171,9 +1204,7 @@ export default function ChatPage() {
         if (!room) return "Đoạn chat";
 
         if (room.roomType === "BOOKING_STAFF_CUSTOMER") {
-            return String(
-                room.bookingCode || room.roomName || `#${room.bookingId}`
-            ).replace(/#SO(?=\d)/gi, "#");
+            return room.bookingCode || room.roomName || `#SO${room.bookingId}`;
         }
 
         return (
@@ -1579,7 +1610,7 @@ export default function ChatPage() {
                                         isMine &&
                                         isLastMessage &&
                                         lastReadByOtherAt &&
-                                        parseApiTimestamp(lastReadByOtherAt) >= parseApiTimestamp(msg.createdAt) &&
+                                        new Date(lastReadByOtherAt) >= new Date(msg.createdAt) &&
                                         !isRevoked;
                                     const isLastInSection =
                                         nextMsg && shouldShowTimeSection(nextMsg, msg);

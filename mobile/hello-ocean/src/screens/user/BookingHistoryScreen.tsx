@@ -1,9 +1,9 @@
 import {
-    businessTimestamp,
-    paymentTimestamp,
     bookingDate,
-    parseApiTimestamp,
+    businessTimestamp,
     DISPLAY_TIME_ZONE,
+    parseApiTimestamp,
+    paymentTimestamp,
 } from "../../utils/dateTime";
 
 import { useIsFocused } from "@react-navigation/native";
@@ -19,6 +19,7 @@ import {
     CreditCard,
     FileText,
     Layers3,
+    MessageCircle,
     RefreshCw,
     Search,
     SlidersHorizontal,
@@ -47,23 +48,23 @@ import {
     getPaymentByBookingId,
     loadBookingDetail,
 } from "../../api/BookingApi";
-import { getServiceById, getPackagesByService } from "../../api/ServiceApi";
-import { getPublicProviderProfile } from "../../api/ProviderApi";
-import {
-    getMyReviewByBookingId,
-    getReviewEligibility,
-} from "../../api/ReviewApi";
-import type { ReviewEligibility, ReviewResponse } from "../../api/ReviewApi";
 import {
     getMyComplaints,
     resolveComplaintAssetUrl,
 } from "../../api/ComplaintApi";
-import { useAuth } from "../../hooks/useAuth";
-import BookingReviewModal from "../../components/booking/BookingReviewModal";
+import { getPublicProviderProfile } from "../../api/ProviderApi";
+import type { ReviewEligibility, ReviewResponse } from "../../api/ReviewApi";
+import {
+    getMyReviewByBookingId,
+    getReviewEligibility,
+} from "../../api/ReviewApi";
+import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
 import { BookingReviewContent } from "../../components/booking/BookingReviewDetailModal";
+import BookingReviewModal from "../../components/booking/BookingReviewModal";
 import ComplaintModal from "../../components/complaint/ComplaintModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
 import UserScreenHeader from "../../components/user/header/UserScreenHeader";
+import { useAuth } from "../../hooks/useAuth";
 import UserLayout from "../../layouts/UserLayout";
 const C = {
     navy: "#2F416D",
@@ -82,11 +83,11 @@ const resolveImageUrl = (path?: string | null) => resolveComplaintAssetUrl(path)
 const timestamp = (v: unknown) => parseApiTimestamp(v);
 const formatDate = (v: unknown) => {
     const t = timestamp(v);
-    return Number.isFinite(t) ? new Date(t).toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+    return Number.isFinite(t) ? new Date(t).toLocaleDateString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
 };
 const formatTime = (v: unknown) => {
     const t = timestamp(v);
-    return Number.isFinite(t) ? new Date(t).toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE,  hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
+    return Number.isFinite(t) ? new Date(t).toLocaleTimeString("vi-VN", { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
 };
 const formatVND = (v: unknown) => v != null && Number.isFinite(Number(v)) ? `${Number(v).toLocaleString("vi-VN")}đ` : "—";
 const errorMessage = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
@@ -213,6 +214,20 @@ const reviewState = (r?: ReviewResult, now = Date.now()): ReviewResult["state"] 
     const remaining = getReviewRemainingMs(r?.eligibility, now);
     return r?.state === "unrated" && remaining !== null && remaining <= 0 ? "expired" : r?.state ?? "loading";
 };
+// Kiểm tra nội dung phản hồi theo cấu trúc dữ liệu của modal đánh giá.
+function hasReviewReply(value: unknown): boolean {
+    if (typeof value === 'string') {
+        return Boolean(value.trim());
+    }
+
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+
+    const reply = value as { content?: string; comment?: string };
+    return Boolean(String(reply.content ?? reply.comment ?? '').trim());
+}
+
 // Refund endpoint and fallback status match the current Web BookingHistory.
 type RefundResult = {
     state: "success" | "empty" | "error";
@@ -1158,6 +1173,21 @@ function BookingCard({ booking: b, review, refund, now, focused, reviewMode, sho
                 </View>
             </Pressable>
         </View>
+        {/* Chỉ hiển thị dấu hiệu phản hồi trong mục đánh giá. */}
+        {reviewMode &&
+            rState === "rated" &&
+            hasReviewReply(review?.data?.reply) && (
+                <View className="flex-row items-center gap-1.5 px-2.5 pb-2">
+                    <MessageCircle size={13} color={C.green} />
+
+                    <Text
+                        className="text-[11px] font-medium"
+                        style={{ color: C.green }}
+                    >
+                        Nhà cung cấp đã phản hồi
+                    </Text>
+                </View>
+            )}
         {/* Review tab has its own footer, exactly one review state at a time. */}
         {reviewMode ? rState === "rated" && review?.data ? <View className="border-t border-[#EDF0F4] bg-[#FAFBFD] p-3">
             <BookingReviewContent key={review.data.reviewId} data={review.data} providerName={b.providerName} compact />

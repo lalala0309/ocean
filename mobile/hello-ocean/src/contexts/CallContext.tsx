@@ -2,26 +2,28 @@ import {
     parseApiTimestamp,
 } from "../utils/dateTime";
 
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Vibration } from 'react-native';
+import type { Client } from '@stomp/stompjs';
 import {
     setAudioModeAsync,
     useAudioPlayer,
     useAudioPlayerStatus,
 } from 'expo-audio';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { AppState, Vibration } from 'react-native';
+import {
+    getBookingCallAccess,
+    loadBookingDetail,
+} from '../api/BookingApi';
+import { createCallSession, getCallSession, getMyActiveCall, type CallSession } from '../api/CallApi';
+import CallPanel from '../components/call/CallPanel';
 import WebRtcEngine, { type WebRtcEngineRef } from '../components/call/WebRtcEngine';
-import type { Client } from '@stomp/stompjs';
 import { useAuth } from '../hooks/useAuth';
-import { getBookingCallAccess } from '../api/BookingApi';
-import { createCallSession, getMyActiveCall, getCallSession, type CallSession } from '../api/CallApi';
 import {
     createCallSocket,
     getCallSocketSessionId,
     publishCall,
     type CallSignal,
 } from '../socket/CallSocket';
-import apiClient, { getAuthHeaders } from '../api/apiClient';
-import CallPanel from '../components/call/CallPanel';
 const TERMINAL = new Set(['REJECTED', 'MISSED', 'CANCELLED', 'ENDED', 'COMPLETED']);
 const statusOf = (call?: CallSession | null) => String(call?.status || '').toUpperCase();
 type CallContextValue = {
@@ -144,7 +146,7 @@ export function CallProvider({ children }: {
         try {
             // Đồng bộ với hàng đợi điều khiển audio session.
             audioRouteQueue.current = audioRouteQueue.current
-                .catch(() => {})
+                .catch(() => { })
                 .then(async () => {
                     if (!isStillRinging()) return;
 
@@ -227,7 +229,7 @@ export function CallProvider({ children }: {
 
     function releaseMedia() {
         stopSounds();
-        void engine.current?.run('reset', 0).catch(() => {});
+        void engine.current?.run('reset', 0).catch(() => { });
         engineReadyRef.current = false;
         offerStarted.current = false;
         connectionRef.current = 'IDLE';
@@ -241,8 +243,8 @@ export function CallProvider({ children }: {
         if (audioModeTouched.current) {
             audioModeTouched.current = false;
             // Serialize cleanup after any outstanding route request.
-            audioRouteQueue.current = audioRouteQueue.current.catch(() => {}).then(async () => {
-                await setAudioModeAsync({allowsRecording:false, shouldRouteThroughEarpiece:false});
+            audioRouteQueue.current = audioRouteQueue.current.catch(() => { }).then(async () => {
+                await setAudioModeAsync({ allowsRecording: false, shouldRouteThroughEarpiece: false });
             }).catch(e => console.warn('[Ocean AUDIO RESET]', e));
         }
         setConnection('IDLE');
@@ -288,29 +290,141 @@ export function CallProvider({ children }: {
             clearTimeout(toastTimer.current);
         toastTimer.current = setTimeout(() => setFinished(''), 2000);
     }
+
+    // Lấy thông tin đối phương dựa trên đơn dịch vụ và quyền gọi.
+    async function loadRemoteUser(
+        call: CallSession,
+        otherId: number,
+    ) {
+        const bookingId = Number(call.bookingId);
+
+        const [booking, access] = await Promise.all([
+            loadBookingDetail(bookingId),
+            getBookingCallAccess(bookingId),
+        ]);
+
+        if (
+            access.participant !== true ||
+            Number(access.bookingId) !== bookingId
+        ) {
+            return null;
+        }
+
+        // Đối phương là khách hàng.
+        if (
+            Number(booking.customerId) === otherId &&
+            Number(access.customerId) === otherId
+        ) {
+            return {
+                fullName: booking.customerName,
+                avatarUrl: null,
+            };
+        }
+
+        // Kiểm tra đúng tài khoản người thực hiện.
+        if (Number(access.executorId) !== otherId) {
+            return null;
+        }
+
+        // Đối phương là nhân viên.
+        if (
+            access.executorType === 'STAFF' &&
+            Number(booking.staffUserId) === otherId
+        ) {
+            return {
+                fullName: booking.staffName,
+                avatarUrl: booking.staffAvatar ?? null,
+            };
+        }
+
+        // Đối phương là nhà cung cấp cá nhân.
+        if (
+            access.executorType === 'PROVIDER' &&
+            String(booking.providerType).toUpperCase() === 'INDIVIDUAL'
+        ) {
+            return {
+                fullName:
+                    booking.ownerName ||
+                    booking.providerOwnerName ||
+                    booking.providerName,
+
+                avatarUrl:
+                    booking.ownerAvatar ||
+                    booking.providerOwnerAvatar ||
+                    booking.providerAvatar ||
+                    booking.providerAvatarUrl ||
+                    null,
+            };
+        }
+
+        return null;
+    }
+
+    // Cập nhật phiên gọi và thông tin đối phương.
     function update(call: CallSession) {
         const previousId = session.current?.callSessionId;
+
         session.current = call;
+
         setCurrent(call);
         setFinished('');
-        if (previousId === call.callSessionId)
+
+        // Không tải lại thông tin khi vẫn là cùng một cuộc gọi.
+        if (previousId === call.callSessionId) {
             return;
+        }
+
         setRemote(null);
-        const otherId = Number(call.callerId) === userId ? Number(call.receiverId) : Number(call.callerId);
+
+        const otherId =
+            Number(call.callerId) === userId
+                ? Number(call.receiverId)
+                : Number(call.callerId);
+
         const key = accountGeneration.current;
-        if (otherId > 0)
-            void (async () => {
-                try {
-                    const r = await apiClient.get(`/api/users/internal/${otherId}`, { headers: await getAuthHeaders() });
-                    if (accountGeneration.current === key && session.current?.callSessionId === call.callSessionId)
-                        setRemote(r.data);
+
+        if (!Number.isSafeInteger(otherId) || otherId <= 0) {
+            return;
+        }
+
+        // Kiểm tra phiên gọi trước khi cập nhật giao diện.
+        const isCurrentCall = () =>
+            accountGeneration.current === key &&
+            session.current?.callSessionId === call.callSessionId;
+
+        void (async () => {
+            try {
+                const remoteUser = await loadRemoteUser(
+                    call,
+                    otherId,
+                );
+
+                if (isCurrentCall() && remoteUser) {
+                    setRemote(remoteUser);
+
+                    console.log(
+                        '[CALL REMOTE USER]',
+                        {
+                            userId: otherId,
+                            fullName: remoteUser.fullName,
+                        },
+                    );
                 }
-                catch { /* keep fallback label */ }
-            })();
+            } catch (error) {
+                if (isCurrentCall()) {
+                    console.warn(
+                        '[CALL REMOTE USER ERROR]',
+                        error,
+                    );
+                }
+            }
+        })();
     }
+
     function sendSignal(id: number, signalType: CallSignal['signalType'], payload: any) {
         publishCall(socket.current, 'signal', { callSessionId: id, signalType, payload });
     }
+
     async function makeOffer(call: CallSession) {
         if (offerStarted.current || session.current?.callSessionId !== call.callSessionId || statusOf(session.current) !== 'ACCEPTED')
             return;
@@ -658,7 +772,7 @@ export function CallProvider({ children }: {
                 setConnection('PREPARING');
             }
             if (kind === 'end') {
-                void engine.current?.run('mute', call.callSessionId, true).catch(() => {});
+                void engine.current?.run('mute', call.callSessionId, true).catch(() => { });
                 setMuted(true);
             }
             // Giữ audio đến khi Backend xác nhận kết thúc.
@@ -693,10 +807,10 @@ export function CallProvider({ children }: {
         setSpeakerBusy(true);
         const generation = audioRouteGeneration.current;
         audioModeTouched.current = true;
-        audioRouteQueue.current = audioRouteQueue.current.catch(() => {}).then(async () => {
+        audioRouteQueue.current = audioRouteQueue.current.catch(() => { }).then(async () => {
             if (generation !== audioRouteGeneration.current || Number(session.current?.callSessionId) !== id) return;
             // Keep playAndRecord enabled: switching to playback-only interrupts microphone capture on iOS.
-            await setAudioModeAsync({allowsRecording:true, shouldRouteThroughEarpiece:!next, playsInSilentMode:true});
+            await setAudioModeAsync({ allowsRecording: true, shouldRouteThroughEarpiece: !next, playsInSilentMode: true });
             if (generation === audioRouteGeneration.current && Number(session.current?.callSessionId) === id) setSpeaker(next);
         }).catch(e => {
             if (generation === audioRouteGeneration.current && Number(session.current?.callSessionId) === id) setError('Không chuyển được loa: ' + String(e?.message || e));
@@ -742,55 +856,55 @@ export function CallProvider({ children }: {
             end={() => void action('end')}
             toggleMute={() => void toggleMute()}
         >
-        {current && <WebRtcEngine
-            key={current.callSessionId}
-            ref={engine}
-            callId={Number(current.callSessionId)}
-            incoming={statusOf(current) === 'RINGING' && Number(current.receiverId) === userId}
-            acceptEnabled={connected && !busy && (!current.ringExpiresAt || parseApiTimestamp(current.ringExpiresAt) > Date.now())}
-            onAccept={async id => {
-                if (Number(session.current?.callSessionId) !== id || !getCallSocketSessionId(socket.current)) return false;
-                return action('accept');
-            }}
-            onMicPrompt={(id, visible) => {
-                if (Number(session.current?.callSessionId) === id) setMicPrompt(visible);
-            }}
-            onEnd={id => {
-                if (Number(session.current?.callSessionId) === id && statusOf(session.current) === 'ACCEPTED') void action('end');
-            }}
-            onReady={ready => {
-                if (Number(session.current?.callSessionId) !== Number(current.callSessionId)) return;
-                engineReadyRef.current = ready;
-                console.log('[Ocean RTC] WebView ready:', ready);
-            }}
-            onSignal={signal => {
-                if (Number(session.current?.callSessionId) !== Number(signal.callSessionId) || statusOf(session.current) !== 'ACCEPTED') return;
-                console.log('[Ocean RTC OUTGOING]', signal.signalType, signal.callSessionId);
-                try { sendSignal(signal.callSessionId, signal.signalType, signal.payload); }
-                catch (e: any) { setError(e.message); }
-            }}
-            onConnection={(id, state) => {
-                if (Number(session.current?.callSessionId) !== Number(id)) return;
-                connectionRef.current = state;
-                setConnection(state);
-                if (state === 'CONNECTED') {
-                    setError('');
-                    setMicPrompt(false);
-                    if (!speakerInitialized.current) {
-                        speakerInitialized.current = true;
-                        applySpeaker(false, Number(id));
+            {current && <WebRtcEngine
+                key={current.callSessionId}
+                ref={engine}
+                callId={Number(current.callSessionId)}
+                incoming={statusOf(current) === 'RINGING' && Number(current.receiverId) === userId}
+                acceptEnabled={connected && !busy && (!current.ringExpiresAt || parseApiTimestamp(current.ringExpiresAt) > Date.now())}
+                onAccept={async id => {
+                    if (Number(session.current?.callSessionId) !== id || !getCallSocketSessionId(socket.current)) return false;
+                    return action('accept');
+                }}
+                onMicPrompt={(id, visible) => {
+                    if (Number(session.current?.callSessionId) === id) setMicPrompt(visible);
+                }}
+                onEnd={id => {
+                    if (Number(session.current?.callSessionId) === id && statusOf(session.current) === 'ACCEPTED') void action('end');
+                }}
+                onReady={ready => {
+                    if (Number(session.current?.callSessionId) !== Number(current.callSessionId)) return;
+                    engineReadyRef.current = ready;
+                    console.log('[Ocean RTC] WebView ready:', ready);
+                }}
+                onSignal={signal => {
+                    if (Number(session.current?.callSessionId) !== Number(signal.callSessionId) || statusOf(session.current) !== 'ACCEPTED') return;
+                    console.log('[Ocean RTC OUTGOING]', signal.signalType, signal.callSessionId);
+                    try { sendSignal(signal.callSessionId, signal.signalType, signal.payload); }
+                    catch (e: any) { setError(e.message); }
+                }}
+                onConnection={(id, state) => {
+                    if (Number(session.current?.callSessionId) !== Number(id)) return;
+                    connectionRef.current = state;
+                    setConnection(state);
+                    if (state === 'CONNECTED') {
+                        setError('');
+                        setMicPrompt(false);
+                        if (!speakerInitialized.current) {
+                            speakerInitialized.current = true;
+                            applySpeaker(false, Number(id));
+                        }
                     }
-                }
-                if (state === 'FAILED' || state === 'DISCONNECTED') setError('Kết nối âm thanh bị gián đoạn.');
-                console.log('[Ocean RTC CONNECTION]', id, state);
-            }}
-            onError={(id, message) => {
-                if (!id || Number(session.current?.callSessionId) === Number(id)) {
-                    console.warn('[Ocean RTC]', message);
-                    setError(message);
-                }
-            }}
-        />}
+                    if (state === 'FAILED' || state === 'DISCONNECTED') setError('Kết nối âm thanh bị gián đoạn.');
+                    console.log('[Ocean RTC CONNECTION]', id, state);
+                }}
+                onError={(id, message) => {
+                    if (!id || Number(session.current?.callSessionId) === Number(id)) {
+                        console.warn('[Ocean RTC]', message);
+                        setError(message);
+                    }
+                }}
+            />}
         </CallPanel>
     </Context.Provider>;
 }

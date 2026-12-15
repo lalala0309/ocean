@@ -8,6 +8,8 @@ import {
 
 import {
     ActivityIndicator,
+    Animated,
+    Easing,
     Pressable,
     Text,
     View,
@@ -23,6 +25,16 @@ import {
     MapPin,
     RefreshCw,
 } from "lucide-react-native";
+
+import Svg, {
+    Defs,
+    Line,
+    LinearGradient,
+    Path,
+    Rect,
+    Stop,
+    Circle as SvgCircle,
+} from "react-native-svg";
 
 import {
     getProviderDashboardLocation,
@@ -106,6 +118,10 @@ export default function ProviderLocationCard({
 
     const isOrganization =
         location?.providerType === "ORGANIZATION";
+
+    // Bán kính vòng radar tính bằng pixel (tự cập nhật theo mức zoom bản đồ).
+    const [radiusPx, setRadiusPx] =
+        useState(120);
 
     // Chỉ lấy tọa độ hợp lệ (số thật).
     const coordinate = useMemo(() => {
@@ -313,56 +329,203 @@ export default function ProviderLocationCard({
     // =================================================
 
     return (
-        <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
-            <View style={{ height: 260 }}>
-                <MapView
-                    ref={mapRef}
-                    style={{ flex: 1 }}
-                    initialRegion={{
-                        ...coordinate,
-                        latitudeDelta: 0.012,
-                        longitudeDelta: 0.012,
-                    }}
-                    // Tránh kéo bản đồ khi đang cuộn trang chủ.
-                    scrollEnabled={false}
-                    rotateEnabled={false}
-                    pitchEnabled={false}
-                    showsUserLocation={false}
-                    showsMyLocationButton={false}
-                    toolbarEnabled={false}
+        <View
+            className="overflow-hidden rounded-3xl border border-[#C8D9E6] bg-white"
+            style={{
+                height: 320,
+                shadowColor: "#2F416D",
+                shadowOpacity: 0.12,
+                shadowRadius: 10,
+                shadowOffset: { width: 0, height: 4 },
+                elevation: 3,
+            }}
+        >
+            <MapView
+                ref={mapRef}
+                style={{ flex: 1 }}
+                initialRegion={{
+                    ...coordinate,
+                    latitudeDelta: 0.012,
+                    longitudeDelta: 0.012,
+                }}
+                // Tránh kéo bản đồ khi đang cuộn trang chủ.
+                scrollEnabled={false}
+                rotateEnabled={false}
+                pitchEnabled={false}
+                showsUserLocation={false}
+                showsMyLocationButton={false}
+                toolbarEnabled={false}
+                onRegionChangeComplete={(region) => {
+                    const meters = region.latitudeDelta * 111320;
+                    if (meters > 0) {
+                        setRadiusPx(
+                            Math.max(
+                                40,
+                                Math.min(
+                                    150,
+                                    (RADIUS_METERS / meters) * 320,
+                                ),
+                            ),
+                        );
+                    }
+                }}
+            >
+                <Circle
+                    center={coordinate}
+                    radius={RADIUS_METERS}
+                    strokeColor="rgba(30,64,175,0.9)"
+                    fillColor="rgba(59,130,246,0.12)"
+                    strokeWidth={2}
+                />
+
+                {/* Điểm đánh dấu: chấm xanh navy có viền trắng và vòng tỏa */}
+                <Marker
+                    coordinate={coordinate}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                    tracksViewChanges={false}
+                    title={location?.shopName || "Nhà cung cấp"}
+                    description={
+                        isOrganization
+                            ? "Vị trí cửa hàng"
+                            : "Vị trí đăng nhập gần nhất"
+                    }
                 >
-                    <Circle
-                        center={coordinate}
-                        radius={RADIUS_METERS}
-                        strokeColor="rgba(47,65,109,0.45)"
-                        fillColor="rgba(47,65,109,0.10)"
-                        strokeWidth={1}
-                    />
+                    <View
+                        style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 22,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: "rgba(37,99,235,0.22)",
+                        }}
+                    >
+                        <View
+                            style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: 10,
+                                backgroundColor: "#2563EB",
+                                borderWidth: 3,
+                                borderColor: "#FFFFFF",
+                            }}
+                        />
+                    </View>
+                </Marker>
+            </MapView>
 
-                    <Marker
-                        coordinate={coordinate}
-                        title={location?.shopName || "Nhà cung cấp"}
-                        description={
-                            isOrganization
-                                ? "Vị trí cửa hàng"
-                                : "Vị trí đăng nhập gần nhất"
-                        }
-                        pinColor={COLORS.primary}
-                    />
-                </MapView>
+            <RadarSweep radius={radiusPx} />
 
-                {/* NÚT ĐỊNH TÂM + TẢI LẠI */}
+            {/* Lớp phủ tối nhẹ giúp chữ dễ đọc (giống web) */}
+            <Svg
+                width="100%"
+                height={110}
+                pointerEvents="none"
+                style={{ position: "absolute", top: 0, left: 0, right: 0 }}
+            >
+                <Defs>
+                    <LinearGradient id="locTop" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor="#13234A" stopOpacity="0.65" />
+                        <Stop offset="1" stopColor="#13234A" stopOpacity="0" />
+                    </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="100%" fill="url(#locTop)" />
+            </Svg>
+
+            <Svg
+                width="100%"
+                height={130}
+                pointerEvents="none"
+                style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}
+            >
+                <Defs>
+                    <LinearGradient id="locBottom" x1="0" y1="1" x2="0" y2="0">
+                        <Stop offset="0" stopColor="#13234A" stopOpacity="0.78" />
+                        <Stop offset="1" stopColor="#13234A" stopOpacity="0" />
+                    </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="100%" fill="url(#locBottom)" />
+            </Svg>
+
+            {/* TIÊU ĐỀ NỔI */}
+            <View
+                pointerEvents="none"
+                className="absolute left-4 right-4 top-4 flex-row items-center justify-between"
+            >
+                <View className="flex-row items-center">
+                    <View
+                        className="mr-2 h-4 w-4 items-center justify-center rounded-full"
+                        style={{ backgroundColor: "rgba(110,231,183,0.35)" }}
+                    >
+                        <View className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                    </View>
+
+                    <Text className="text-[13px] font-bold text-white">
+                        Vị trí nhà cung cấp
+                    </Text>
+                </View>
+
                 <View
-                    className="absolute right-3 top-3 gap-2"
-                    pointerEvents="box-none"
+                    className="rounded-full px-3 py-1.5"
+                    style={{
+                        backgroundColor: "rgba(255,255,255,0.18)",
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.28)",
+                    }}
                 >
+                    <Text className="text-[10px] font-bold text-white">
+                        Đang hoạt động
+                    </Text>
+                </View>
+            </View>
+
+            {/* THÔNG TIN + NÚT Ở GÓC DƯỚI */}
+            <View
+                className="absolute bottom-4 left-4 right-4 flex-row items-end justify-between"
+                pointerEvents="box-none"
+            >
+                <View
+                    className="mr-3 flex-1"
+                    pointerEvents="none"
+                >
+                    <Text
+                        className="text-[15px] font-bold text-white"
+                        numberOfLines={1}
+                    >
+                        {location?.shopName || "Nhà cung cấp Ocean"}
+                    </Text>
+
+                    <View className="mt-1 flex-row items-center">
+                        <MapPin
+                            size={12}
+                            color="rgba(255,255,255,0.8)"
+                        />
+
+                        <Text
+                            className="ml-1 text-[11px] font-medium"
+                            style={{ color: "rgba(255,255,255,0.8)" }}
+                            numberOfLines={1}
+                        >
+                            {isOrganization
+                                ? "Vị trí cửa hàng"
+                                : "Vị trí đăng nhập gần nhất"}
+                        </Text>
+                    </View>
+                </View>
+
+                <View className="flex-row items-center gap-2">
                     <Pressable
                         onPress={handleRecenter}
                         accessibilityLabel="Định tâm bản đồ"
-                        className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
+                        className="h-11 w-11 items-center justify-center rounded-2xl active:opacity-80"
+                        style={{
+                            backgroundColor: "rgba(255,255,255,0.95)",
+                            borderWidth: 1,
+                            borderColor: "rgba(255,255,255,0.4)",
+                        }}
                     >
                         <LocateFixed
-                            size={18}
+                            size={19}
                             color={COLORS.primary}
                         />
                     </Pressable>
@@ -371,8 +534,13 @@ export default function ProviderLocationCard({
                         onPress={() => void handleReloadLocation()}
                         disabled={updating}
                         accessibilityLabel="Tải lại vị trí"
-                        className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
-                        style={{ opacity: updating ? 0.6 : 1 }}
+                        className="h-11 w-11 items-center justify-center rounded-2xl active:opacity-80"
+                        style={{
+                            backgroundColor: "rgba(255,255,255,0.95)",
+                            borderWidth: 1,
+                            borderColor: "rgba(255,255,255,0.4)",
+                            opacity: updating ? 0.6 : 1,
+                        }}
                     >
                         {updating ? (
                             <ActivityIndicator
@@ -381,7 +549,7 @@ export default function ProviderLocationCard({
                             />
                         ) : (
                             <RefreshCw
-                                size={18}
+                                size={19}
                                 color={COLORS.primary}
                             />
                         )}
@@ -389,34 +557,147 @@ export default function ProviderLocationCard({
                 </View>
             </View>
 
-            {/* THÔNG TIN DƯỚI BẢN ĐỒ */}
-            <View className="flex-row items-center px-4 py-3">
-                <View className="mr-2 h-2.5 w-2.5 rounded-full bg-emerald-500" />
-
-                <View className="flex-1">
-                    <Text
-                        className="text-[13px] font-bold text-[#2F416D]"
-                        numberOfLines={1}
-                    >
-                        {location?.shopName || "Nhà cung cấp Ocean"}
-                    </Text>
-
-                    <Text className="mt-0.5 text-[11px] text-[#587C8D]">
-                        {isOrganization
-                            ? "Vị trí cửa hàng"
-                            : "Vị trí đăng nhập gần nhất"}
-                        {" · "}
-                        {coordinate.latitude.toFixed(5)},{" "}
-                        {coordinate.longitude.toFixed(5)}
+            {!!error && (
+                <View
+                    className="absolute left-4 right-4 rounded-xl px-3 py-2"
+                    style={{
+                        bottom: 76,
+                        backgroundColor: "rgba(239,68,68,0.92)",
+                    }}
+                >
+                    <Text className="text-center text-[11px] font-semibold text-white">
+                        {error}
                     </Text>
                 </View>
-            </View>
-
-            {!!error && (
-                <Text className="px-4 pb-3 text-[11px] font-semibold text-red-600">
-                    {error}
-                </Text>
             )}
+        </View>
+    );
+}
+
+// =====================================================
+// RADAR QUAY (giống web)
+// =====================================================
+
+const polar = (r: number, deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+
+    return {
+        x: r + r * Math.sin(rad),
+        y: r - r * Math.cos(rad),
+    };
+};
+
+const sector = (r: number, from: number, to: number) => {
+    const a = polar(r, from);
+    const b = polar(r, to);
+
+    return `M ${r} ${r} L ${a.x} ${a.y} A ${r} ${r} 0 0 1 ${b.x} ${b.y} Z`;
+};
+
+// 6 lát mỏng, càng xa đường quét càng nhạt → tạo cảm giác mờ dần.
+const SWEEP_SLICES = [0, 1, 2, 3, 4, 5].map((i) => ({
+    from: -(i + 1) * 10,
+    to: -i * 10,
+    opacity: 0.34 - i * 0.055,
+}));
+
+function RadarSweep({ radius }: { radius: number }) {
+    const spin = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.timing(spin, {
+                toValue: 1,
+                duration: 4000,
+                easing: Easing.linear,
+                useNativeDriver: true,
+            }),
+        );
+
+        loop.start();
+
+        return () => loop.stop();
+    }, [spin]);
+
+    const rotate = spin.interpolate({
+        inputRange: [0, 1],
+        outputRange: ["0deg", "360deg"],
+    });
+
+    const size = radius * 2;
+
+    return (
+        <View
+            pointerEvents="none"
+            style={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                width: size,
+                height: size,
+                marginLeft: -radius,
+                marginTop: -radius,
+            }}
+        >
+            {/* Vòng nhỏ bên trong + đường chữ thập (đứng yên) */}
+            <Svg
+                width={size}
+                height={size}
+                style={{ position: "absolute" }}
+            >
+                <SvgCircle
+                    cx={radius}
+                    cy={radius}
+                    r={radius / 2}
+                    stroke="rgba(59,130,246,0.45)"
+                    strokeWidth={1.5}
+                    fill="none"
+                />
+                <Line
+                    x1={0}
+                    y1={radius}
+                    x2={size}
+                    y2={radius}
+                    stroke="rgba(59,130,246,0.25)"
+                    strokeWidth={1}
+                />
+                <Line
+                    x1={radius}
+                    y1={0}
+                    x2={radius}
+                    y2={size}
+                    stroke="rgba(59,130,246,0.25)"
+                    strokeWidth={1}
+                />
+            </Svg>
+
+            {/* Cánh quạt quét (quay) */}
+            <Animated.View
+                style={{
+                    width: size,
+                    height: size,
+                    transform: [{ rotate }],
+                }}
+            >
+                <Svg width={size} height={size}>
+                    {SWEEP_SLICES.map((s) => (
+                        <Path
+                            key={s.from}
+                            d={sector(radius, s.from, s.to)}
+                            fill="#3B82F6"
+                            fillOpacity={s.opacity}
+                        />
+                    ))}
+                    <Line
+                        x1={radius}
+                        y1={radius}
+                        x2={radius}
+                        y2={0}
+                        stroke="#2563EB"
+                        strokeWidth={2}
+                    />
+                </Svg>
+            </Animated.View>
         </View>
     );
 }

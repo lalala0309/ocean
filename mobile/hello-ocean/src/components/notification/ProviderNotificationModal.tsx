@@ -28,11 +28,11 @@ import {
 
 import { API_BASE_URL } from "../../api/apiClient";
 import { USER_ROLES } from "../../constants/roles";
-import { useAuth } from "../../hooks/useAuth";
 import {
     useProviderNotifications,
     type NotiNavigation,
 } from "../../contexts/ProviderNotificationContext";
+import { useAuth } from "../../hooks/useAuth";
 import {
     formatNotiTime,
     getNotiCategory,
@@ -103,9 +103,8 @@ function NotiItem({ item, onPress }: { item: any; onPress: (item: any) => void }
     return (
         <Pressable
             onPress={() => onPress(item)}
-            className={`border-b border-[#E5EAF0] px-4 py-3 active:opacity-80 ${
-                unread ? "bg-[#E5F0FF]" : "bg-white"
-            }`}
+            className={`border-b border-[#E5EAF0] px-4 py-3 active:opacity-80 ${unread ? "bg-[#E5F0FF]" : "bg-white"
+                }`}
         >
             <View className="flex-row items-start gap-3">
                 <NotiImage item={item} />
@@ -113,7 +112,7 @@ function NotiItem({ item, onPress }: { item: any; onPress: (item: any) => void }
                 <View className="flex-1">
                     <View className="mb-1 flex-row items-center justify-between">
                         <Text numberOfLines={1} className="text-[10px] font-bold text-[#587C8D]">
-                            {item.bookingCode ? `Đơn #${item.bookingCode}` : "Thông báo"}
+                            {item.bookingCode ? `Đơn #${String(item.bookingCode).replace(/^#?(?:SO)?/i, "")}` : "Thông báo"}
                         </Text>
 
                         {unread && <View className="h-2 w-2 rounded-full bg-red-500" />}
@@ -121,9 +120,8 @@ function NotiItem({ item, onPress }: { item: any; onPress: (item: any) => void }
 
                     <View className="flex-row items-start">
                         <Text
-                            className={`flex-1 text-[13px] leading-[19px] text-[#2F416D] ${
-                                unread ? "font-semibold" : "font-normal"
-                            }`}
+                            className={`flex-1 text-[13px] leading-[19px] text-[#2F416D] ${unread ? "font-semibold" : "font-normal"
+                                }`}
                         >
                             {item.title}
                         </Text>
@@ -138,7 +136,7 @@ function NotiItem({ item, onPress }: { item: any; onPress: (item: any) => void }
 
                     {!!item.content && (
                         <Text numberOfLines={2} className="mt-1 text-[11px] leading-[17px] text-[#7890A3]">
-                            {item.content}
+                            {String(item.content).replace(/#SO(?=\d)/gi, "#")}
                         </Text>
                     )}
 
@@ -268,9 +266,8 @@ export default function ProviderNotificationModal({ visible, onClose, navigation
                             <Pressable
                                 onPress={handleMarkAll}
                                 disabled={updating || unreadCount === 0}
-                                className={`flex-row items-center gap-1 ${
-                                    updating || unreadCount === 0 ? "opacity-40" : ""
-                                }`}
+                                className={`flex-row items-center gap-1 ${updating || unreadCount === 0 ? "opacity-40" : ""
+                                    }`}
                             >
                                 {updating ? (
                                     <ActivityIndicator size="small" color="#587C8D" />
@@ -291,14 +288,12 @@ export default function ProviderNotificationModal({ visible, onClose, navigation
                                     <Pressable
                                         key={tab.key}
                                         onPress={() => setFilter(tab.key)}
-                                        className={`mr-1.5 flex-row items-center gap-1 rounded-full border px-3 py-1 ${
-                                            active ? "border-[#2F416D] bg-[#2F416D]" : "border-[#E5EAF0] bg-white"
-                                        }`}
+                                        className={`mr-1.5 flex-row items-center gap-1 rounded-full border px-3 py-1 ${active ? "border-[#2F416D] bg-[#2F416D]" : "border-[#E5EAF0] bg-white"
+                                            }`}
                                     >
                                         <Text
-                                            className={`text-[11px] font-semibold ${
-                                                active ? "text-white" : "text-[#587C8D]"
-                                            }`}
+                                            className={`text-[11px] font-semibold ${active ? "text-white" : "text-[#587C8D]"
+                                                }`}
                                         >
                                             {tab.label}
                                         </Text>
@@ -308,9 +303,8 @@ export default function ProviderNotificationModal({ visible, onClose, navigation
                                                 className={`rounded-full px-1.5 ${active ? "bg-white" : "bg-red-500"}`}
                                             >
                                                 <Text
-                                                    className={`text-[9px] font-bold ${
-                                                        active ? "text-[#2F416D]" : "text-white"
-                                                    }`}
+                                                    className={`text-[9px] font-bold ${active ? "text-[#2F416D]" : "text-white"
+                                                        }`}
                                                 >
                                                     {count > 99 ? "99+" : count}
                                                 </Text>

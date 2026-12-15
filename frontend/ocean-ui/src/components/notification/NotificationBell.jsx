@@ -189,7 +189,7 @@ function NotificationItem({ notification, onClick }) {
     const packageName = notification?.packageName;
 
     const referenceLabel = notification?.bookingCode
-        ? `Đơn #${notification.bookingCode}`
+        ? `Đơn #${String(notification.bookingCode).replace(/^#?(?:SO)?/i, "")}`
         : "Thông báo";
 
     return (
@@ -260,7 +260,7 @@ function NotificationItem({ notification, onClick }) {
 
                     {notification?.content && (
                         <p className="mt-1 line-clamp-2 text-[11px] leading-[17px] text-[#7890A3]">
-                            {notification.content}
+                            {String(notification.content).replace(/#SO(?=\d)/gi, "#")}
                         </p>
                     )}
 

@@ -54,12 +54,13 @@ export type NotificationQuery = {
 };
 
 export const NOTIFICATION_CATEGORY = {
-    BOOKING: 'BOOKING',
-    PAYMENT_REFUND: 'PAYMENT_REFUND',
-    WALLET: 'WALLET',
-    COMPLAINT: 'COMPLAINT',
-    CHAT: 'CHAT',
-    SYSTEM: 'SYSTEM'
+    BOOKING: "BOOKING",
+    PAYMENT_REFUND: "PAYMENT_REFUND",
+    WALLET: "WALLET",
+    COMPLAINT: "COMPLAINT",
+    CHAT: "CHAT",
+    REVIEW: "REVIEW",
+    SYSTEM: "SYSTEM",
 } as const;
 
 export const PAYMENT_NOTIFICATION_TYPES = {
@@ -131,14 +132,44 @@ export function getNotificationBookingId(n: CustomerNotification): number | null
         : m.bookingId ?? n.bookingId);
 }
 
-export function getNotificationCategory(n: CustomerNotification): string {
-    const category = String(n.category || '').trim().toUpperCase();
-    const type = String(n.type || '').trim().toUpperCase();
-    if (category === 'PAYMENT_REFUND' || /^(PAYMENT|REFUND)_/.test(type))
-        return 'PAYMENT_REFUND';
-    if (category === 'COMPLAINT' || type.startsWith('COMPLAINT_'))
-        return 'COMPLAINT';
-    return category || (/^(BOOKING|WALLET|CHAT)_/.test(type) ? type.split('_')[0] : 'SYSTEM');
+export function getNotificationCategory(
+    n: CustomerNotification
+): string {
+    const category = String(n.category || "")
+        .trim()
+        .toUpperCase();
+
+    const type = String(n.type || "")
+        .trim()
+        .toUpperCase();
+
+    if (
+        category === "PAYMENT_REFUND" ||
+        /^(PAYMENT|REFUND)_/.test(type)
+    ) {
+        return "PAYMENT_REFUND";
+    }
+
+    if (
+        category === "COMPLAINT" ||
+        type.startsWith("COMPLAINT_")
+    ) {
+        return "COMPLAINT";
+    }
+
+    // Thông báo phản hồi đánh giá.
+    if (
+        category === "REVIEW" ||
+        type.startsWith("REVIEW_")
+    ) {
+        return "REVIEW";
+    }
+
+    return category || (
+        /^(BOOKING|WALLET|CHAT)_/.test(type)
+            ? type.split("_")[0]
+            : "SYSTEM"
+    );
 }
 
 export const isPaymentRefundNotification = (n: CustomerNotification) => getNotificationCategory(n) === 'PAYMENT_REFUND';
